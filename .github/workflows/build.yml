@@ -15,6 +15,9 @@ name: Build apps
 # Обновление поверх старой версии: у каждого проекта свой постоянный ключ внутри зипки, а versionCode
 # растёт от номера запуска. В логе каждой сборки печатается отпечаток ключа (SHA256): он должен совпадать
 # между сборками одного приложения. Если изменился, поверх не поставится.
+#
+# Пароль ключа Wenglish: секрет репозитория WENGLISH_KEYSTORE_PASSWORD
+# (Settings → Secrets and variables → Actions). Передаётся в шаг «Build debug APK».
 
 on:
   push:
@@ -176,6 +179,8 @@ jobs:
       - name: Build debug APK
         if: matrix.kind == 'android'
         working-directory: ${{ env.APP_DIR }}
+        env:
+          WENGLISH_KEYSTORE_PASSWORD: ${{ secrets.WENGLISH_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace ${{ steps.cfg.outputs.args }}
 
       # ======================= Capacitor (Michel) =======================
