@@ -1,0 +1,254 @@
+name: Build apps
+
+# Как пользоваться:
+#   Кладёшь/заменяешь в КОРНЕ репозитория <имя>.zip (например nocturne.zip) и коммитишь.
+#   Собираются только те зипки, которые изменились в этом коммите.
+#   Вручную: Actions → Build apps → Run workflow → имя зипки (или all).
+#
+# Тип проекта определяется сам по содержимому зипки:
+#   settings.gradle.kts            → Android (Gradle)   → .apk
+#   capacitor.config.json          → Capacitor (Michel) → .apk
+#   package.json (без capacitor)   → Electron (Windows) → .exe
+#
+# Готовые файлы: Actions → запуск → Artifacts, а также раздел Releases (скачивать удобнее с телефона).
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['*.zip']
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Имя зипки без .zip (nocturne, habit ...) или all'
+        default: 'all'
+      extra_args:
+        description: 'Доп. аргументы Gradle (например -Pffmpeg для nocturne)'
+        default: ''
+
+permissions:
+  contents: write   # нужно, чтобы выкладывать сборки в Releases
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      has: ${{ steps.m.outputs.has }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Какие зипки собирать
+        id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          APP: ${{ github.event.inputs.app }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, subprocess, zipfile
+
+          ev, before, sha, app = (os.environ.get(k, '') for k in ('EVENT', 'BEFORE', 'SHA', 'APP'))
+          all_zips = sorted(glob.glob('*.zip'))
+
+          def git(*a):
+              return subprocess.run(['git', *a], capture_output=True, text=True)
+
+          if ev == 'workflow_dispatch':
+              app = app.strip()
+              sel = all_zips if app in ('', 'all') else [app if app.endswith('.zip') else app + '.zip']
+          elif not before or set(before) == {'0'}:
+              sel = all_zips                       # первый пуш в репозиторий
+          else:
+              r = git('diff', '--name-only', '--diff-filter=AM', before, sha)
+              if r.returncode != 0:                # например после force-push
+                  r = git('diff-tree', '--no-commit-id', '--name-only', '-r', sha)
+              sel = [f for f in r.stdout.split('\n') if f.endswith('.zip') and '/' not in f]
+
+          def kind(z):
+              names = [n for n in zipfile.ZipFile(z).namelist() if '/node_modules/' not in n]
+              base = {n.rstrip('/').rsplit('/', 1)[-1] for n in names}
+              if 'settings.gradle.kts' in base or 'settings.gradle' in base:
+                  return 'android'
+              if 'capacitor.config.json' in base or 'capacitor.config.ts' in base:
+                  return 'capacitor'
+              if 'package.json' in base:
+                  return 'electron'
+              return None
+
+          include = []
+          for z in sel:
+              if not os.path.isfile(z):
+                  print(f'::warning::{z} не найден в корне репозитория, пропускаю')
+                  continue
+              k = kind(z)
+              if not k:
+                  print(f'::warning::{z}: не понял тип проекта (нет settings.gradle.kts / capacitor.config.json / package.json)')
+                  continue
+              include.append({'name': z[:-4], 'zip': z, 'kind': k,
+                              'os': 'windows-latest' if k == 'electron' else 'ubuntu-latest'})
+
+          print('К сборке:', [i['zip'] + ' (' + i['kind'] + ')' for i in include] or 'ничего')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('matrix=' + json.dumps({'include': include}) + '\n')
+              f.write('has=' + ('true' if include else 'false') + '\n')
+          PY
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.has == 'true'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: build-${{ matrix.name }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Распаковать ${{ matrix.zip }} и найти корень проекта
+        run: |
+          rm -rf _src && mkdir _src
+          python -m zipfile -e "${{ matrix.zip }}" _src
+          rm -rf _src/__MACOSX
+          case "${{ matrix.kind }}" in
+            android)   MARK=settings.gradle.kts ;;
+            capacitor) MARK=capacitor.config.json ;;
+            electron)  MARK=package.json ;;
+          esac
+          # берём самый «верхний» найденный маркер (зипка может быть с корневой папкой или без)
+          F=$(find _src -name "$MARK" -not -path '*/node_modules/*' | awk '{print length($0) " " $0}' | sort -n | head -1 | cut -d' ' -f2-)
+          [ -n "$F" ] || { echo "В архиве нет $MARK"; exit 1; }
+          echo "APP_DIR=$(cd "$(dirname "$F")" && pwd)" >> "$GITHUB_ENV"
+          echo "Корень проекта: $(dirname "$F")"
+
+      # ---------- индивидуальные настройки приложений (правится здесь) ----------
+      - name: Настройки сборки
+        id: cfg
+        run: |
+          NAME=$(echo "${{ matrix.name }}" | tr '[:upper:]' '[:lower:]')
+          GV=8.9; ARGS=""
+          # gradle-version.txt внутри проекта имеет приоритет
+          [ -f "$APP_DIR/gradle-version.txt" ] && GV=$(tr -d '\r\n ' < "$APP_DIR/gradle-version.txt")
+          case "$NAME" in
+            pilpul)  GV=8.7 ;;
+            visonia) ARGS="-Pvlc" ;;
+          esac
+          ARGS="$ARGS ${{ github.event.inputs.extra_args }}"
+          echo "gv=$GV" >> "$GITHUB_OUTPUT"
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+          echo "Gradle $GV, args: $ARGS"
+
+      # ======================= Android (Gradle) =======================
+      - uses: actions/setup-java@v4
+        if: matrix.kind == 'android'
+        with: { distribution: temurin, java-version: 17 }
+
+      - name: Android SDK
+        if: matrix.kind == 'android'
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          # ставим platform под compileSdk из проекта (gradle докачает остальное сам)
+          SDK=$(grep -rhoE 'compileSdk *(=|\{)? *(version *= *release\()?[0-9]+' "$APP_DIR"/app/build.gradle.kts 2>/dev/null | grep -oE '[0-9]+' | head -1)
+          [ -n "$SDK" ] && "$SDKM" "platforms;android-$SDK" "build-tools;35.0.0" > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.kind == 'android'
+        with:
+          gradle-version: ${{ steps.cfg.outputs.gv }}
+
+      - name: Build debug APK
+        if: matrix.kind == 'android'
+        working-directory: ${{ env.APP_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace ${{ steps.cfg.outputs.args }}
+
+      # ======================= Capacitor (Michel) =======================
+      - uses: actions/setup-node@v4
+        if: matrix.kind == 'capacitor'
+        with: { node-version: 20 }
+
+      - uses: actions/setup-java@v4
+        if: matrix.kind == 'capacitor'
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: Capacitor — платформа, иконки, виджеты, подпись
+        if: matrix.kind == 'capacitor'
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          npm install
+          rm -rf android
+          npx cap add android
+          RES=android/app/src/main/res
+          rm -rf $RES/mipmap-* $RES/drawable-land-* $RES/drawable-port-* $RES/drawable-v24 $RES/drawable/splash.png
+          find $RES -name 'ic_launcher*.webp' -delete
+          cp -r android-res/* $RES/
+          test "$(md5sum < android-res/mipmap-xxxhdpi/ic_launcher.png)" = "$(md5sum < $RES/mipmap-xxxhdpi/ic_launcher.png)" || { echo 'ИКОНКА НЕ СОВПАЛА'; exit 1; }
+          sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/java/app/michel/learn
+          cp android-native/*.java android/app/src/main/java/app/michel/learn/
+          sed -i 's#</application>#    <provider android:name=".TrackerProvider" android:authorities="${applicationId}.tracker" android:exported="true">\n            <intent-filter><action android:name="app.tracker.SOURCE" /></intent-filter>\n        </provider>\n    </application>#' android/app/src/main/AndroidManifest.xml
+          sed -i '/android.permission.INTERNET/d' android/app/src/main/AndroidManifest.xml
+          python3 -c "p='android/app/src/main/AndroidManifest.xml'; s=open(p).read(); w=open('android-native/widgets.xml',encoding='utf-8').read(); open(p,'w').write(s.replace('</application>', w+'</application>'))"
+          npx cap sync android
+          printf "\nandroid { signingConfigs { debug { storeFile file('../../signing/michel.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } } }\n" >> android/app/build.gradle
+
+      - name: Capacitor — Build debug APK
+        if: matrix.kind == 'capacitor'
+        working-directory: ${{ env.APP_DIR }}/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      # ======================= Electron (Windows .exe) =======================
+      - uses: actions/setup-node@v4
+        if: matrix.kind == 'electron'
+        with: { node-version: 22 }
+
+      - name: Electron — build
+        if: matrix.kind == 'electron'
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+
+      # ======================= Сбор результатов =======================
+      - name: Собрать готовые файлы в out/
+        run: |
+          mkdir -p out
+          if [ "${{ matrix.kind }}" = "electron" ]; then
+            cp "$APP_DIR"/dist/*.exe out/
+          else
+            # все debug-APK (у habit их несколько: app / bridge / collector)
+            find "$APP_DIR" -path '*/build/outputs/apk/debug/*.apk' | while read -r apk; do
+              mod=$(basename "${apk%/build/outputs/*}")
+              if [ "$mod" = "app" ]; then out="${{ matrix.name }}.apk"; else out="${{ matrix.name }}-$mod.apk"; fi
+              cp "$apk" "out/$out"
+            done
+          fi
+          ls -la out
+          [ -n "$(ls -A out)" ] || { echo 'Сборка ничего не выдала'; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+      - name: Выложить в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ matrix.name }}-b${{ github.run_number }}
+          name: ${{ matrix.name }} (сборка ${{ github.run_number }})
+          files: out/*
