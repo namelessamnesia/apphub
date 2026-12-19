@@ -59,6 +59,18 @@ func shape(p,c,pos,size,box=false):
 		var mat=StandardMaterial3D.new()
 		mat.albedo_color=Color(c)
 		mat.roughness=0.62
+		if c in ["434e32","aa5033","c56b40","344c28","455632","233e2d","29482d","3d5228","5c6b35","344823","35512e","e9c68e"]:
+			var noise=FastNoiseLite.new()
+			noise.frequency=0.061
+			var tex=NoiseTexture2D.new()
+			tex.width=256
+			tex.height=256
+			tex.noise=noise
+			tex.seamless=true
+			mat.albedo_texture=tex
+			mat.uv1_triplanar=true
+			mat.uv1_world_triplanar=true
+			mat.uv1_scale=Vector3.ONE*(0.54 if c in ["434e32","aa5033","c56b40"] else 0.29)
 		mats[c]=mat
 	m.material_override=mats[c]
 	return m
@@ -86,11 +98,11 @@ func court():
 	get_viewport().world_3d.environment=env
 	var sun=DirectionalLight3D.new()
 	world.add_child(sun)
-	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31][place],-42,0)
+	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31][place],54,0)
 	sun.light_color=Color("ffc481" if night else "fff1d5")
-	sun.light_energy=1.2
+	sun.light_energy=0.92
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=17
+	sun.directional_shadow_max_distance=25
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	if place==4:
 		block(world,"e9c68e",0,-0.05,2,65,0.1,26)
@@ -106,10 +118,11 @@ func court():
 				leaf.rotation.y=TAU*j/9
 				oval(leaf,"477847",1,-0.16,0,2.56,0.21,0.57).rotation.z=-0.22+sin(j)*0.18
 		return
+	garden()
 	var clay="aa5033"
 	var white="fff4dc"
 	block(world,[clay,"8a4128","73392c","446542"][place],0,-0.07,-7,48,0.1,52)
-	block(world,["386752","c56b40","6b773e","567853"][place],0,-0.01,-7,10.97,0.02,23.77)
+	block(world,["434e32","c56b40","6b773e","567853"][place],0,-0.01,-7,10.97,0.02,23.77)
 	for s in [-1,1]:
 		for x in [4.115,5.485]:
 			block(world,white,x*s,0.002,-7,0.05,0.003,23.77)
@@ -123,26 +136,27 @@ func court():
 			oval(world,"344c28",11*s,3,z,1.6,7+sin(i)*2,1.7)
 		block(world,"253932",9*s,3.4,-6,0.06,0.06,36)
 		for i in range(-6,7):
-			oval(world,"29482d",i*2,2,-7+s*18,2.7,5+cos(i),3)
-			oval(world,"455632",i*2,4,-7+s*19,1.2,7+sin(i),1.5)
+			if s<0 and i in [-3,-2,-1,0,1]: continue
+			oval(world,"29482d",i*2,2,-7+s*18,3.4,2.9+cos(i),3)
+			oval(world,"455632",i*2,4,-7+s*19,1.25,6.9+sin(i*3.7)*2.3,1.5)
 	block(world,white,0,0.003,-7,0.05,0.003,12.8)
 	for i in range(101):
 		block(world,"1b2522",-6+i*0.12,0.5,-7,0.009,1,0.009)
 	for i in range(10):
 		block(world,"18241b",0,i*0.1,-7,12,0.009,0.009)
 	block(world,white,0,1,-7,12,0.055,0.04)
-	block(world,"183a32",2.9,0.72,-6.96,0.52,0.64,0.06)
+	block(world,"183a32",4.1,0.72,-6.96,0.52,0.64,0.06)
 	for i in range(4):
 		oval(world,"ccea57",2.4+0.32*i,0.038,-4+sin(i),0.073,0.073,0.073)
 	var wood="935734"
-	for x in [-4.2,-2.6]:
+	for x in [6.4,7.8]:
 		block(world,wood,x,0.42,-4.6,0.73,0.08,0.68)
 		block(world,"dcbd8e",x,0.73,-4.91,0.68,0.64,0.1)
 		for side in [-0.31,0.31]:
 			for z in [-4.36,-4.86]:
 				block(world,wood,x+side,0.22,z,0.05,0.44,0.05)
-	block(world,wood,-3.4,1.28,-5.4,0.05,2.56,0.05)
-	oval(world,"f4dfb9",-3.4,2.42,-5.4,3.1,0.51,3.1)
+	block(world,wood,7.1,1.28,-5.2,0.05,2.56,0.05)
+	oval(world,"f4dfb9",7.1,2.42,-5.2,3.1,0.51,3.1)
 	if night:
 		for x in [-7,7]:
 			block(world,"343039",x,3,-5,0.09,6,0.09)
@@ -152,6 +166,7 @@ func court():
 			lamp.position=Vector3(x,5,-5)
 			lamp.omni_range=14
 			lamp.light_energy=5
+	batch_world()
 
 func tissue(node,kind):
 	muscles.append([node,node.scale,node.position,kind])
@@ -381,7 +396,7 @@ func trainer():
 func _ready():
 	var xr=XRServer.find_interface("OpenXR")
 	active=xr!=null and xr.is_initialized()
-	var origin= XROrigin3D.new()
+	origin= XROrigin3D.new()
 	add_child(origin)
 	if active:
 		get_viewport().use_xr=true
@@ -389,6 +404,8 @@ func _ready():
 		for side in ["left_hand","right_hand"]:
 			var hand=XRController3D.new()
 			hand.tracker=side
+			if side=="left_hand": left_hand=hand
+			else: right_hand=hand
 			origin.add_child(hand)
 			hand.button_pressed.connect(button.bind(side))
 	else:
@@ -433,12 +450,20 @@ func _ready():
 		for i in range(36):
 			_process(3.0)
 			if rest>0: _process(rest)
-		if done and sets==3 and reps==12:
+		place=0
+		if done and sets==3 and reps==12 and not free_space(Vector3(0,0,-7)) and free_space(Vector3(7,0,-7)) and not free_space(Vector3(9,0,0)):
 			print("COURT_OK")
 
 func button(key,side):
 	var right=side=="right_hand"
 	match key:
+		"primary_click":
+			if right:
+				origin.transform=Transform3D.IDENTITY
+				walk_speed=Vector3.ZERO
+			else:
+				label.visible=not label.visible
+				board_node.visible=label.visible
 		"ax_button": command(0 if right else 1)
 		"by_button": command(2 if right else 3)
 		"trigger_click": command(4 if right else 5)
@@ -469,6 +494,7 @@ func command(code):
 			paused=true
 			reset_set()
 		3:
+			origin.transform=Transform3D.IDENTITY
 			place=(place+1)%5
 			court()
 			trainer()
@@ -505,6 +531,7 @@ func pose():
 		arms[i].rotation=Vector3(-2.12*squat,0,(2*i-1)*0.17)
 
 func _process(dt):
+	navigate(dt)
 	if not paused:
 		if rest>0:
 			rest=maxf(0,rest-dt)
@@ -542,6 +569,10 @@ func photos():
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/photos/%02d-%d.png"%[i+1,view])
+	var overview=get_viewport().get_camera_3d()
+	overview.position=Vector3(0,1.62,3.6)
+	overview.look_at(Vector3(0,1.3,-7))
+	overview.fov=58
 	rig.visible=false
 	label.visible=false
 	board_node.visible=false
@@ -557,3 +588,103 @@ func photos():
 		for j in range(0,encoded.length(),3000):
 			print("COURT_VIEW%d "%i+encoded.substr(j,3000))
 	get_tree().quit()
+
+var left_hand
+var right_hand
+var origin
+var snap_ready=true
+var walk_speed=Vector3.ZERO
+
+func free_space(p):
+	if absf(p.x)>8.5 or p.z>9.3 or p.z< -23.4: return false
+	if place==4: return p.z> -9.9 and not (absf(p.z+6)<1.7 and absf(p.x)>5.5)
+	if absf(p.z+7)<0.38 and absf(p.x)<6.36: return false
+	if p.x>5.86 and p.x<8.4 and p.z> -5.75 and p.z< -3.75: return false
+	if Vector2(p.x,p.z+2.35).length()<0.69: return false
+	if absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48: return false
+	return true
+
+func navigate(dt):
+	if not active: return
+	var cam=get_viewport().get_camera_3d()
+	if not cam: return
+	var stick=left_hand.get_vector2("primary")
+	var spin=right_hand.get_vector2("primary").x
+	var pos=cam.global_position
+	if absf(spin)<0.32: snap_ready=true
+	if absf(spin)>0.72 and snap_ready:
+		origin.rotate_y(-signf(spin)*PI/6)
+		origin.global_position+=pos-cam.global_position
+		snap_ready=false
+	var front=-cam.global_basis.z
+	front.y=0
+	front=front.normalized()
+	var target=Vector3.ZERO
+	if stick.length()>0.21:
+		target=(front*stick.y+front.cross(Vector3.UP)*stick.x).limit_length(1.0)*1.35
+	walk_speed=walk_speed.move_toward(target,dt*4.5)
+	var delta=walk_speed*minf(dt,0.05)
+	for step in [Vector3(delta.x,0,0),Vector3(0,0,delta.z)]:
+		if free_space(cam.global_position+step):
+			origin.global_position+=step
+
+func garden():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=61
+	block(world,"6896a1",0,-1.6,-54,155,0.1,59)
+	for i in range(10):
+		oval(world,"7f9078",i*8-18,-1,-61,24,7+i*1.92,19)
+	for side in [-1,1]:
+		for i in range(4):
+			var x=side*(10.8+i%2)
+			var z=-19+i*8
+			var h=6.5+sin(i)*1.6
+			oval(world,"664633",x,h*0.4,z,0.68,h*1.32,0.69)
+			for j in range(19):
+				var a=j*2.4
+				var radius=sqrt(j)*0.82
+				oval(world,["3d5228","5c6b35","344823"][j%3],x+cos(a)*radius,h+0.9-radius*0.31,z+sin(a)*radius,3.1,1.86,3.4)
+		for i in range(4):
+			for j in range(42):
+				block(world,["a38b66","c6a77c","d4b88a","ae9374"][rng.randi_range(0,3)],side*8.97,0.13+i*0.26,-24+j*0.82+(i%2)*0.41,0.32,0.253,0.81)
+		for j in range(35):
+			var z=rng.randf_range(-22,8)
+			oval(world,"35512e",8.92*side,1.07,z,0.93,0.93,1.6)
+			for k in range(9):
+				oval(world,["eca68e","f4e7cc","eaa9bd"][j%3],side*rng.randf_range(8.48,8.78),rng.randf_range(1.1,1.53),z+rng.randf_range(-0.4,0.4),0.104,0.11,0.1)
+	for x in [6.4,7.8]:
+		block(world,"f6dda9",x,0.475,-4.5,0.71,0.13,1.06)
+		block(world,"f6dda9",x,0.87,-4.98,0.72,0.9,0.14).rotation.x=-0.24
+		for s in [-1,1]:
+			block(world,"976742",x+s*0.39,0.65,-4.61,0.055,0.054,0.88)
+	block(world,"946139",7.1,0.46,-4.36,0.49,0.06,0.43)
+	block(world,"825334",7.1,0.23,-4.36,0.08,0.46,0.08)
+	for j in range(32):
+		var a=TAU*j/32
+		oval(world,"fcdfae",7.1+1.5*cos(a),2.35,-5.2+1.5*sin(a),0.32,0.24,0.32)
+		oval(world,"503728",5.97+0.139*cos(a),0.56+0.18*sin(a),-4.24,0.033,0.046,0.035)
+	block(world,"533825",5.97,0.19,-4.24,0.039,0.38,0.04)
+	for i in range(-4,5):
+		block(world,"dac99b",5.97+i*0.026,0.56,-4.24,0.004,0.32-abs(i)*0.022,0.005)
+		block(world,"dac99b",5.97,0.56+i*0.032,-4.24,0.26-abs(i)*0.018,0.004,0.005)
+
+func batch_world():
+	var bins={}
+	for obj in world.get_children():
+		if not obj is MeshInstance3D: continue
+		var key=str(obj.material_override.get_instance_id())+obj.mesh.get_class()
+		if not bins.has(key): bins[key]=[]
+		bins[key].append(obj)
+	for nodes in bins.values():
+		if nodes.size()<3: continue
+		var item=MultiMeshInstance3D.new()
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=nodes[0].mesh
+		mm.instance_count=nodes.size()
+		item.multimesh=mm
+		item.material_override=nodes[0].material_override
+		world.add_child(item)
+		for i in range(nodes.size()):
+			mm.set_instance_transform(i,nodes[i].transform)
+			nodes[i].free()
