@@ -46,6 +46,7 @@ jobs:
           grep -q BLANCHE_OK /tmp/check
           grep -q STADIUM_OK /tmp/check
           grep -q WORKOUT_OK /tmp/check
+          grep -q MOTION_OK /tmp/check
           ! grep -q 'SCRIPT ERROR' /tmp/check || exit 1
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.6.tres
@@ -61,8 +62,10 @@ jobs:
         working-directory: CourtVR
         run: |
           mkdir -p /tmp/photos
-          timeout 175s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos
-          test "$(ls /tmp/photos/*.png | wc -l)" = 34
+          set -eo pipefail
+          timeout 225s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos 2>&1 | tee /tmp/render.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Shader compilation failed" /tmp/render.log || exit 1
+          test "$(ls /tmp/photos/*.png | wc -l)" = 38
       - uses: actions/upload-artifact@v4
         with:
           name: CourtVR-views

@@ -1,0 +1,109 @@
+extends RefCounted
+## Shape response and secondary motion, in metres, radians and seconds.
+const SURFACE = preload("res://Blanche.gdshader")
+var body: ShaderMaterial
+var age := 0.0
+var last_id := -1
+var last_side := -1
+var previous_head := Vector3.ZERO
+var previous_velocity := Vector3.ZERO
+var acceleration := Vector3.ZERO
+var lag := Vector2.ZERO
+var lag_rate := Vector2.ZERO
+var end_lag := Vector2.ZERO
+var end_rate := Vector2.ZERO
+var follow := Vector2.ZERO
+var follow_rate := Vector2.ZERO
+var left_load := Vector3.ZERO
+var right_load := Vector3.ZERO
+var expansion := 0.0
+static var grain: NoiseTexture2D
+
+func setup(model: Node) -> bool:
+	if grain==null:
+		var n:=FastNoiseLite.new()
+		n.seed=1729
+		n.frequency=0.33
+		n.fractal_octaves=2
+		grain=NoiseTexture2D.new()
+		grain.width=128
+		grain.height=128
+		grain.seamless=true
+		grain.generate_mipmaps=true
+		grain.noise=n
+	var count:=0
+	for part in model.find_children("*","MeshInstance3D",true,false):
+		var original=part.mesh.surface_get_material(0)
+		if not original is StandardMaterial3D or original.albedo_texture==null: return false
+		var surface:=ShaderMaterial.new()
+		surface.shader=SURFACE
+		surface.set_shader_parameter("base_map",original.albedo_texture)
+		surface.set_shader_parameter("detail",grain)
+		if part.name=="BodySurface":
+			var fmt: int=part.mesh.surface_get_format(0)
+			if (fmt & Mesh.ARRAY_FORMAT_COLOR)==0 or (fmt & Mesh.ARRAY_FORMAT_TEX_UV2)==0: return false
+			body=surface
+			body.set_shader_parameter("body",true)
+		part.material_override=surface
+		count+=1
+	return count==2 and body!=null
+
+func bend(a: Vector3,b: Vector3,c: Vector3) -> float:
+	return (b-a).angle_to(c-b)
+
+func tension(rig,side: String,ex: int) -> Vector3:
+	var knee:=bend(rig.point(side+"Thigh"),rig.point(side+"Shin"),rig.point(side+"Foot"))
+	var elbow:=bend(rig.point(side+"UpperArm"),rig.point(side+"Forearm"),rig.point(side+"Hand"))
+	var heel: float=rig.point(side+"Foot").y-rig.rest_point(side+"Foot").y
+	var quad:=smoothstep(.15,1.50,knee)*(1.0 if ex in [0,5] else .34)
+	var calf:=smoothstep(.002,.052,heel) if ex in [1,5] else .23*quad
+	var arm:=smoothstep(.18,1.86,elbow)*(.95 if ex in [6,7,12] else .48)
+	return Vector3(quad,calf,arm)
+
+func update(rig,ex: int,side: int,phase: float,dt: float):
+	var head: Vector3=rig.point("Head")
+	var reset: bool=last_id!=ex or last_side!=side or dt>.12 or dt<=0.0
+	if reset:
+		last_id=ex
+		last_side=side
+		previous_head=head
+		previous_velocity=Vector3.ZERO
+		acceleration=Vector3.ZERO
+		lag=Vector2.ZERO
+		lag_rate=Vector2.ZERO
+		end_lag=Vector2.ZERO
+		end_rate=Vector2.ZERO
+		follow=Vector2.ZERO
+		follow_rate=Vector2.ZERO
+	var delta:=clampf(dt,0.,.06)
+	age+=delta
+	var vel: Vector3=(head-previous_head)/maxf(.001,dt)
+	var accel: Vector3=(vel-previous_velocity)/maxf(.001,dt)
+	previous_head=head
+	previous_velocity=vel
+	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
+	var floor_pose:=ex in [6,7,8,9,12,13,15]
+	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
+	var aim:=Vector2(.055 if ex in [0,2,5] else .015,0.)+drive*.045
+	if floor_pose: aim=Vector2.ZERO
+	var force:=clampf(-acceleration.y+.25*acceleration.z,-5.,5.)
+	var steps:=maxi(1,ceili(delta*120.))
+	var h:=delta/steps
+	for i in range(steps):
+		lag_rate+=h*(115.*(aim-lag)-13.*lag_rate)
+		lag=(lag+h*lag_rate).limit_length(.21)
+		end_rate+=h*(79.*(lag-end_lag)-10.*end_rate)
+		end_lag=(end_lag+h*end_rate).limit_length(.18)
+		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
+		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))
+	if not floor_pose:
+		rig.skeleton.set_bone_pose_rotation(rig.bones["Ponytail"],Quaternion.from_euler(Vector3(lag.x,0,lag.y)))
+		rig.skeleton.set_bone_pose_rotation(rig.bones["PonytailTip"],Quaternion.from_euler(Vector3(end_lag.x*.8,0,end_lag.y*.8)))
+		rig.skeleton.force_update_all_bone_transforms()
+	left_load=tension(rig,"L",ex)
+	right_load=tension(rig,"R",ex)
+	expansion=.009*(.5-.5*cos(TAU*phase)) if ex==13 else .0038*(.5-.5*cos(TAU*age/4.4))
+	body.set_shader_parameter("left_load",left_load)
+	body.set_shader_parameter("right_load",right_load)
+	body.set_shader_parameter("breath_m",expansion)
+	body.set_shader_parameter("follow_m",follow)

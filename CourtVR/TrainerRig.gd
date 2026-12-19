@@ -5,6 +5,7 @@ var skeleton: Skeleton3D
 var bones := {}
 var rests := {}
 var ready_model := false
+var motion := preload("res://BlancheMotion.gd").new()
 var targets := {}
 var toe_targets := {}
 
@@ -31,6 +32,7 @@ func setup() -> bool:
 		for part in ["Thigh", "Shin", "Foot", "Toe", "Collar", "UpperArm", "Forearm", "Hand"]:
 			if not bones.has(side + part):
 				return false
+	if not motion.setup(model): return false
 	ready_model = true
 	return true
 
@@ -81,7 +83,12 @@ func leg(side: String, target: Vector3, foot_rot: Quaternion, amount: float) -> 
 	targets[foot] = target
 	toe_targets[toe] = rest_point(toe)
 
-func apply_pose(exercise: int, phase: float, active_side: int = 0) -> void:
+func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0.0) -> void:
+	if not ready_model: return
+	primary_pose(exercise,phase,active_side)
+	motion.update(self,exercise,active_side,phase,dt)
+
+func primary_pose(exercise: int, phase: float, active_side: int) -> void:
 	if not ready_model:
 		return
 	if exercise>=2:
@@ -126,10 +133,6 @@ func apply_pose(exercise: int, phase: float, active_side: int = 0) -> void:
 		var rest_fore := (rest_point(hand) - rest_point(fore)).normalized()
 		aim(upper, fore, rest_upper.lerp(Vector3(sign_x*0.23,-0.46,0.86).normalized(), squat))
 		aim(fore, hand, rest_fore.lerp(Vector3(sign_x*0.13,0.04,0.98).normalized(), squat))
-	# Low-cost secondary motion; no soft-body or cloth simulation.
-	var swing := sin(TAU * phase - 0.22) * 0.095 * t + 0.17 * squat
-	skeleton.set_bone_pose_rotation(bones["Ponytail"], Quaternion(Vector3.RIGHT, swing))
-	skeleton.set_bone_pose_rotation(bones["PonytailTip"], Quaternion(Vector3.RIGHT, swing * 0.48 - 0.04 * squat))
 	skeleton.force_update_all_bone_transforms()
 
 func validate_pose() -> bool:
@@ -220,7 +223,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		if exercise==5:
 			hips += Vector3(-0.045*sgn*t,-0.255*t,-0.15*t)
 		if exercise==10:
-			q=Quaternion(Vector3(0,0,1),-sgn*0.24)
+			q=Quaternion(Vector3(0,0,1),sgn*0.24)
 		setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion.IDENTITY)
 		for side in ["L","R"]:
 			var s := 1.0 if side=="L" else -1.0
@@ -317,7 +320,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 					arm_directions(side,Vector3(s*0.30,-0.05,0.97),Vector3(s*0.1,-0.05,1))
 					world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
 				else:
-					wrist_ik(side,Vector3(s*0.045,0.28,-0.15 if s>0 else -0.31),Vector3(s*0.9,-0.1,0.5),Quaternion(Vector3.RIGHT,-PI*0.5+0.05*sin(angle)))
+					wrist_ik(side,Vector3(s*0.045,0.28+0.009*t,-0.15 if s>0 else -0.31),Vector3(s*0.9,-0.1,0.5),Quaternion(Vector3.RIGHT,-PI*0.5+0.05*sin(angle)))
 		# Lay the ponytail along the floor instead of leaving it under the neck.
 		world_rotation("Ponytail",head_rot)
 		world_rotation("PonytailTip",head_rot)

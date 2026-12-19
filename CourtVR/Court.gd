@@ -529,6 +529,15 @@ func _ready():
 		if free_space(Vector3(0,0,20)) or free_space(Vector3(0,0,-2.35)) or not free_space(Vector3(0,0,-7)):
 			get_tree().quit(1)
 			return
+		if stadium.lamps.size()!=2 or stadium.boards.size()!=2: return
+		stadium.session_time(507.)
+		if stadium.boards[0].text!="08:27" or stadium.boards[1].text!="08:27": return
+		if stadium.get_node("CurvedSeats").multimesh.instance_count!=1648: return
+		stadium.advance()
+		if stadium.lamps[0].visible: return
+		stadium.advance()
+		stadium.advance()
+		if not stadium.lamps[1].visible or stadium.lamps[1].light_energy<1.: return
 		print("STADIUM_OK")
 		for i in range(6):
 			place=i
@@ -635,10 +644,11 @@ func command(code):
 		7:
 			if is_instance_valid(stadium): stadium.advance()
 
-func pose():
+func pose(dt: float = 0.0):
 	rig.rotation.y=turn
 	if is_instance_valid(detailed_trainer):
-		if ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0)
+		if ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0,dt)
+		if is_instance_valid(stadium): stadium.contact(detailed_trainer)
 		return
 	var offset=0.054 if idx==1 and place!=4 else 0.0
 	for f in feet: f.position.y=0.041+offset
@@ -688,14 +698,14 @@ func _process(dt):
 					else:
 						rest=45 if ex==0 else 40
 						reps=0
-	pose()
+	pose(dt)
 	secondary(dt)
 	var state="Готово" if done else ("Пауза" if paused else "Повторяй")
 	if rest>0: state+="  ·  Отдых %d с"%ceili(rest)
 	var hints="A   Старт / пауза     B   Упражнение\nX   Тренер      Y   Корт\nКурки   Ракурс     Хват   Темп" if active else "Пробел   Старт      E   Упражнение\nT   Тренер     C   Корт\n←  →   Ракурс     S   Темп"
 	if is_instance_valid(stadium):
 		hints=hints.replace("Хват   Темп","L   Свет  R   Темп").replace("S   Темп","S   Темп  N   Свет")
-	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place]+(" · "+stadium.MODES[stadium.mode] if is_instance_valid(stadium) else ""),"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
+	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place]+(" · "+stadium.MODES[stadium.mode] if is_instance_valid(stadium) else ""),"½×" if slow else "1×",LIBRARY[ex].name,mini(sets+1,3),reps,state,"",hints]
 
 func photos():
 	for i in range(9):
@@ -746,6 +756,27 @@ func photos():
 		shot.resize(800,500)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.8))
 		for n in range(0,data.length(),3000): print("STADIUM%d "%k+data.substr(n,3000))
+	for shot_id in range(4):
+		ex=[0,0,1,2][shot_id]
+		phase=[0.,.52,.40,.26][shot_id]
+		turn=[-.15,-1.11,-.82,0.][shot_id]
+		stadium.mode=[1,2,1,3][shot_id]
+		stadium.clock=[13.,17.6,13.,0.][shot_id]
+		stadium.update_light()
+		stadium.session_time(507.)
+		overview.position=[Vector3(.08,1.55,-1.59),Vector3(.21,.78,-.61),Vector3(.36,.33,-1.15),Vector3(-3.1,1.58,2.)][shot_id]
+		overview.look_at([Vector3(0,1.49,-2.35),Vector3(0,.79,-2.35),Vector3(0,.40,-2.35),Vector3(.6,1.67,-5.)][shot_id])
+		overview.fov=[40,54,44,65][shot_id]
+		for frame in range(4): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var view_image=get_viewport().get_texture().get_image()
+		view_image.save_png("/tmp/photos/detail%d.png"%shot_id)
+		view_image.resize(900,562)
+		var encoded_detail=Marshalls.raw_to_base64(view_image.save_jpg_to_buffer(.89))
+		for n in range(0,encoded_detail.length(),3000): print("DETAIL%d "%shot_id+encoded_detail.substr(n,3000))
+	stadium.mode=1
+	stadium.clock=14.
+	stadium.update_light()
 	for id in [2,3,5,6,7,8,9,10,15]:
 		ex=id
 		phase=0.25 if id in [2,3] else 0.5
@@ -963,6 +994,7 @@ func sync_workout():
 		idx=6
 		trainer()
 	rig.visible=demo>=0 and not menu_open
+	if is_instance_valid(stadium): stadium.contact(detailed_trainer)
 	if demo>=0: pose()
 
 func menu_items() -> Array:
@@ -1035,6 +1067,7 @@ func play_cue(freq: float):
 	cue_player.play()
 
 func workout_process(dt: float):
+	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
 		if active:
 			var stick: Vector2=left_hand.get_vector2("primary")
@@ -1065,7 +1098,7 @@ func workout_process(dt: float):
 	phase=session.phase
 	paused=session.paused
 	if ex>=0:
-		pose()
+		pose(dt)
 		secondary(dt)
 	ui_clock+=dt
 	var data:=session.item()
@@ -1116,10 +1149,20 @@ func test_workouts() -> bool:
 	for id in range(16):
 		for side in range(2):
 			for frame in range(73):
-				imported.apply_pose(id,frame/72.0,side)
+				imported.apply_pose(id,frame/72.0,side,1.0/72.0)
 				if not imported.validate_pose():
 					push_error("Invalid animated support for %d, side %d, frame %d"%[id,side,frame])
 					return false
+				var m=imported.motion
+				if not m.follow.is_finite() or m.follow.length()>.0064 or m.lag.length()>.211 or m.end_lag.length()>.181: return false
+				if frame==36:
+					if id==0 and m.left_load.x<.45: return false
+					if id==1 and m.right_load.y<.65: return false
+					if id==7 and m.left_load.z<.45: return false
+					if id==13 and m.expansion<.008: return false
+	imported.apply_pose(2,.25,1,.8)
+	if imported.motion.lag.length()>.04 or imported.motion.follow.length()>.00001: return false
+	print("MOTION_OK")
 	imported.free()
 	print("WORKOUT_OK • 89 catalog timers • 16 demonstrations")
 	return true
