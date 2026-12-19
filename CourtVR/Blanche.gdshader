@@ -12,6 +12,7 @@ uniform vec3 expression;
 uniform vec3 head_up;
 uniform vec3 head_out;
 uniform vec2 spring_m;
+uniform vec2 hem_shift;
 varying float duplicate;
 
 void vertex() {
@@ -23,6 +24,7 @@ void vertex() {
         duplicate = max(0.,1.-2.*UV2.y);
         float flex = dot(COLOR.rgb,load*vec3(.0042,.0036,.0025));
         float side = UV2.x*2.-1.;
+        VERTEX.xz += hem_shift*hem*hem;
         float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+COLOR.g*.18) + follow_m.x * dot(COLOR.rgb,vec3(.65,.3,.58));
         VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
     } else {

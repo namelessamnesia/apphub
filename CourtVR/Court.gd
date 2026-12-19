@@ -16,11 +16,13 @@ var menu_index := 0
 var menu_ready := true
 var ui_clock := 0.0
 var cue_player: AudioStreamPlayer
-const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D"]
+const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D"]
 const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
 var detailed_trainer: Node3D
+const Yoga = preload("res://Yoga.gd")
+var yogi: Node3D
 var place=6
 var stadium
 var hour=15.0
@@ -262,6 +264,7 @@ func trainer():
 	feet.clear()
 	arms.clear()
 	detailed_trainer=null
+	yogi=null
 	if idx==6:
 		var candidate=TrainerRig.new()
 		rig.add_child(candidate)
@@ -647,7 +650,13 @@ func command(code):
 func pose(dt: float = 0.0):
 	rig.rotation.y=turn
 	if is_instance_valid(detailed_trainer):
-		if ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0,dt)
+		detailed_trainer.visible=ex<89
+		if ex>=89 and not is_instance_valid(yogi):
+			yogi=Yoga.new()
+			rig.add_child(yogi)
+		if is_instance_valid(yogi): yogi.visible=ex>=89
+		if ex>=89: yogi.animate(ex,phase,dt)
+		elif ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0,dt)
 		if is_instance_valid(stadium): stadium.contact(detailed_trainer)
 		return
 	var offset=0.054 if idx==1 and place!=4 else 0.0
@@ -791,6 +800,20 @@ func photos():
 		shot.resize(760,475)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
 		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
+	for demo in range(89,94):
+		ex=demo
+		phase=.25 if demo!=92 else .5
+		turn=-.19
+		overview.position=Vector3(0,.65,-.97)
+		overview.look_at(Vector3(0,.48,-2.35))
+		overview.fov=46
+		for frame in range(3): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var yoga_image=get_viewport().get_texture().get_image()
+		yoga_image.save_png("/tmp/photos/yoga%d.png"%demo)
+		yoga_image.resize(800,500)
+		var jpeg=Marshalls.raw_to_base64(yoga_image.save_jpg_to_buffer(.89))
+		for n in range(0,jpeg.length(),3000): print("YOGA%d "%demo+jpeg.substr(n,3000))
 	# Render the same catalog code and dimensions used in the headset.
 	workout_mode=true
 	label.visible=true
@@ -1030,7 +1053,7 @@ func menu_items() -> Array:
 	if menu_tab==0: items.append_array([-1,-2])
 	for i in range(LIBRARY.size()):
 		var data: Dictionary = LIBRARY[i]
-		if menu_tab==0 and data.demo>=0 or menu_tab==1 and data.phase=="warm" or menu_tab==2 and data.phase=="main" or menu_tab==3 and data.phase=="cool" or menu_tab==4:
+		if menu_tab==6 and data.phase=="yoga" or menu_tab==0 and data.demo>=0 or menu_tab==1 and data.phase=="warm" or menu_tab==2 and data.phase=="main" or menu_tab==3 and data.phase=="cool" or menu_tab==4:
 			items.append(i)
 	return items
 
@@ -1146,18 +1169,22 @@ func workout_process(dt: float):
 	var technique: String=data.steps[step_index]
 	var safety: String=""
 	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
+	elif data.demo>=89: safety="Демо сидя • выполняй без шлема."
 	elif data.demo in WorkoutSession.FLOOR_IDS: safety="Упражнение на полу: смотри демо, выполняй без шлема."
 	else: safety="Освободи место. Прервись при боли или дискомфорте."
 	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
 	if session.day>=0:
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
 		if session.finished: state="За день %d/%d • A повторить • X неделя"%[session.total_finished,session.plan.size()]
+	if data.demo>=89:
+		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
+		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
 	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
 	var hint: String="A старт/пауза   B дальше   X каталог\nY локация   R хват темп   L хват свет" if active else "Пробел старт   E дальше   X каталог\nC локация   S темп   N свет"
 	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
 
 func test_workouts() -> bool:
-	if LIBRARY.size()!=89: return false
+	if LIBRARY.size()!=94: return false
 	var test:=WorkoutSession.new()
 	for i in range(LIBRARY.size()):
 		test.choose(i)
@@ -1195,7 +1222,7 @@ func test_workouts() -> bool:
 	if not imported.setup(): return false
 	for entry in LIBRARY:
 		var id: int=entry.demo
-		if id<0: continue
+		if id<0 or id>=89: continue
 		for side in range(2):
 			for frame in range(73):
 				imported.apply_pose(id,frame/72.0,side,1.0/72.0)
@@ -1203,6 +1230,7 @@ func test_workouts() -> bool:
 					push_error("Invalid animated support for %d, side %d, frame %d"%[id,side,frame])
 					return false
 				var m=imported.motion
+				if not m.swing.is_finite() or m.swing.length()>.01801: return false
 				if not m.spring.is_finite() or m.spring.length()>.00401 or m.exertion<0. or m.exertion>1.: return false
 				if not m.follow.is_finite() or m.follow.length()>.0064 or m.lag.length()>.211 or m.end_lag.length()>.181: return false
 				if frame==36:
@@ -1214,5 +1242,16 @@ func test_workouts() -> bool:
 	if imported.motion.lag.length()>.04 or imported.motion.follow.length()>.00001: return false
 	print("MOTION_OK")
 	imported.free()
-	print("WORKOUT_OK • 89 catalog timers • 29 demonstrations")
+	var seated := Yoga.new()
+	add_child(seated)
+	menu_tab=6
+	if menu_items().size()!=5: return false
+	for demo in range(89,94):
+		for i in range(145):
+			seated.animate(demo,i/144.,1./24.)
+			if not seated.inertia.is_finite() or seated.inertia.length()>.00601: return false
+	seated.free()
+	menu_tab=5
+	print("YOGA_OK")
+	print("WORKOUT_OK • 94 catalog timers • 34 demonstrations")
 	return true

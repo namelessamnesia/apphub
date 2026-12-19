@@ -50,7 +50,8 @@ func period() -> float:
 	if id in [5,6,7,9,12,15]: base=4.0
 	if id in [16,18,81]: base=4.0
 	if id in [25,28,42,83]: base=5.0
-	if id in [13,17]: base=6.0
+	if id in [13,17,89,92]: base=6.0
+	if id in [90,91,93]: base=8.0
 	return base*(2.0 if slow else 1.0)
 
 func reset_exercise():

@@ -5,6 +5,10 @@ const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
 var face: ShaderMaterial
 var exertion := 0.0
+var swing := Vector2.ZERO
+var swing_rate := Vector2.ZERO
+var last_axis := Vector3.BACK
+var last_stride := 0.
 var previous_hips := Vector3.ZERO
 var hip_velocity := Vector3.ZERO
 var spring := Vector2.ZERO
@@ -104,13 +108,34 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
 	var floor_pose:=ex in FLOOR_IDS
+		if not floor_pose:
+		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
+		var head_id: int=rig.bones["Head"]
+		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro)
+		rig.skeleton.force_update_all_bone_transforms()
+	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
+	var stride: float=rig.point("LShin").z-rig.point("RShin").z
+	if reset:
+		last_axis=orientation.z
+		last_stride=stride
+		swing=Vector2.ZERO
+		swing_rate=Vector2.ZERO
+	var turn_rate := ((orientation.z-last_axis)/maxf(.001,dt)).limit_length(3.)
+	var step_rate := clampf((stride-last_stride)/maxf(.001,dt),-2.,2.)
+	last_axis=orientation.z
+	last_stride=stride
+	var cloth_target := Vector2(-impulse.x*.006+step_rate*.008,-impulse.z*.005-rate.z*.01).limit_length(.016)
+	if floor_pose: cloth_target=Vector2.ZERO
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
 	var aim:=Vector2(.055 if ex in [0,2,5] else .015,0.)+drive*.045
+	aim+=Vector2(-turn_rate.y*.062,turn_rate.x*.09)-Vector2(0.,orientation.x.y*.38)
 	if floor_pose: aim=Vector2.ZERO
 	var force:=clampf(-acceleration.y+.25*acceleration.z,-5.,5.)
 	var steps:=maxi(1,ceili(delta*120.))
 	var h:=delta/steps
 	for i in range(steps):
+		swing_rate+=h*(145.*(cloth_target-swing)-14.*swing_rate)
+		swing=(swing+h*swing_rate).limit_length(.018)
 		spring_speed+=h*(-Vector2(impulse.y,impulse.x)*.28-275.*spring-22.*spring_speed)
 		spring=(spring+h*spring_speed).limit_length(.004)
 		lag_rate+=h*(115.*(aim-lag)-13.*lag_rate)
@@ -120,9 +145,6 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
 		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))
 	if not floor_pose:
-		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
-		var head_id: int=rig.bones["Head"]
-		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro)
 		rig.skeleton.set_bone_pose_rotation(rig.bones["Ponytail"],Quaternion.from_euler(Vector3(lag.x,0,lag.y)))
 		rig.skeleton.set_bone_pose_rotation(rig.bones["PonytailTip"],Quaternion.from_euler(Vector3(end_lag.x*.8,0,end_lag.y*.8)))
 		rig.skeleton.force_update_all_bone_transforms()
@@ -139,6 +161,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	face.set_shader_parameter("head_up",basis.y)
 	face.set_shader_parameter("head_out",basis.z)
 	face.set_shader_parameter("expression",Vector3(blink,exertion,.5-.5*cos(age*1.49)))
+	body.set_shader_parameter("hem_shift",swing)
 	body.set_shader_parameter("spring_m",spring)
 	body.set_shader_parameter("left_load",left_load)
 	body.set_shader_parameter("right_load",right_load)
