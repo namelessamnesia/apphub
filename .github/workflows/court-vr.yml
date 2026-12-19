@@ -2,7 +2,7 @@ name: Court VR
 on:
   push:
     branches: [quest-court]
-    paths: ['CourtVR/**']
+    paths: ['CourtVR/**', '.github/workflows/court-vr.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,8 +40,10 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/platform-tools/adb" start-server
           mkdir -p .godot
+          /tmp/godot --headless --editor --import --xr-mode off --path .
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
           grep -q COURT_OK /tmp/check
+          grep -q BLANCHE_OK /tmp/check
           ! grep -q 'SCRIPT ERROR' /tmp/check || exit 1
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.6.tres
@@ -63,3 +65,4 @@ jobs:
         with:
           name: CourtVR-views
           path: /tmp/photos/*.png
+

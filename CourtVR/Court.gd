@@ -6,7 +6,9 @@ const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fff
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
 const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан"]
 const MOVES=["Приседания","Подъём на носки"]
-var idx=1 # Flora, court / beach
+const TrainerRig = preload("res://TrainerRig.gd")
+var idx=6 # Blanche, imported skinned character
+var detailed_trainer: Node3D
 var place=0
 var ex=0 # bodyweight_squat / calf_raise
 var turn=0.0
@@ -185,6 +187,7 @@ func tissue(node,kind):
 	muscles.append([node,node.scale,node.position,kind])
 
 func secondary(dt):
+	if is_instance_valid(detailed_trainer): return
 	if fresh or dt>0.09:
 		previous=root.position
 		velocity=Vector3.ZERO
@@ -233,6 +236,15 @@ func trainer():
 	legs.clear()
 	feet.clear()
 	arms.clear()
+	detailed_trainer=null
+	if idx==6:
+		var candidate=TrainerRig.new()
+		rig.add_child(candidate)
+		if candidate.setup():
+			detailed_trainer=candidate
+			return
+		candidate.free()
+		push_warning("Blanche asset unavailable; using prototype.")
 	var beach=idx==1 and place==4
 	var barefoot=beach or idx==3
 	var skin=SKIN[idx]
@@ -447,11 +459,21 @@ func _ready():
 		for i in range(8):
 			idx=i
 			trainer()
+			if idx==6 and not is_instance_valid(detailed_trainer):
+				push_error("Blanche model failed to import")
+				get_tree().quit(1)
+				return
 			for j in range(2):
 				ex=j
 				for k in range(9):
 					phase=k/9.0
 					pose()
+					if is_instance_valid(detailed_trainer):
+						if not detailed_trainer.validate_pose():
+							push_error("Blanche invalid pose: %s %s"%[ex,phase])
+							get_tree().quit(1)
+							return
+						continue
 					for side in range(2):
 						var ankle=legs[side][1].to_global(Vector3(0,-0.426,0))
 						var socket=feet[side].to_global(Vector3(0,0.059,-0.152))
@@ -459,6 +481,7 @@ func _ready():
 							push_error("Ankle mismatch: %s"%ankle.distance_to(socket))
 							get_tree().quit(1)
 							return
+		print("BLANCHE_OK")
 		for i in range(6):
 			place=i
 			idx=1
@@ -523,6 +546,9 @@ func command(code):
 
 func pose():
 	rig.rotation.y=turn
+	if is_instance_valid(detailed_trainer):
+		detailed_trainer.apply_pose(ex,phase)
+		return
 	var offset=0.054 if idx==1 and place!=4 else 0.0
 	for f in feet: f.position.y=0.041+offset
 	var half_cycle=0.56 if ex==0 else 0.5
@@ -785,3 +811,4 @@ void fragment(){
 }"""
 	mat.shader=shader
 	obj.material_override=mat
+
