@@ -108,7 +108,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
 	var floor_pose:=ex in FLOOR_IDS
-		if not floor_pose:
+	if not floor_pose:
 		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
 		var head_id: int=rig.bones["Head"]
 		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro)
