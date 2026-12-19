@@ -145,6 +145,14 @@ func court():
 		var park=preload("res://assets/park.gltf").instantiate()
 		world.add_child(park)
 		park.position=Vector3(0,.62963,-2.35)
+		var floor_mesh=park.find_child("Court_Floor",true,false) as MeshInstance3D
+		if floor_mesh:
+			var paint:=ShaderMaterial.new()
+			paint.shader=preload("res://Park.gdshader")
+			paint.set_shader_parameter("ground",floor_mesh.mesh.surface_get_material(0).albedo_texture)
+			floor_mesh.set_surface_override_material(0,paint)
+		sun.light_energy=.71
+		env.ambient_light_energy=.48
 		block(world,"566c4b",0,-.26,0,130,.25,130)
 		for side in [-1,1]:
 			for i in range(12):
@@ -160,7 +168,7 @@ func court():
 		var studio=preload("res://assets/studio.gltf").instantiate()
 		world.add_child(studio)
 		studio.rotation.y=-PI*.5
-		studio.position=Vector3(-7.65,0,-4.)
+		studio.position=Vector3(-7.61,0,-2.84)
 		sun.shadow_enabled=false
 		sun.light_energy=.64
 		sun.light_color=Color("ffddbf")
@@ -942,7 +950,7 @@ var walk_speed=Vector3.ZERO
 func free_space(p):
 	if place>=7:
 		if Vector2(p.x,p.z+2.35).length()<.87 or (absf(p.x-1.48)<1.1 and absf(p.z+2.38)<.64): return false
-		if place==8: return absf(p.x)<1.38 and p.z> -6.1 and p.z<1.8
+		if place==8: return absf(p.x)<1.16 and p.z> -5.35 and p.z<.95
 		return absf(p.x)<6.8 and absf(p.z+2.35)<7.1
 	if place==6:
 		if workout_mode and absf(p.x-label.position.x)<1.01 and absf(p.z+2.38)<0.58: return false
