@@ -791,6 +791,31 @@ func photos():
 		shot.resize(760,475)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
 		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
+	# Render the same catalog code and dimensions used in the headset.
+	workout_mode=true
+	label.visible=true
+	board_node.visible=true
+	label.position=Vector3(1.48,1.29,-2.38)+label.transform.basis.z*.021
+	label.font_size=31
+	label.width=1020
+	board_node.position=Vector3(1.48,1.29,-2.38)
+	board_node.scale.x=1.72
+	board_node.scale.y=1.45
+	overview.position=Vector3(.88,1.29,-.96)
+	overview.look_at(board_node.position)
+	overview.fov=54
+	toggle_catalog()
+	for frame in range(3): await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var week_image=get_viewport().get_texture().get_image()
+	week_image.save_png("/tmp/photos/week.png")
+	week_image.resize(800,500)
+	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.91))
+	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
+	workout_mode=false
+	menu_open=false
+	label.visible=false
+	board_node.visible=false
 	ex=0
 	rig.visible=false
 	overview.position=Vector3(0,1.62,3.6)
@@ -1150,7 +1175,11 @@ func test_workouts() -> bool:
 				push_error("Missing exercise transition pause")
 				return false
 		if not test.finished or test.total_finished!=test.plan.size(): return false
+	if menu_items().size()!=7: return false
 	for day in range(7):
+		menu_index=day
+		show_catalog()
+		if menu_items()[day]!=-3-day or not label.text.contains(WorkoutSession.DAYS[day][0]): return false
 		test.begin_day(day)
 		for i in range(test.plan.size()):
 			if not test.paused or test.item().demo<0 or test.position!=i: return false
@@ -1159,6 +1188,7 @@ func test_workouts() -> bool:
 		if not test.finished or test.total_finished!=test.plan.size(): return false
 		test.toggle()
 		if test.day!=day or test.position!=0 or test.paused or test.finished: return false
+	menu_index=0
 	print("WEEK_OK")
 	var imported=TrainerRig.new()
 	add_child(imported)

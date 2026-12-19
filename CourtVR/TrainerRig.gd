@@ -231,8 +231,11 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				aim(side+"Shin",side+"Foot",Vector3(0,-1,-.08))
 				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,.18))
 			else:
-				var at := rest_point(side+"Foot")+Vector3(-sgn*shift,.012+.42*t,-.67*t)
-				ankle_ik(side,at,Quaternion(Vector3.RIGHT,.82*t),Vector3(.05*s,0,1),false)
+				# Keep the trailing thigh in line with the torso through the hinge.
+				aim(side+"Thigh",side+"Shin",q*Vector3(s*.045,-1,.11))
+				aim(side+"Shin",side+"Foot",q*Vector3(s*.045,-1,-.23+.17*t))
+				world_rotation(side+"Foot",q)
+				world_rotation(side+"Toe",q)
 			arm_directions(side,Vector3(s*.37,-.91,.08),Vector3(s*.24,-.94,.22))
 	elif exercise in [16,17,18,25,87]:
 		all_fours(exercise,p,sgn)
@@ -339,8 +342,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				aim(side+"Thigh",side+"Shin",Vector3(s*.06,.77,.64))
 				aim(side+"Shin",side+"Foot",Vector3(0,.73,.69))
 				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,-.88))
-				arm_directions(side,Vector3(s*.3,-.05,.97),Vector3(s*.1,-.05,1))
-				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+				wrist_ik(side,Vector3(s*.246,.055,-.053),Vector3(s,-1,0),Quaternion(Vector3.RIGHT,-PI/2.0),true)
 			elif exercise==15:
 				var lift := t if side==side_active else 0.0
 				var thigh_dir := Vector3(s*0.07,0.96,0.23).lerp(Vector3(s*0.07,0.20,0.97),lift)
@@ -351,8 +353,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			else:
 				ankle_ik(side,at,Quaternion.IDENTITY,Vector3(s*0.18,1,0),true)
 				if exercise in [9,81]:
-					arm_directions(side,Vector3(s*0.30,-0.05,0.97),Vector3(s*0.1,-0.05,1))
-					world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+					wrist_ik(side,Vector3(s*.246,.055,-.053),Vector3(s,-1,0),Quaternion(Vector3.RIGHT,-PI/2.0),true)
 				else:
 					wrist_ik(side,Vector3(s*0.045,0.28+0.009*t,-0.15 if s>0 else -0.31),Vector3(s*0.9,-0.1,0.5),Quaternion(Vector3.RIGHT,-PI*0.5+0.05*sin(angle)))
 		# Lay the ponytail along the floor instead of leaving it under the neck.
