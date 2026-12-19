@@ -452,6 +452,13 @@ func _ready():
 				for k in range(9):
 					phase=k/9.0
 					pose()
+					for side in range(2):
+						var ankle=legs[side][1].to_global(Vector3(0,-0.426,0))
+						var socket=feet[side].to_global(Vector3(0,0.059,-0.152))
+						if ankle.distance_to(socket)>0.001:
+							push_error("Ankle mismatch: %s"%ankle.distance_to(socket))
+							get_tree().quit(1)
+							return
 		for i in range(6):
 			place=i
 			idx=1
@@ -538,8 +545,8 @@ func pose():
 	trunk.rotation.x=0.63*squat
 	head.rotation.x=-0.48*squat
 	for i in range(2):
-		legs[i][0].rotation.x=thigh
-		legs[i][1].rotation.x=-shin-thigh
+		legs[i][0].rotation.x=-thigh
+		legs[i][1].rotation.x=shin+thigh
 		feet[i].rotation.x=rise
 		arms[i].rotation=Vector3(-2.12*squat,0,(2*i-1)*0.17)
 
@@ -576,12 +583,20 @@ func photos():
 		phase=0
 		court()
 		trainer()
+		var pair=Image.create(1120,350,false,Image.FORMAT_RGB8)
 		for view in range(2):
 			turn=-1.4*view
 			phase=0.55*view
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/photos/%02d-%d.png"%[i+1,view])
+			var shot=get_viewport().get_texture().get_image()
+			shot.convert(Image.FORMAT_RGB8)
+			shot.resize(560,350)
+			pair.blit_rect(shot,Rect2i(0,0,560,350),Vector2i(view*560,0))
+		var jpg=Marshalls.raw_to_base64(pair.save_jpg_to_buffer(0.82))
+		for n in range(0,jpg.length(),3000):
+			print("PAIR%d "%i+jpg.substr(n,3000))
 	var overview=get_viewport().get_camera_3d()
 	overview.position=Vector3(0,1.62,3.6)
 	overview.look_at(Vector3(0,1.3,-7))
