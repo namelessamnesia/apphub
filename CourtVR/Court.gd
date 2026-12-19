@@ -4,7 +4,7 @@ const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83","b97b
 const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed","fffafa"]
 const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fffafa"]
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
-const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан","Стадион"]
+const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан","Стадион","Баскетбол","Ателье"]
 const MOVES=["Приседания","Подъём на носки"]
 const WorkoutSession = preload("res://WorkoutSession.gd")
 const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
@@ -135,12 +135,38 @@ func court():
 	get_viewport().world_3d.environment=env
 	var sun=DirectionalLight3D.new()
 	world.add_child(sun)
-	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31,-48][place],54,0)
+	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31,-48,-28,-38,-39][place],54,0)
 	sun.light_color=Color("ffc481" if night else "fff1d5")
 	sun.light_energy=0.92
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=25
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	if place==7:
+		var park=preload("res://assets/park.gltf").instantiate()
+		world.add_child(park)
+		park.position=Vector3(0,.62963,-2.35)
+		block(world,"566c4b",0,-.26,0,130,.25,130)
+		for side in [-1,1]:
+			for i in range(12):
+				var x:=float(side)*(12.+1.2*cos(i*7.))
+				var z: float=i*3.9-22.
+				oval(world,"694534",x,2,z,.42,5.,.42)
+				oval(world,"35512e",x,4.+cos(i),z,5.4,6.,5.6)
+			for i in range(9):
+				block(world,"566857",i*6.-24,1.,side*26.,5.95,3.+i%3,3.)
+		batch_world()
+		return
+	if place==8:
+		var studio=preload("res://assets/studio.gltf").instantiate()
+		world.add_child(studio)
+		studio.rotation.y=-PI*.5
+		studio.position=Vector3(-7.65,0,-4.)
+		sun.shadow_enabled=false
+		sun.light_energy=.64
+		sun.light_color=Color("ffddbf")
+		env.ambient_light_color=Color("ffebd5")
+		env.ambient_light_energy=.64
+		return
 	if place==4:
 		block(world,"e9c68e",0,-0.05,2,65,0.1,26)
 		block(world,"27989e",0,-0.065,-60,160,0.12,100)
@@ -611,6 +637,10 @@ func command(code):
 		if menu_open:
 			if code==0: select_menu()
 			elif code==2: toggle_catalog()
+			elif code==3:
+				place=[5,2,3,4,6,1,7,8,0][place]
+				court()
+			elif code in [4,5]: turn+=PI/4 if code==4 else -PI/4
 			return
 		match code:
 			0:
@@ -639,7 +669,7 @@ func command(code):
 			reset_set()
 		3:
 			origin.transform=Transform3D.IDENTITY
-			place=[5,2,3,4,6,1,0][place]
+			place=[5,2,3,4,6,1,7,8,0][place]
 			walk_speed=Vector3.ZERO
 			court()
 			trainer()
@@ -880,9 +910,16 @@ func photos():
 	overview.position=Vector3(0,1.62,3.6)
 	overview.look_at(Vector3(0,1.3,-7))
 	overview.fov=62
-	for i in [0,5,1]:
+	for i in [0,5,1,7,8]:
 		place=i
 		court()
+		if i>=7:
+			overview.position=Vector3(0,1.4,.8)
+			overview.look_at(Vector3(0,1.22,-3.))
+			overview.fov=67
+			rig.visible=true
+			turn=0.
+			phase=0.
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var photo=get_viewport().get_texture().get_image()
@@ -900,6 +937,10 @@ var snap_ready=true
 var walk_speed=Vector3.ZERO
 
 func free_space(p):
+	if place>=7:
+		if Vector2(p.x,p.z+2.35).length()<.87 or (absf(p.x-1.48)<1.1 and absf(p.z+2.38)<.64): return false
+		if place==8: return absf(p.x)<1.38 and p.z> -6.1 and p.z<1.8
+		return absf(p.x)<6.8 and absf(p.z+2.35)<7.1
 	if place==6:
 		if workout_mode and absf(p.x-label.position.x)<1.01 and absf(p.z+2.38)<0.58: return false
 		if absf(p.x)>9.55 or absf(p.z)>19.45: return false
@@ -1069,6 +1110,7 @@ void fragment(){
 
 
 func sync_workout():
+	label.font_size=31
 	var demo: int = session.item().demo
 	ex=demo
 	phase=session.phase
@@ -1106,6 +1148,7 @@ func toggle_catalog():
 	sync_workout()
 
 func coach_view(dt: float):
+	label.font_size=43
 	if live_coach!=menu_index:
 		live_coach=menu_index
 		trainer()
@@ -1116,7 +1159,7 @@ func coach_view(dt: float):
 	var options: Array[String]=[]
 	for i in range(3):
 		options.append(("▶   " if i==menu_index else "     ")+COACHES[i])
-	var hint := "↑↓ выбор    A подтвердить    B назад" if active else "↑↓ выбор    Enter подтвердить    X назад"
+	var hint := "↑↓ выбор    A выбрать    Y зал" if active else "↑↓ выбор    Enter выбрать    C зал"
 	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==2 else "7 дней • 29 движений",hint]
 
 func move_menu(step: int):
@@ -1153,6 +1196,7 @@ func equipment_text(data: Dictionary) -> String:
 	return text if not text.is_empty() else "без инвентаря"
 
 func show_catalog():
+	label.font_size=34
 	var items := menu_items()
 	var first := clampi(menu_index-2,0,maxi(0,items.size()-5))
 	var lines: Array[String]=[]

@@ -68,7 +68,7 @@ jobs:
           set -eo pipefail
           timeout 350s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos 2>&1 | tee /tmp/render.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Shader compilation failed" /tmp/render.log || exit 1
-          test "$(ls /tmp/photos/*.png | wc -l)" = 64
+          test "$(ls /tmp/photos/*.png | wc -l)" = 66
       - uses: actions/upload-artifact@v4
         with:
           name: CourtVR-views
