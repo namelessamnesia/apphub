@@ -21,7 +21,7 @@ void sky(){
  col+=vec3(stars*(1.0-day)*smoothstep(.04,.32,h));
  col+=vec3(1.,.78,.46)*day*(.33*exp(-s*5.)+1.3*(1.-smoothstep(.011,.015,s)));
  float maria=texture(weather,d.xy*14.).r;
- col+=vec3(.77,.86,1.)*(1.-day)*(.21*exp(-m*12.)+(.72+.38*maria)*(1.-smoothstep(.018,.021,m)));
+ col+=vec3(.77,.86,1.)*(1.-day)*(.21*exp(-m*12.)+(.72+.38*maria)*(1.-smoothstep(.021,.024,m)));
  vec2 uv=d.xz/(h+.085)*.115;
  float n=texture(weather,uv).r*.76+texture(weather,uv*2.65).r*.24;
  vec3 vapor=mix(vec3(.067,.087,.15),vec3(.97,.985,1.),day);

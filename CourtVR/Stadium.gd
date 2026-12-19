@@ -3,6 +3,7 @@ extends Node3D
 # Dimensions measured from the supplied footballcourt.fbx, in metres.
 const MODES = ["Авто", "День", "Закат", "Луна", "Рассвет"]
 var sky_mat := ShaderMaterial.new()
+var bounce := DirectionalLight3D.new()
 var key := DirectionalLight3D.new()
 var env := Environment.new()
 var clock := 15.0
@@ -30,6 +31,9 @@ func build(c, hour: float, preset: int):
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	get_viewport().world_3d.environment = env
 	add_child(key)
+	add_child(bounce)
+	bounce.look_at(Vector3(0.55,-0.45,-1.0),Vector3.UP)
+	bounce.shadow_enabled = false
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 32
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -84,17 +88,28 @@ func build(c, hour: float, preset: int):
 			for k in range(12):
 				var bulb=c.block(self,"deddd1",x*11.5+(k%4-1.5)*0.61,10+(int(k/4)-1)*0.43,s*20.86,0.5,0.34,0.08)
 				bulb.material_override=lamp_material
-		for i in range(35):
-			var x=(i-17)*1.35
-			c.oval(self,"244634",x,1.1,26*s,3.5,4+2.6*sin(i*8.1),3.9)
-			c.oval(self,"385840",x,1,29*s,4.5,6.5+3.2*sin(i*2.3),4.8)
+		# Open end stands and access aisles behind the goals.
+		for row in range(9):
+			var h=0.5+row*0.42
+			var z=s*(24+row*0.82)
+			c.block(self,"858683",0,h/2,z,36,h,0.84)
+			for i in range(56):
+				if i%14<2: continue
+				var col="c8caca" if row in [2,6] else ["174654","195565","296671"][int(i/14)%3]
+				c.block(self,col,(i-27.5)*0.62,h+0.28,z,0.54,0.48,0.34).rotation.x=s*0.12
+		for i in range(19):
+			c.block(self,"414e51",2*i-18,4.25,31.25*s,0.055,1.28,0.055)
+		c.block(self,"414e51",0,4.86,s*31.25,36,0.055,0.055)
+		for i in range(31):
+			var tower=4.0+6.0*pow(0.5+0.5*sin(73.7*i),3.0)
+			c.block(self,["647480","738186","898d8a"][i%3],(i-15)*3,tower/2,s*(53+sin(i)*6),2.85,tower,5)
 		c.block(self,"213c3c",0,0.55,s*23,42,1.1,0.15)
 		c.block(self,"d6b37e",0,1.09,s*23,42,0.065,0.19)
 	c.batch_world()
 
 func advance():
 	mode = (mode+1)%MODES.size()
-	if mode: clock = [0.0,13.0,17.9,0.0,6.12][mode]
+	if mode: clock = [0.0,13.0,17.60,0.0,6.58][mode]
 	update_light()
 
 func _process(dt):
@@ -111,13 +126,15 @@ func update_light():
 	var day = smoothstep(-0.16,0.18,elevation)
 	var warmth = 1.0-smoothstep(0.0,0.39,absf(elevation))
 	var sun_dir = Vector3(cos(angle),elevation*0.72,-0.52).normalized()
-	var moon_dir = Vector3(-cos(angle),-elevation*0.55,-0.85).normalized()
+	var moon_dir = Vector3(-cos(angle)+0.30,-elevation*0.309,-0.92).normalized()
 	var direction = sun_dir if elevation>=0 else moon_dir
 	key.look_at(global_position-direction,Vector3.UP)
 	key.light_color = Color("aac8ff") if elevation < 0 else Color("ff935c").lerp(Color("fff1dc"),1.0-warmth)
-	key.light_energy = (0.46 if elevation<0 else 1.06)*smoothstep(0.0,0.19,absf(elevation))
+	key.light_energy = (0.56 if elevation<0 else 0.88)*smoothstep(0.0,0.19,absf(elevation))
 	env.ambient_light_color = Color("93ade5").lerp(Color("f6f5ff"),day).lerp(Color("fbb894"),warmth*0.55)
-	env.ambient_light_energy = lerpf(0.32,0.69,day)
+	env.ambient_light_energy = lerpf(0.39,0.55,day)
+	bounce.light_color=Color("c3dbff").lerp(Color("fff0db"),day)
+	bounce.light_energy=lerpf(0.32,0.18,day)+0.12*warmth
 	lamp_material.emission_energy_multiplier = (1.0-day)*1.6
 	sky_mat.set_shader_parameter("sun_dir",sun_dir)
 	sky_mat.set_shader_parameter("moon_dir",moon_dir)
