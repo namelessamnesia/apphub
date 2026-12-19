@@ -23,15 +23,15 @@ jobs:
         run: |
           set -eu
           base=https://github.com/godotengine/godot/releases/download/4.6.3-stable
-          curl -fsSL "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o /tmp/editor.zip
+          curl --retry 3 -fsSL "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o /tmp/editor.zip
           unzip -q /tmp/editor.zip -d /tmp
           mv /tmp/Godot_v4.6.3-stable_linux.x86_64 /tmp/godot
           dest="$HOME/.local/share/godot/export_templates/4.6.3.stable"
           mkdir -p "$dest" "$HOME/.android"
-          curl -fsSL "$base/Godot_v4.6.3-stable_export_templates.tpz" -o /tmp/templates.zip
+          curl --retry 3 -fsSL "$base/Godot_v4.6.3-stable_export_templates.tpz" -o /tmp/templates.zip
           unzip -qj /tmp/templates.zip 'templates/android*' 'templates/version.txt' -d "$dest"
-          url=$(curl -fsSL https://api.github.com/repos/GodotVR/godot_openxr_vendors/releases/tags/5.1.0-stable | jq -r '[.assets[].browser_download_url | select(endswith(".zip")) | select(test("demo|symbols";"i")|not)][0]')
-          curl -fsSL "$url" -o /tmp/vendors.zip
+          url=$(GH_TOKEN="${{ github.token }}" gh api repos/GodotVR/godot_openxr_vendors/releases/tags/5.1.0-stable | jq -r '[.assets[].browser_download_url | select(endswith(".zip")) | select(test("demo|symbols";"i")|not)][0]')
+          curl --retry 3 -fsSL "$url" -o /tmp/vendors.zip
           unzip -q /tmp/vendors.zip -d /tmp/vendors
           mkdir -p addons
           cp -r "$(dirname "$(find /tmp/vendors -name plugin.gdextension | head -1)")" addons/godotopenxrvendors
