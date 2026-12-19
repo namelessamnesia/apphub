@@ -4,7 +4,7 @@ const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83","b97b
 const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed","fffafa"]
 const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fffafa"]
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
-const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж"]
+const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан"]
 const MOVES=["Приседания","Подъём на носки"]
 var idx=1 # Flora, court / beach
 var place=0
@@ -85,12 +85,17 @@ func court():
 	if world: world.free()
 	world=group(self)
 	var night=place==1
+	var ocean=place==5
 	var env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var sky=ProceduralSkyMaterial.new()
 	sky.sky_top_color=Color("151630" if night else "6695c3")
 	sky.sky_horizon_color=Color("ce7963" if night else "fff0d8")
+	if ocean:
+		sky.sky_top_color=Color("0754b2")
+		sky.sky_horizon_color=Color("97c9ea")
+		sky.sky_curve=0.35
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("c6cbff" if night else "ffefdf")
@@ -98,7 +103,7 @@ func court():
 	get_viewport().world_3d.environment=env
 	var sun=DirectionalLight3D.new()
 	world.add_child(sun)
-	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31][place],54,0)
+	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31,-48][place],54,0)
 	sun.light_color=Color("ffc481" if night else "fff1d5")
 	sun.light_energy=0.92
 	sun.shadow_enabled=true
@@ -118,17 +123,22 @@ func court():
 				leaf.rotation.y=TAU*j/9
 				oval(leaf,"477847",1,-0.16,0,2.56,0.21,0.57).rotation.z=-0.22+sin(j)*0.18
 		return
-	garden()
+	if ocean: coast()
+	else: garden()
 	var clay="aa5033"
 	var white="fff4dc"
-	block(world,[clay,"8a4128","73392c","446542"][place],0,-0.07,-7,48,0.1,52)
-	block(world,["434e32","c56b40","6b773e","567853"][place],0,-0.01,-7,10.97,0.02,23.77)
+	var surround=block(world,[clay,"8a4128","73392c","446542","cda974","446542"][place],0,-0.07,-7,48,0.1,33 if ocean else 52)
+	var surface=block(world,["434e32","c56b40","6b773e","567853","446542","538033"][place],0,-0.01,-7,10.97,0.02,23.77)
+	if ocean:
+		turf(surface)
+		turf(surround)
 	for s in [-1,1]:
 		for x in [4.115,5.485]:
 			block(world,white,x*s,0.002,-7,0.05,0.003,23.77)
 		for z in [6.4,11.885]:
 			block(world,white,0,0.002,-7+s*z,8.23 if z<10 else 11.02,0.003,0.05)
 		block(world,"493126",6*s,0.54,-7,0.09,1.08,0.09)
+		if ocean: continue
 		for i in range(13):
 			var z=-24+i*3
 			block(world,"294035",9*s,1.7,z,0.06,3.4,0.06)
@@ -148,6 +158,9 @@ func court():
 	block(world,"183a32",4.1,0.72,-6.96,0.52,0.64,0.06)
 	for i in range(4):
 		oval(world,"ccea57",2.4+0.32*i,0.038,-4+sin(i),0.073,0.073,0.073)
+	if ocean:
+		batch_world()
+		return
 	var wood="935734"
 	for x in [6.4,7.8]:
 		block(world,wood,x,0.42,-4.6,0.73,0.08,0.68)
@@ -439,7 +452,7 @@ func _ready():
 				for k in range(9):
 					phase=k/9.0
 					pose()
-		for i in range(5):
+		for i in range(6):
 			place=i
 			idx=1
 			trainer()
@@ -495,7 +508,7 @@ func command(code):
 			reset_set()
 		3:
 			origin.transform=Transform3D.IDENTITY
-			place=(place+1)%5
+			place=[5,2,3,4,0,1][place]
 			court()
 			trainer()
 		4,5: turn+=PI/4 if code==4 else -PI/4
@@ -572,11 +585,11 @@ func photos():
 	var overview=get_viewport().get_camera_3d()
 	overview.position=Vector3(0,1.62,3.6)
 	overview.look_at(Vector3(0,1.3,-7))
-	overview.fov=58
+	overview.fov=62
 	rig.visible=false
 	label.visible=false
 	board_node.visible=false
-	for i in [0,1]:
+	for i in [0,5,1]:
 		place=i
 		court()
 		await get_tree().process_frame
@@ -599,7 +612,7 @@ func free_space(p):
 	if absf(p.x)>8.5 or p.z>9.3 or p.z< -23.4: return false
 	if place==4: return p.z> -9.9 and not (absf(p.z+6)<1.7 and absf(p.x)>5.5)
 	if absf(p.z+7)<0.38 and absf(p.x)<6.36: return false
-	if p.x>5.86 and p.x<8.4 and p.z> -5.75 and p.z< -3.75: return false
+	if place!=5 and p.x>5.86 and p.x<8.4 and p.z> -5.75 and p.z< -3.75: return false
 	if Vector2(p.x,p.z+2.35).length()<0.69: return false
 	if absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48: return false
 	return true
@@ -688,3 +701,72 @@ func batch_world():
 		for i in range(nodes.size()):
 			mm.set_instance_transform(i,nodes[i].transform)
 			nodes[i].free()
+
+func coast():
+	var water=block(world,"097ab0",0,-0.34,-223,760,0.4,400)
+	var mat=ShaderMaterial.new()
+	var shader=Shader.new()
+	shader.code="""shader_type spatial;
+render_mode unshaded;
+varying vec3 w;
+void vertex(){ w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
+void fragment(){
+ vec2 p=w.xz;
+ float t=TIME*0.7;
+ float a=sin(p.y*3.7+t+sin(p.x*0.9))+sin(p.x*1.8+p.y*6.0-t)+sin(p.y*10.+sin(p.x*3.+t));
+ float h=smoothstep(24.,65.,-p.y);
+ vec3 col=mix(vec3(.035,.61,.63),vec3(.025,.20,.43),h);
+ float crest=smoothstep(1.94,2.94,a);
+ ALBEDO=col+vec3(.047,.088,.09)*a*.32+vec3(.48,.57,.61)*crest*(1.-h);
+}"""
+	mat.shader=shader
+	water.material_override=mat
+	var rng=RandomNumberGenerator.new()
+	rng.seed=22
+	for row in [[-6,-20,9.6],[1,-22,8.7],[9,-12,8],[-9,-4,7],[8,7,8],[-9,9,9]]:
+		var base=Vector3(row[0],0,row[1])
+		var h=float(row[2])
+		var tip=base+Vector3(rng.randf_range(-1.3,1.3),h,-0.45)
+		for k in range(20):
+			var u=k/20.0
+			var point=base.lerp(tip,u)
+			var r=0.32-0.12*u
+			shape(world,"806346" if k%2 else "907759",point,Vector3(r,h/13.0,r))
+		for j in range(15):
+			var a=2.4*j
+			var out=Vector3(cos(a),0,sin(a))
+			var across=Vector3(-sin(a),0,cos(a))
+			var reach=rng.randf_range(2.5,4.4)
+			var down=rng.randf_range(0.5,3.6)
+			var tint=["34532b","597737","214930","527342"][j%4]
+			for k in range(18):
+				var u=k/18.0
+				var p=tip+out*reach*u+Vector3.UP*(3.9*u-down*u*u-2.25*u*u)
+				shape(world,tint,p,Vector3(0.19,0.19,0.19),true)
+				for side in [-1,1]:
+					var v=across*side*(0.08+0.59*sin(PI*u))+out*0.31+Vector3.DOWN*(0.11+0.28*u)
+					var frond=shape(world,tint,p+v*0.5,Vector3(0.115,0.031,v.length()*1.35),true)
+					frond.look_at(p+v,Vector3.UP)
+	for x in [-1,1]:
+		for i in range(12):
+			oval(world,"305b36",x*11,0.42,-22+3*i,3,1.7,4)
+	for i in range(28):
+		oval(world,"f5faff",rng.randf_range(-110,110),rng.randf_range(11,16),-128,rng.randf_range(5,28),rng.randf_range(0.3,2.6),12)
+
+func turf(obj):
+	var mat=ShaderMaterial.new()
+	var shader=Shader.new()
+	shader.code="""shader_type spatial;
+varying vec3 w;
+void vertex(){w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void fragment(){
+ vec2 p=w.xz;
+ float n=grain(floor(p*vec2(380.,160.)));
+ float fade=1.-smoothstep(1.,9.,distance(w,CAMERA_POSITION_WORLD));
+ float mow=0.5+0.5*cos(p.y*3.14159);
+ ALBEDO=mix(vec3(.205,.29,.076),vec3(.36,.435,.15),0.35*mow+0.15*grain(floor(p*19.))) + (n-.5)*fade*.115;
+ ROUGHNESS=0.92;
+}"""
+	mat.shader=shader
+	obj.material_override=mat

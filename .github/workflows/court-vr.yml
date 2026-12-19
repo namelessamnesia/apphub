@@ -57,8 +57,8 @@ jobs:
         working-directory: CourtVR
         run: |
           mkdir -p /tmp/photos
-          timeout 140s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos
-          test "$(ls /tmp/photos/*.png | wc -l)" = 20
+          timeout 175s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos
+          test "$(ls /tmp/photos/*.png | wc -l)" = 21
       - uses: actions/upload-artifact@v4
         with:
           name: CourtVR-views
