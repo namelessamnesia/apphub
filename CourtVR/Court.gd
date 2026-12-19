@@ -621,6 +621,9 @@ func _unhandled_key_input(e):
 					KEY_RIGHT: move_tab(1)
 					KEY_ENTER,KEY_SPACE: select_menu()
 					KEY_ESCAPE,KEY_E: toggle_catalog()
+					KEY_C: command(3)
+					KEY_Q: command(5)
+					KEY_R: command(4)
 				return
 		var code=[KEY_SPACE,KEY_T,KEY_E,KEY_C,KEY_RIGHT,KEY_LEFT,KEY_S,KEY_N].find(e.keycode)
 		if code>=0: command(code)
@@ -1148,7 +1151,7 @@ func toggle_catalog():
 	sync_workout()
 
 func coach_view(dt: float):
-	label.font_size=43
+	label.font_size=42
 	if live_coach!=menu_index:
 		live_coach=menu_index
 		trainer()

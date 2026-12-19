@@ -15,7 +15,21 @@ uniform vec3 head_up;
 uniform vec3 head_out;
 uniform vec2 spring_m;
 uniform vec2 hem_shift;
+uniform vec3 thigh_l;
+uniform vec3 thigh_r;
+uniform vec3 knee_l;
+uniform vec3 knee_r;
 varying float duplicate;
+
+// Tapered collision proxies evaluated in the same skinned space as the hem.
+vec3 clear_thigh(vec3 p, vec3 hip, vec3 knee) {
+    vec3 axis=knee-hip;
+    float t=clamp(dot(p-hip,axis)/max(.000001,dot(axis,axis)),0.,1.);
+    vec3 away=p-hip-axis*t;
+    float len=length(away);
+    float correction=clamp(mix(.100,.063,t)-len,0.,.016);
+    return correction*away/max(.005,len);
+}
 
 void vertex() {
     duplicate = 0.0;
@@ -50,6 +64,11 @@ void vertex() {
         VERTEX.xz += hem_shift*hem*hem*.42;
         float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+muscle.g*.18) + follow_m.x * dot(muscle,vec3(.65,.3,.58));
         VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
+        if (hem>.03) {
+            vec3 clear_l=clear_thigh(VERTEX,thigh_l,knee_l);
+            vec3 clear_r=clear_thigh(VERTEX,thigh_r,knee_r);
+            VERTEX+=hem*(clear_l+clear_r);
+        }
     } else {
         if (COLOR.b>.001) {
             vec2 path_uv=vec2((.5+15.*COLOR.g)/16.,(6.5+5.*COLOR.b)/12.);

@@ -170,6 +170,11 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	face.set_shader_parameter("head_up",basis.y)
 	face.set_shader_parameter("head_out",basis.z)
 	face.set_shader_parameter("expression",Vector3(blink,exertion,.5-.5*cos(age*1.49)))
+	if not sport:
+		body.set_shader_parameter("thigh_l",rig.point("LThigh"))
+		body.set_shader_parameter("thigh_r",rig.point("RThigh"))
+		body.set_shader_parameter("knee_l",rig.point("LShin"))
+		body.set_shader_parameter("knee_r",rig.point("RShin"))
 	body.set_shader_parameter("hem_shift",swing)
 	body.set_shader_parameter("spring_m",spring)
 	body.set_shader_parameter("left_load",left_load)
