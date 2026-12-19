@@ -1,9 +1,9 @@
 extends Node3D
-const NAMES=["Ваниль","Флора","Кобальт","Лагуна","Матч","Реглан","Бланш"]
-const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83"]
-const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed"]
-const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed"]
-const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254"]
+const NAMES=["Ваниль","Флора","Кобальт","Лагуна","Матч","Реглан","Бланш","Лимон"]
+const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83","b97b56"]
+const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed","fffafa"]
+const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fffafa"]
+const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
 const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж"]
 const MOVES=["Приседания","Подъём на носки"]
 var idx=1 # Flora, court / beach
@@ -26,8 +26,16 @@ var legs=[]
 var arms=[]
 var feet=[]
 var label
+var board_node
 var mats={}
 var active=false
+var hair_parts=[]
+var muscles=[]
+var inertia=Vector2.ZERO
+var speed=Vector2.ZERO
+var previous=Vector3.ZERO
+var velocity=Vector3.ZERO
+var fresh=true
 
 func group(p,pos=Vector3.ZERO):
 	var n=Node3D.new()
@@ -145,12 +153,55 @@ func court():
 			lamp.omni_range=14
 			lamp.light_energy=5
 
+func tissue(node,kind):
+	muscles.append([node,node.scale,node.position,kind])
+
+func secondary(dt):
+	if fresh or dt>0.09:
+		previous=root.position
+		velocity=Vector3.ZERO
+		inertia=Vector2.ZERO
+		speed=Vector2.ZERO
+		fresh=false
+		return
+	if dt<=0: return
+	var v=(root.position-previous)/dt
+	var accel=(v-velocity)/dt
+	previous=root.position
+	velocity=v
+	var force=clampf(-accel.y+0.4*accel.z,-6,6)
+	var n=ceili(dt*120)
+	var step=dt/n
+	for i in range(n):
+		speed.x+=step*(force*1.8-95*inertia.x-10*speed.x)
+		speed.y+=step*(force-320*inertia.y-22*speed.y)
+		inertia+=speed*step
+	for item in hair_parts:
+		var strand=item[0]
+		var base=item[1]
+		var swing=clampf(inertia.x,-0.19,0.19)
+		strand.position=Vector3(0,0.085,-0.05)+Basis(Vector3.RIGHT,swing)*(base-Vector3(0,0.085,-0.05))
+		strand.rotation.x=item[2]+swing
+	for item in muscles:
+		var part=item[0]
+		var kind=item[3]
+		var flex=0.0
+		if kind==0: flex=legs[0][0].rotation.x*0.031
+		if kind==1: flex=feet[0].rotation.x*0.15
+		if kind==2: flex=absf(arms[0].rotation.x)*0.012
+		var shift=clampf(inertia.y,-0.012,0.012)
+		part.position=item[2]+Vector3(0,shift*(0.3 if kind==1 else 0.65),-0.25*shift)
+		part.scale=item[1]*Vector3(1+flex*0.45,1-flex*0.24,1+flex+shift*0.8)
+
 func trainer():
 	if rig: rig.free()
 	rig=group(self,Vector3(0,0,-2.35))
 	root=group(rig)
 	trunk=group(root)
 	head=group(trunk,Vector3(0,0.652,0))
+	hair_parts.clear()
+	muscles.clear()
+	fresh=true
 	legs.clear()
 	feet.clear()
 	arms.clear()
@@ -162,12 +213,18 @@ func trainer():
 	var shorts=SHORT[idx]
 	var ivory="fff8ef"
 	var gold="efb74b"
-	var width=[1.06,1.08,1.03,1.09,0.95,0.95,0.99][idx]
-	oval(root,shorts,0,0,0,0.375*width,0.153 if barefoot else 0.25,0.28)
+	var width=[1.06,1.08,1.03,1.09,0.95,0.95,0.99,0.98][idx]
+	tissue(oval(root,shorts,0,0,0,0.375*width,0.153 if barefoot or idx==7 else 0.25,0.28),3)
 	oval(trunk,skin,0,0.182,0,0.266,0.39,0.212)
 	oval(trunk,top,0,0.374,0.006,0.365,0.181 if beach else 0.30,0.26)
 	if beach:
 		oval(trunk,top,0.116,0.435,0.032,0.095,0.178,0.152).rotation.z=-0.53
+	if idx==7:
+		oval(head,ivory,0,0.073,0,0.217,0.052,0.212)
+		oval(head,hair,0,-0.179,-0.157,0.124,0.524,0.129)
+		oval(trunk,"f8df98",0,0.446,0,0.461,0.178,0.312)
+		for d in [-1,1]:
+			oval(trunk,ivory,0,0.204,0.107,0.27,0.011,0.013).rotation.z=d*0.205
 	if idx==2:
 		mats[top].metallic=0.68
 		mats[shorts].metallic=0.65
@@ -252,17 +309,17 @@ func trainer():
 		if idx==2:
 			oval(trunk,"9aafcb",0.145*s,0.365,0.01,0.116,0.292,0.218)
 			oval(head,hair,0.101*s,-0.085,-0.082,0.156,0.284,0.128)
-		if barefoot:
+		if barefoot or idx==7:
 			for d in [-1,1]:
-				oval(root,ivory if idx==3 else "e3adcf",0.197*s,0.011,0.034*d,0.034,0.035,0.081)
-				oval(root,ivory if idx==3 else "e3adcf",0.201*s,-0.045,0.03*d,0.012,0.133,0.013).rotation.x=d*0.34
+				oval(root,ivory if idx!=1 else "e3adcf",0.197*s,0.011,0.034*d,0.034,0.035,0.081)
+				oval(root,ivory if idx!=1 else "e3adcf",0.201*s,-0.045,0.03*d,0.012,0.133,0.013).rotation.x=d*0.34
 		var hip=group(root,Vector3(0.099*s,0,0))
 		var knee=group(hip,Vector3(0,-0.426,0))
 		legs.append([hip,knee])
-		oval(hip,skin,0,-0.216,0,0.178*width,0.526,0.191*width)
-		if not barefoot: oval(hip,shorts,0,-0.075,0,0.193*width,0.325 if idx==1 else 0.268,0.219*width)
+		tissue(oval(hip,skin,0,-0.216,0,0.178*width,0.526,0.191*width),0)
+		if not barefoot and idx!=7: oval(hip,shorts,0,-0.075,0,0.193*width,0.325 if idx==1 else 0.268,0.219*width)
 		oval(knee,skin,0,0,0,0.126,0.14,0.139)
-		oval(knee,skin,0,-0.199,-0.012,0.121,0.457,0.128)
+		tissue(oval(knee,skin,0,-0.199,-0.012,0.121,0.457,0.128),1)
 		var shoe="2648be" if idx==2 else ("b08cdc" if idx==1 else ivory)
 		oval(knee,skin if barefoot or idx==2 else ivory,0,-0.365,0,0.101,0.218,0.107)
 		var foot=group(rig,Vector3(s*0.099,0.041,0.152))
@@ -284,13 +341,17 @@ func trainer():
 					oval(knee,"ed89b6",0,h,-0.012,0.133,0.039,0.137)
 		var shoulder=group(trunk,Vector3(s*0.19,0.442,0))
 		arms.append(shoulder)
-		oval(shoulder,ivory if idx==6 else skin,0,-0.137,0,0.144 if idx==6 else 0.103,0.38,0.145 if idx==6 else 0.111)
+		tissue(oval(shoulder,ivory if idx==6 else skin,0,-0.137,0,0.144 if idx==6 else 0.103,0.38,0.145 if idx==6 else 0.111),2)
 		if idx==2:
 			oval(shoulder,"9aafcb",0,-0.15,0,0.174,0.441,0.174)
+		if idx==7:
+			oval(shoulder,"f8df98",0,-0.136,0,0.162,0.439,0.162)
+			oval(knee,ivory,0,-0.298,-0.012,0.132,0.346,0.141)
 		var sleeve="eb4939" if idx==5 else top
 		if idx!=1: oval(shoulder,"9aafcb" if idx==2 else sleeve,0,-0.048,0,0.13,0.228,0.144)
 		var elbow=group(shoulder,Vector3(0,-0.286,0))
 		elbow.rotation.x=-0.15
+		if idx==7: oval(elbow,"f8df98",0,-0.11,0,0.135,0.378,0.138)
 		if idx==2: oval(elbow,"9aafcb",0,-0.106,0,0.151,0.349,0.151)
 		oval(elbow,top if idx==6 else skin,0,-0.104,0,0.091,0.335,0.095)
 		oval(elbow,skin,0,-0.299,0,0.071,0.166,0.094)
@@ -312,6 +373,10 @@ func trainer():
 			for j in range(5):
 				shape(head,ivory if idx==0 else "c17ddb",center+0.025*Vector3(cos(j*TAU/5),sin(j*TAU/5),0),Vector3.ONE*0.033)
 			shape(head,gold,center+Vector3(0,0,0.012),Vector3.ONE*0.022)
+
+	for node in head.get_children():
+		if node is MeshInstance3D and node.material_override==mats[hair] and (node.position.z < -0.06 or absf(node.position.x)>0.115 or node.position.y>0.15):
+			hair_parts.append([node,node.position,node.rotation.x])
 
 func _ready():
 	var xr=XRServer.find_interface("OpenXR")
@@ -343,12 +408,13 @@ func _ready():
 	label.outline_size=0
 	label.no_depth_test=false
 	var board=block(self,"122525",1.14,1.34,-2.38,1.22,0.84,0.032)
+	board_node=board
 	board.rotation.y=-0.39
 	label.position+=label.transform.basis.z*0.021
 	if "--photos" in OS.get_cmdline_user_args():
 		photos()
 	if DisplayServer.get_name()=="headless":
-		for i in range(7):
+		for i in range(8):
 			idx=i
 			trainer()
 			for j in range(2):
@@ -396,7 +462,7 @@ func command(code):
 			if done: reset_set()
 			paused=not paused
 		1:
-			idx=(idx+1)%7
+			idx=(idx+1)%8
 			trainer()
 		2:
 			ex=1-ex
@@ -456,15 +522,16 @@ func _process(dt):
 						rest=45 if ex==0 else 40
 						reps=0
 	pose()
+	secondary(dt)
 	var state="Готово" if done else ("Пауза" if paused else "Повторяй")
 	if rest>0: state+="  ·  Отдых %d с"%ceili(rest)
 	var hints="A   Старт / пауза     B   Упражнение\nX   Тренер      Y   Корт\nКурки   Ракурс     Хват   Темп" if active else "Пробел   Старт      E   Упражнение\nT   Тренер     C   Корт\n←  →   Ракурс     S   Темп"
 	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place],"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
 
 func photos():
-	for i in range(8):
-		idx=i if i<7 else 1
-		place=4 if i==7 else i%4
+	for i in range(9):
+		idx=i if i<8 else 1
+		place=4 if i==8 else i%4
 		turn=0.0
 		phase=0
 		court()
@@ -475,4 +542,18 @@ func photos():
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/photos/%02d-%d.png"%[i+1,view])
+	rig.visible=false
+	label.visible=false
+	board_node.visible=false
+	for i in [0,1]:
+		place=i
+		court()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var photo=get_viewport().get_texture().get_image()
+		photo.save_png("/tmp/photos/court%d.png"%i)
+		photo.resize(800,500)
+		var encoded=Marshalls.raw_to_base64(photo.save_jpg_to_buffer(0.76))
+		for j in range(0,encoded.length(),3000):
+			print("COURT_VIEW%d "%i+encoded.substr(j,3000))
 	get_tree().quit()
