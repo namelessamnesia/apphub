@@ -1,0 +1,26 @@
+name: Court VR preview sheets
+on:
+  push:
+    branches: [quest-court]
+    paths: ['.github/workflows/court-contact-sheet.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CourtVR-views
+          run-id: 50526420196
+          github-token: ${{ github.token }}
+          path: views
+      - run: |
+          cd views
+          ls
+          if ! command -v montage; then sudo apt-get update -qq && sudo apt-get install -y imagemagick; fi
+          for i in 01 02 03 04 05 06 07 08 09; do
+            montage "$i-0.png" "$i-1.png" -tile 2x1 -geometry 600x375+1+1 -background '#17231f' -quality 83 "/tmp/$i.jpg"
+            base64 -w 3000 "/tmp/$i.jpg" | sed "s/^/SHEET$i /"
+          done
