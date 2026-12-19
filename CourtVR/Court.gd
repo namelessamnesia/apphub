@@ -4,12 +4,15 @@ const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83","b97b
 const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed","fffafa"]
 const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fffafa"]
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
-const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан"]
+const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан","Стадион"]
 const MOVES=["Приседания","Подъём на носки"]
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
 var detailed_trainer: Node3D
-var place=0
+var place=6
+var stadium
+var hour=15.0
+var preset=0
 var ex=0 # bodyweight_squat / calf_raise
 var turn=0.0
 var slow=false
@@ -84,7 +87,17 @@ func oval(p,c,x,y,z,w,h,d):
 	return shape(p,c,Vector3(x,y,z),Vector3(w,h,d))
 
 func court():
+	if is_instance_valid(stadium):
+		hour=stadium.clock
+		preset=stadium.mode
+		stadium=null
 	if world: world.free()
+	if place==6:
+		stadium=preload("res://Stadium.gd").new()
+		world=stadium
+		add_child(world)
+		stadium.build(self,hour,preset)
+		return
 	world=group(self)
 	var night=place==1
 	var ocean=place==5
@@ -482,6 +495,17 @@ func _ready():
 							get_tree().quit(1)
 							return
 		print("BLANCHE_OK")
+		place=6
+		court()
+		for k in range(5):
+			stadium.advance()
+			if not stadium.key.global_transform.is_finite() or (stadium.mode==3 and stadium.key.light_energy<0.3):
+				get_tree().quit(1)
+				return
+		if free_space(Vector3(0,0,20)) or free_space(Vector3(0,0,-2.35)) or not free_space(Vector3(0,0,-7)):
+			get_tree().quit(1)
+			return
+		print("STADIUM_OK")
 		for i in range(6):
 			place=i
 			idx=1
@@ -510,11 +534,11 @@ func button(key,side):
 		"ax_button": command(0 if right else 1)
 		"by_button": command(2 if right else 3)
 		"trigger_click": command(4 if right else 5)
-		"grip_click": command(6)
+		"grip_click": command(7 if not right and is_instance_valid(stadium) else 6)
 
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
-		var code=[KEY_SPACE,KEY_T,KEY_E,KEY_C,KEY_RIGHT,KEY_LEFT,KEY_S].find(e.keycode)
+		var code=[KEY_SPACE,KEY_T,KEY_E,KEY_C,KEY_RIGHT,KEY_LEFT,KEY_S,KEY_N].find(e.keycode)
 		if code>=0: command(code)
 
 func reset_set():
@@ -538,11 +562,14 @@ func command(code):
 			reset_set()
 		3:
 			origin.transform=Transform3D.IDENTITY
-			place=[5,2,3,4,0,1][place]
+			place=[5,2,3,4,6,1,0][place]
+			walk_speed=Vector3.ZERO
 			court()
 			trainer()
 		4,5: turn+=PI/4 if code==4 else -PI/4
 		6: slow=not slow
+		7:
+			if is_instance_valid(stadium): stadium.advance()
 
 func pose():
 	rig.rotation.y=turn
@@ -599,7 +626,9 @@ func _process(dt):
 	var state="Готово" if done else ("Пауза" if paused else "Повторяй")
 	if rest>0: state+="  ·  Отдых %d с"%ceili(rest)
 	var hints="A   Старт / пауза     B   Упражнение\nX   Тренер      Y   Корт\nКурки   Ракурс     Хват   Темп" if active else "Пробел   Старт      E   Упражнение\nT   Тренер     C   Корт\n←  →   Ракурс     S   Темп"
-	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place],"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
+	if is_instance_valid(stadium):
+		hints=hints.replace("Хват   Темп","L   Свет  R   Темп").replace("S   Темп","S   Темп  N   Свет")
+	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place]+(" · "+stadium.MODES[stadium.mode] if is_instance_valid(stadium) else ""),"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
 
 func photos():
 	for i in range(9):
@@ -630,6 +659,30 @@ func photos():
 	rig.visible=false
 	label.visible=false
 	board_node.visible=false
+	place=6
+	idx=6
+	turn=0
+	court()
+	trainer()
+	rig.visible=true
+	overview.position=Vector3(0,1.08,0.21)
+	overview.look_at(Vector3(0,0.95,-2.35))
+	overview.fov=52
+	for k in range(4):
+		stadium.advance()
+		phase=0.55 if k==1 else 0.0
+		turn=-1.15 if k==1 else 0.0
+		for frame in range(4): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var shot=get_viewport().get_texture().get_image()
+		shot.save_png("/tmp/photos/stadium%d.png"%k)
+		shot.resize(800,500)
+		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.8))
+		for n in range(0,data.length(),3000): print("STADIUM%d "%k+data.substr(n,3000))
+	rig.visible=false
+	overview.position=Vector3(0,1.62,3.6)
+	overview.look_at(Vector3(0,1.3,-7))
+	overview.fov=62
 	for i in [0,5,1]:
 		place=i
 		court()
@@ -650,6 +703,10 @@ var snap_ready=true
 var walk_speed=Vector3.ZERO
 
 func free_space(p):
+	if place==6:
+		if absf(p.x)>9.55 or absf(p.z)>19.45: return false
+		if Vector2(p.x,p.z+2.35).length()<0.82: return false
+		return not (absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48)
 	if absf(p.x)>8.5 or p.z>9.3 or p.z< -23.4: return false
 	if place==4: return p.z> -9.9 and not (absf(p.z+6)<1.7 and absf(p.x)>5.5)
 	if absf(p.z+7)<0.38 and absf(p.x)<6.36: return false

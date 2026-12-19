@@ -93,7 +93,7 @@ func apply_pose(exercise: int, phase: float) -> void:
 	var lift := t if exercise == 1 else 0.0
 	var foot_rot := Quaternion(Vector3.RIGHT, 0.43 * lift)
 	skeleton.reset_bone_poses()
-	var delta := Vector3(0, -0.285 * squat, -0.215 * squat)
+	var delta := Vector3(0, -0.275 * squat, -0.215 * squat)
 	if exercise == 1:
 		var ankle := rest_point("LFoot")
 		var toe := rest_point("LToe")
@@ -122,9 +122,9 @@ func apply_pose(exercise: int, phase: float) -> void:
 		aim(upper, fore, rest_upper.lerp(Vector3(sign_x*0.23,-0.46,0.86).normalized(), squat))
 		aim(fore, hand, rest_fore.lerp(Vector3(sign_x*0.13,0.04,0.98).normalized(), squat))
 	# Low-cost secondary motion; no soft-body or cloth simulation.
-	var swing := sin(TAU * phase - 0.22) * 0.12 * t
+	var swing := sin(TAU * phase - 0.22) * 0.095 * t + 0.17 * squat
 	skeleton.set_bone_pose_rotation(bones["Ponytail"], Quaternion(Vector3.RIGHT, swing))
-	skeleton.set_bone_pose_rotation(bones["PonytailTip"], Quaternion(Vector3.RIGHT, swing * 0.72))
+	skeleton.set_bone_pose_rotation(bones["PonytailTip"], Quaternion(Vector3.RIGHT, swing * 0.48 - 0.04 * squat))
 	skeleton.force_update_all_bone_transforms()
 
 func validate_pose() -> bool:
