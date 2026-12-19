@@ -6,6 +6,18 @@ const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed","fff
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254","422c23"]
 const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж","Океан","Стадион"]
 const MOVES=["Приседания","Подъём на носки"]
+const WorkoutSession = preload("res://WorkoutSession.gd")
+const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
+var session := WorkoutSession.new()
+var workout_mode := true
+var menu_open := false
+var menu_tab := 0
+var menu_index := 0
+var menu_ready := true
+var ui_clock := 0.0
+var cue_player: AudioStreamPlayer
+const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все"]
+const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
 var detailed_trainer: Node3D
@@ -432,6 +444,11 @@ func trainer():
 			hair_parts.append([node,node.position,node.rotation.x])
 
 func _ready():
+	workout_mode=DisplayServer.get_name()!="headless" and not "--photos" in OS.get_cmdline_user_args()
+	session.begin_intro()
+	cue_player=AudioStreamPlayer.new()
+	add_child(cue_player)
+	cue_player.volume_db=-19.0
 	var xr=XRServer.find_interface("OpenXR")
 	active=xr!=null and xr.is_initialized()
 	origin= XROrigin3D.new()
@@ -456,19 +473,26 @@ func _ready():
 	trainer()
 	label=Label3D.new()
 	add_child(label)
-	label.position=Vector3(1.14,1.34,-2.38)
+	label.position=Vector3(1.48,1.29,-2.38) if workout_mode else Vector3(1.14,1.34,-2.38)
 	label.rotation.y=-0.39
-	label.font_size=36
+	label.font_size=31 if workout_mode else 36
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.width=1020 if workout_mode else 890
 	label.pixel_size=0.00135
 	label.outline_size=0
 	label.no_depth_test=false
-	var board=block(self,"122525",1.14,1.34,-2.38,1.22,0.84,0.032)
+	var board=block(self,"122525",label.position.x,label.position.y,-2.38,1.72 if workout_mode else 1.22,1.45 if workout_mode else 0.84,0.032)
 	board_node=board
 	board.rotation.y=-0.39
 	label.position+=label.transform.basis.z*0.021
 	if "--photos" in OS.get_cmdline_user_args():
 		photos()
+	if workout_mode:
+		sync_workout()
 	if DisplayServer.get_name()=="headless":
+		if not test_workouts():
+			get_tree().quit(1)
+			return
 		for i in range(8):
 			idx=i
 			trainer()
@@ -529,15 +553,33 @@ func button(key,side):
 				origin.transform=Transform3D.IDENTITY
 				walk_speed=Vector3.ZERO
 			else:
-				label.visible=not label.visible
-				board_node.visible=label.visible
-		"ax_button": command(0 if right else 1)
+				if workout_mode:
+					if not menu_open: command(1)
+				else:
+					label.visible=not label.visible
+					board_node.visible=label.visible
+		"ax_button":
+			if workout_mode and not right: toggle_catalog()
+			else: command(0 if right else 1)
 		"by_button": command(2 if right else 3)
 		"trigger_click": command(4 if right else 5)
 		"grip_click": command(7 if not right and is_instance_valid(stadium) else 6)
 
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
+		if workout_mode:
+			if e.keycode==KEY_X:
+				toggle_catalog()
+				return
+			if menu_open:
+				match e.keycode:
+					KEY_UP: move_menu(-1)
+					KEY_DOWN: move_menu(1)
+					KEY_LEFT: move_tab(-1)
+					KEY_RIGHT: move_tab(1)
+					KEY_ENTER,KEY_SPACE: select_menu()
+					KEY_ESCAPE,KEY_E: toggle_catalog()
+				return
 		var code=[KEY_SPACE,KEY_T,KEY_E,KEY_C,KEY_RIGHT,KEY_LEFT,KEY_S,KEY_N].find(e.keycode)
 		if code>=0: command(code)
 
@@ -549,6 +591,25 @@ func reset_set():
 	done=false
 
 func command(code):
+	if workout_mode:
+		if menu_open:
+			if code==0: select_menu()
+			elif code==2: toggle_catalog()
+			return
+		match code:
+			0:
+				session.toggle()
+				sync_workout()
+				return
+			1:
+				return
+			2:
+				session.next()
+				sync_workout()
+				return
+			6:
+				session.slow=not session.slow
+				return
 	match code:
 		0:
 			if done: reset_set()
@@ -566,6 +627,9 @@ func command(code):
 			walk_speed=Vector3.ZERO
 			court()
 			trainer()
+			if workout_mode:
+				session.paused=true
+				sync_workout()
 		4,5: turn+=PI/4 if code==4 else -PI/4
 		6: slow=not slow
 		7:
@@ -574,7 +638,7 @@ func command(code):
 func pose():
 	rig.rotation.y=turn
 	if is_instance_valid(detailed_trainer):
-		detailed_trainer.apply_pose(ex,phase)
+		if ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0)
 		return
 	var offset=0.054 if idx==1 and place!=4 else 0.0
 	for f in feet: f.position.y=0.041+offset
@@ -604,6 +668,9 @@ func pose():
 		arms[i].rotation=Vector3(-2.12*squat,0,(2*i-1)*0.17)
 
 func _process(dt):
+	if workout_mode:
+		workout_process(dt)
+		return
 	navigate(dt)
 	if not paused:
 		if rest>0:
@@ -679,6 +746,21 @@ func photos():
 		shot.resize(800,500)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.8))
 		for n in range(0,data.length(),3000): print("STADIUM%d "%k+data.substr(n,3000))
+	for id in [2,3,5,6,7,8,9,10,15]:
+		ex=id
+		phase=0.25 if id in [2,3] else 0.5
+		turn=-1.08
+		overview.position=Vector3(0,1.10,0.36)
+		overview.look_at(Vector3(0,0.52 if id in [6,7,8,9,15] else 0.96,-2.35))
+		overview.fov=55
+		for frame in range(3): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var shot=get_viewport().get_texture().get_image()
+		shot.save_png("/tmp/photos/workout%02d.png"%id)
+		shot.resize(760,475)
+		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
+		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
+	ex=0
 	rig.visible=false
 	overview.position=Vector3(0,1.62,3.6)
 	overview.look_at(Vector3(0,1.3,-7))
@@ -704,6 +786,7 @@ var walk_speed=Vector3.ZERO
 
 func free_space(p):
 	if place==6:
+		if workout_mode and absf(p.x-label.position.x)<1.01 and absf(p.z+2.38)<0.58: return false
 		if absf(p.x)>9.55 or absf(p.z)>19.45: return false
 		if Vector2(p.x,p.z+2.35).length()<0.82: return false
 		return not (absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48)
@@ -869,3 +952,174 @@ void fragment(){
 	mat.shader=shader
 	obj.material_override=mat
 
+
+func sync_workout():
+	var demo: int = session.item().demo
+	ex=demo
+	phase=session.phase
+	paused=session.paused
+	# Workout catalog uses the rigged Blanche exclusively.
+	if idx!=6:
+		idx=6
+		trainer()
+	rig.visible=demo>=0 and not menu_open
+	if demo>=0: pose()
+
+func menu_items() -> Array:
+	var items: Array=[]
+	if menu_tab==0: items.append_array([-1,-2])
+	for i in range(LIBRARY.size()):
+		var data: Dictionary = LIBRARY[i]
+		if menu_tab==0 and data.demo>=0 or menu_tab==1 and data.phase=="warm" or menu_tab==2 and data.phase=="main" or menu_tab==3 and data.phase=="cool" or menu_tab==4:
+			items.append(i)
+	return items
+
+func toggle_catalog():
+	menu_open=not menu_open
+	if menu_open:
+		session.paused=true
+		menu_ready=false
+		walk_speed=Vector3.ZERO
+	sync_workout()
+
+func move_menu(step: int):
+	menu_index=posmod(menu_index+step,menu_items().size())
+
+func move_tab(step: int):
+	menu_tab=posmod(menu_tab+step,MENU_TABS.size())
+	menu_index=0
+
+func select_menu():
+	var selected: int = menu_items()[menu_index]
+	if selected<0: session.begin_intro(selected==-2)
+	else: session.choose(selected)
+	menu_open=false
+	sync_workout()
+	play_cue(660.0)
+
+func equipment_text(data: Dictionary) -> String:
+	var required: Array=[]
+	var alternative: Array=[]
+	for id in data.req: required.append(EQUIPMENT.get(id,id))
+	for id in data.any: alternative.append(EQUIPMENT.get(id,id))
+	var text := ", ".join(required)
+	if not alternative.is_empty(): text+=(" + " if not text.is_empty() else "")+" / ".join(alternative)
+	return text if not text.is_empty() else "без инвентаря"
+
+func show_catalog():
+	var items := menu_items()
+	var first := clampi(menu_index-2,0,maxi(0,items.size()-5))
+	var lines: Array[String]=[]
+	for j in range(first,mini(first+5,items.size())):
+		var i: int=items[j]
+		var name: String="Тренировка Бланш • всё тело" if i==-1 else ("Тренировка Бланш • стоя" if i==-2 else LIBRARY[i].name)
+		var badge: String="" if i<0 else (" [3D]" if LIBRARY[i].demo>=0 else " [Текст]")
+		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
+	var selected: int=items[menu_index]
+	var info: String="10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
+	label.text="КАТАЛОГ   │   %s\n%d / %d\n\n%s\n\n%s\n\n%s"%[MENU_TABS[menu_tab],menu_index+1,items.size(),"\n".join(lines),info,"Стик ↑↓ выбор  ←→ раздел\nA  выбрать     B/X  назад" if active else "Стрелки — выбор / раздел\nEnter — выбрать   X — назад"]
+
+func play_cue(freq: float):
+	# Quiet short tone generated locally; no external audio dependency.
+	if not is_instance_valid(cue_player): return
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=22050
+	var bytes:=PackedByteArray()
+	bytes.resize(3528*2)
+	for i in range(3528):
+		var env_amp:=sin(PI*i/3528.0)
+		bytes.encode_s16(i*2,int(10000*sin(TAU*freq*i/22050.0)*env_amp))
+	stream.data=bytes
+	cue_player.stream=stream
+	cue_player.play()
+
+func workout_process(dt: float):
+	if menu_open:
+		if active:
+			var stick: Vector2=left_hand.get_vector2("primary")
+			if stick.length()<0.25: menu_ready=true
+			if menu_ready and stick.length()>0.65:
+				if absf(stick.x)>absf(stick.y): move_tab(1 if stick.x>0 else -1)
+				else: move_menu(-1 if stick.y>0 else 1)
+				menu_ready=false
+		show_catalog()
+		return
+	# Lock artificial walking only during set timing. Head tracking stays active.
+	if session.paused or session.rest>0: navigate(dt)
+	else: walk_speed=Vector3.ZERO
+	var old_ex:=session.exercise
+	var old_count:=session.repeats
+	var old_rest:=session.rest
+	var old_countdown:=session.countdown
+	var old_finished:=session.finished
+	session.tick(minf(dt,0.15))
+	if old_ex!=session.exercise or old_finished!=session.finished:
+		sync_workout()
+		play_cue(880.0)
+	elif old_countdown>0 and session.countdown<=0 or old_rest>0 and session.rest<=0:
+		play_cue(660.0)
+	elif old_count!=session.repeats and session.repeats>0:
+		play_cue(480.0)
+	ex=session.item().demo
+	phase=session.phase
+	paused=session.paused
+	if ex>=0:
+		pose()
+		secondary(dt)
+	ui_clock+=dt
+	var data:=session.item()
+	var state: String
+	if session.finished: state="ЗАВЕРШЕНО • A повторить"
+	elif session.paused: state="ГОТОВ?  A — начать / продолжить"
+	elif session.countdown>0: state="НАЧАЛО ЧЕРЕЗ  %d"%ceili(session.countdown)
+	elif session.rest>0: state="ОТДЫХ  %d с"%ceili(session.rest)
+	elif data.demo<0: state="ТАЙМЕР • БЕЗ 3D-ДЕМОНСТРАЦИИ"
+	else: state="ДВИГАЙСЯ ВМЕСТЕ С БЛАНШ"
+	var count: String
+	if data.metric=="HOLD": count="%d с / %d с"%[ceili(session.remaining),session.target()]
+	else: count="%d / %d повт. по темпу"%[session.repeats,session.target()]
+	var step_index: int=int(ui_clock/9.0)%data.steps.size()
+	if session.paused: step_index=0
+	var technique: String=data.steps[step_index]
+	var safety: String=""
+	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
+	elif data.demo in [6,7,8,9,12,13,15]: safety="Упражнение на полу: смотри демо, выполняй без шлема."
+	else: safety="Освободи место. Прервись при боли или дискомфорте."
+	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
+	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
+	var hint: String="A старт/пауза   B дальше   X каталог\nY локация   R хват темп   L хват свет" if active else "Пробел старт   E дальше   X каталог\nC локация   S темп   N свет"
+	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
+
+func test_workouts() -> bool:
+	if LIBRARY.size()!=89: return false
+	var test:=WorkoutSession.new()
+	for i in range(LIBRARY.size()):
+		test.choose(i)
+		test.toggle()
+		test.tick(10000.0)
+		if not test.finished or test.sets!=test.target_sets():
+			push_error("Workout timer failed for "+LIBRARY[i].id)
+			return false
+	for standing_only in [false,true]:
+		test.begin_intro(standing_only)
+		for i in range(test.plan.size()):
+			test.toggle()
+			test.tick(10000.0)
+			if i<test.plan.size()-1 and not test.paused:
+				push_error("Missing exercise transition pause")
+				return false
+		if not test.finished or test.total_finished!=test.plan.size(): return false
+	var imported=TrainerRig.new()
+	add_child(imported)
+	if not imported.setup(): return false
+	for id in range(16):
+		for side in range(2):
+			for frame in range(73):
+				imported.apply_pose(id,frame/72.0,side)
+				if not imported.validate_pose():
+					push_error("Invalid animated support for %d, side %d, frame %d"%[id,side,frame])
+					return false
+	imported.free()
+	print("WORKOUT_OK • 89 catalog timers • 16 demonstrations")
+	return true

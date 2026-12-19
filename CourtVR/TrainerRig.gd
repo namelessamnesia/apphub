@@ -81,9 +81,14 @@ func leg(side: String, target: Vector3, foot_rot: Quaternion, amount: float) -> 
 	targets[foot] = target
 	toe_targets[toe] = rest_point(toe)
 
-func apply_pose(exercise: int, phase: float) -> void:
+func apply_pose(exercise: int, phase: float, active_side: int = 0) -> void:
 	if not ready_model:
 		return
+	if exercise>=2:
+		animate_extra(exercise,phase,active_side)
+		return
+	targets.clear()
+	toe_targets.clear()
 	var midpoint := 0.56 if exercise == 0 else 0.5
 	var u := clampf(phase / midpoint if phase < midpoint else (1.0 - phase) / (1.0 - midpoint), 0.0, 1.0)
 	if exercise == 1:
@@ -138,3 +143,182 @@ func validate_pose() -> bool:
 		if point(name).distance_to(toe_targets[name]) > 0.004:
 			return false
 	return true
+
+# Shared analytical two-segment IK. Poles specify the anatomical bend plane;
+# target positions are kept independent of upper-body rotation.
+func solve_link(first: String, middle: String, last: String, target: Vector3, pole: Vector3) -> Vector3:
+	var start := point(first)
+	var delta := target - start
+	var axis := delta.normalized()
+	if delta.length_squared() < 0.000001: axis = Vector3.DOWN
+	var a := rest_point(first).distance_to(rest_point(middle))
+	var b := rest_point(middle).distance_to(rest_point(last))
+	var length := clampf(delta.length(), absf(a-b)+0.0001, a+b-0.0001)
+	var bend := pole - axis * pole.dot(axis)
+	if bend.length_squared()<0.00001: bend = axis.cross(Vector3.RIGHT)
+	if bend.length_squared()<0.00001: bend = axis.cross(Vector3.FORWARD)
+	bend = bend.normalized()
+	var along := (a*a-b*b+length*length)/(2.0*length)
+	var joint := start+axis*along+bend*sqrt(maxf(0.0,a*a-along*along))
+	var end := start+axis*length
+	aim(first,middle,joint-start)
+	aim(middle,last,end-point(middle))
+	return end
+
+func setup_body(hips: Vector3, rotation: Quaternion, spine: Quaternion, chest: Quaternion, neck: Quaternion) -> void:
+	skeleton.set_bone_pose_position(bones["Hips"],hips)
+	world_rotation("Hips",rotation)
+	world_rotation("Spine",spine)
+	world_rotation("Chest",chest)
+	world_rotation("Neck",neck)
+	world_rotation("Head",neck)
+
+func ankle_ik(side: String, at: Vector3, rot: Quaternion, pole: Vector3, planted: bool = true) -> void:
+	var result := solve_link(side+"Thigh",side+"Shin",side+"Foot",at,pole)
+	world_rotation(side+"Foot",rot)
+	world_rotation(side+"Toe",rot)
+	if planted:
+		targets[side+"Foot"]=at
+		toe_targets[side+"Toe"]=at+rot*(rest_point(side+"Toe")-rest_point(side+"Foot"))
+	else:
+		targets[side+"Foot"]=result
+
+func wrist_ik(side: String, at: Vector3, pole: Vector3, rot: Quaternion, planted: bool = false) -> void:
+	solve_link(side+"UpperArm",side+"Forearm",side+"Hand",at,pole)
+	world_rotation(side+"Hand",rot)
+	if planted: targets[side+"Hand"]=at
+
+func arm_directions(side: String, upper: Vector3, fore: Vector3) -> void:
+	aim(side+"UpperArm",side+"Forearm",upper)
+	aim(side+"Forearm",side+"Hand",fore)
+
+func smooth_curve(u: float) -> float:
+	u=clampf(u,0.0,1.0)
+	return u*u*(3.0-2.0*u)
+
+func pulse(p: float) -> float:
+	return smooth_curve(1.0-absf(2.0*p-1.0))
+
+func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
+	skeleton.reset_bone_poses()
+	skeleton.force_update_all_bone_transforms()
+	targets.clear()
+	toe_targets.clear()
+	var base := rest_point("Hips")
+	var t := pulse(p)
+	var angle := TAU*p
+	var q := Quaternion.IDENTITY
+	var hips := base
+	var sgn := -1.0 if active_side==1 else 1.0
+	var side_active := "R" if active_side==1 else "L"
+	# Upright routines.
+	if exercise in [2,3,4,5,10,11,14]:
+		if exercise==2:
+			hips += Vector3(0.028*cos(angle),-0.04+0.012*sin(2.0*angle),0)
+		if exercise==4:
+			hips += Vector3(0.043*sin(angle),-0.026,0.035*cos(angle))
+		if exercise==5:
+			hips += Vector3(-0.045*sgn*t,-0.255*t,-0.15*t)
+		if exercise==10:
+			q=Quaternion(Vector3(0,0,1),-sgn*0.24)
+		setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion.IDENTITY)
+		for side in ["L","R"]:
+			var s := 1.0 if side=="L" else -1.0
+			var at := rest_point(side+"Foot")
+			var rot := Quaternion.IDENTITY
+			if exercise==2:
+				var lift := maxf(0.0,s*sin(angle))
+				at+=Vector3(-0.015*s,0.29*lift,0.20*lift)
+			if exercise==5 and side==side_active:
+				var travel := smooth_curve(minf(p*3.0,(1.0-p)*3.0))
+				at+=Vector3(0,0.04*sin(PI*travel),-0.48*travel)
+				rot=Quaternion(Vector3.RIGHT,0.45*travel)
+				at.y+=0.062*travel
+			ankle_ik(side,at,rot,Vector3(s*0.16,0,1),exercise!=2 and not (exercise==5 and side==side_active))
+			match exercise:
+				2:
+					var swing := -s*sin(angle)
+					arm_directions(side,Vector3(s*0.16,-0.94,swing*0.48),Vector3(s*0.15,-0.64,0.55+swing*0.38))
+				3:
+					var dir := Vector3(s*0.93,0.16*cos(angle),0.20+0.16*sin(angle))
+					arm_directions(side,dir,dir+Vector3(0,-0.08,0.08))
+				4:
+					arm_directions(side,Vector3(s*0.50,-0.86,0.08),Vector3(-s*0.75,-0.35,0.4))
+				5:
+					arm_directions(side,Vector3(s*0.18,-0.94,0.18*t),Vector3(s*0.10,-0.63,0.7*t))
+				10:
+					if side==side_active:
+						arm_directions(side,Vector3(s*0.34,0.91,0.1),Vector3(-s*0.26,0.96,0.12))
+					else:
+						arm_directions(side,Vector3(-sgn*0.24,-0.96,0),Vector3(-sgn*0.14,-0.98,0))
+				11:
+					var center := Vector3(s*0.056,1.20,0.31)
+					wrist_ik(side,center+Vector3(0.012*s*cos(angle),0.025*sin(angle),0.012*cos(angle)),Vector3(s,-0.8,-0.5),Quaternion(Vector3.FORWARD,0.36*sin(angle))*Quaternion(Vector3.RIGHT,-PI*0.5))
+				14:
+					if side==side_active:
+						wrist_ik(side,Vector3(-s*0.15,1.27,0.21),Vector3(s*0.5,-0.6,0.5),Quaternion(Vector3.RIGHT,-1.1))
+					else:
+						wrist_ik(side,Vector3(s*0.065,1.24,0.25),Vector3(s,-0.9,0.6),Quaternion(Vector3.RIGHT,-1.1))
+	# Floor positions, with planted hands or elbows. Hips travel around the fixed
+	# base of support; never use a standing animation under a floor exercise name.
+	elif exercise in [6,7,8,12]:
+		var knees := exercise==6
+		var plank := exercise==8
+		var scap := exercise==12
+		var pitch := (1.37+0.14*t) if not plank else 1.51
+		if scap: pitch=1.37+0.02*t
+		if knees: pitch=1.04+0.24*t
+		var offset := Quaternion(Vector3.RIGHT,pitch)*(rest_point("LFoot")-base)
+		var hip_y := 0.229-offset.y
+		var hip_z := -0.99-offset.z
+		if knees:
+			hip_y=0.082+0.372*cos(pitch)
+			hip_z=-0.44+0.372*sin(pitch)
+		q=Quaternion(Vector3.RIGHT,pitch)
+		hips=Vector3(0,hip_y,hip_z)
+		setup_body(hips,q,q,q,q)
+		for side in ["L","R"]:
+			var s := 1.0 if side=="L" else -1.0
+			if knees:
+				var knee_at := Vector3(s*0.11,0.082,-0.44)
+				aim(side+"Thigh",side+"Shin",knee_at-point(side+"Thigh"))
+				aim(side+"Shin",side+"Foot",Vector3(0,0.4,-1))
+				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.10))
+				world_rotation(side+"Toe",Quaternion(Vector3.RIGHT,1.10))
+			else:
+				ankle_ik(side,Vector3(s*0.123,0.229,-0.99),Quaternion(Vector3.RIGHT,1.16),q*Vector3(0,0,1),true)
+			if plank:
+				aim(side+"UpperArm",side+"Forearm",Vector3(s*0.14,-1,0.04))
+				aim(side+"Forearm",side+"Hand",Vector3(0,0.0,1))
+				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+			else:
+				wrist_ik(side,Vector3(s*0.19,0.075,0.18),Vector3(s*0.72,0,-1),Quaternion(Vector3.RIGHT,-PI/2.0),true)
+	# Supine routines.
+	elif exercise in [9,13,15]:
+		var h := 0.162+0.175*t if exercise==9 else 0.17
+		hips=Vector3(0,h,-0.02)
+		var tilt := -acos(clampf((0.205-h)/0.49,-1,1))
+		q=Quaternion(Vector3.RIGHT,tilt)
+		var head_rot := Quaternion(Vector3.RIGHT,-PI*0.5)
+		setup_body(hips,q,q,q,head_rot)
+		for side in ["L","R"]:
+			var s := 1.0 if side=="L" else -1.0
+			var at := Vector3(s*0.14,rest_point(side+"Foot").y,0.46)
+			if exercise==15:
+				var lift := t if side==side_active else 0.0
+				var thigh_dir := Vector3(s*0.07,0.96,0.23).lerp(Vector3(s*0.07,0.20,0.97),lift)
+				aim(side+"Thigh",side+"Shin",thigh_dir)
+				aim(side+"Shin",side+"Foot",Vector3(0,0,1).lerp(Vector3(0,0.13,1),lift))
+				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,-PI*0.4))
+				arm_directions(side,Vector3(s*0.06,1,0).lerp(Vector3(s*0.08,0.10,-0.99),t if side!=side_active else 0.0),Vector3(s*0.05,1,0).lerp(Vector3(s*0.05,0.12,-0.99),t if side!=side_active else 0.0))
+			else:
+				ankle_ik(side,at,Quaternion.IDENTITY,Vector3(s*0.18,1,0),true)
+				if exercise==9:
+					arm_directions(side,Vector3(s*0.30,-0.05,0.97),Vector3(s*0.1,-0.05,1))
+					world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+				else:
+					wrist_ik(side,Vector3(s*0.045,0.28,-0.15 if s>0 else -0.31),Vector3(s*0.9,-0.1,0.5),Quaternion(Vector3.RIGHT,-PI*0.5+0.05*sin(angle)))
+		# Lay the ponytail along the floor instead of leaving it under the neck.
+		world_rotation("Ponytail",head_rot)
+		world_rotation("PonytailTip",head_rot)
+	skeleton.force_update_all_bone_transforms()
