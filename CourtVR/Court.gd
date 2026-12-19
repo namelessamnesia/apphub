@@ -1,9 +1,369 @@
 extends Node3D
+const NAMES=["Ваниль","Флора","Кобальт","Лагуна","Матч","Реглан","Бланш"]
+const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83"]
+const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed"]
+const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed"]
+const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254"]
+const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро"]
+const MOVES=["Приседания","Подъём на носки"]
+var idx=6
+var place=0
+var ex=0
+var turn=0.0
+var slow=false
+var paused=true
+var phase=0.0
+var reps=0
+var sets=0
+var rest=0.0
+var done=false
+var world
+var rig
+var root
+var trunk
+var head
+var legs=[]
+var arms=[]
+var feet=[]
+var label
+var mats={}
+var active=false
+
+func group(p,pos=Vector3.ZERO):
+	var n=Node3D.new()
+	p.add_child(n)
+	n.position=pos
+	return n
+
+func shape(p,c,pos,size,box=false):
+	var m=MeshInstance3D.new()
+	if box:
+		m.mesh=BoxMesh.new()
+	else:
+		var s=SphereMesh.new()
+		s.radial_segments=16
+		s.rings=9
+		m.mesh=s
+	p.add_child(m)
+	m.position=pos
+	m.scale=size
+	if not mats.has(c):
+		var mat=StandardMaterial3D.new()
+		mat.albedo_color=Color(c)
+		mat.roughness=0.62
+		mats[c]=mat
+	m.material_override=mats[c]
+	return m
+
+func block(p,c,x,y,z,w,h,d):
+	return shape(p,c,Vector3(x,y,z),Vector3(w,h,d),true)
+
+func oval(p,c,x,y,z,w,h,d):
+	return shape(p,c,Vector3(x,y,z),Vector3(w,h,d))
+
+func court():
+	if world: world.free()
+	world=group(self)
+	var night=place==1
+	var env=Environment.new()
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky=ProceduralSkyMaterial.new()
+	sky.sky_top_color=Color("151630" if night else "6695c3")
+	sky.sky_horizon_color=Color("ce7963" if night else "fff0d8")
+	env.sky.sky_material=sky
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("c6cbff" if night else "ffefdf")
+	env.ambient_light_energy=0.38 if night else 0.68
+	get_viewport().world_3d.environment=env
+	var sun=DirectionalLight3D.new()
+	world.add_child(sun)
+	sun.rotation_degrees=Vector3([-28,-48,-38,-23][place],-42,0)
+	sun.light_color=Color("ffc481" if night else "fff1d5")
+	sun.light_energy=1.2
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=17
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	var clay="aa5033"
+	var white="fff4dc"
+	block(world,[clay,"8a4128","73392c","446542"][place],0,-0.07,-7,48,0.1,52)
+	block(world,["386752","c56b40","6b773e","567853"][place],0,-0.01,-7,10.97,0.02,23.77)
+	for s in [-1,1]:
+		for x in [4.115,5.485]:
+			block(world,white,x*s,0.002,-7,0.05,0.003,23.77)
+		for z in [6.4,11.885]:
+			block(world,white,0,0.002,-7+s*z,8.23 if z<10 else 11.02,0.003,0.05)
+		block(world,"493126",6*s,0.54,-7,0.09,1.08,0.09)
+		for i in range(13):
+			var z=-24+i*3
+			block(world,"294035",9*s,1.7,z,0.06,3.4,0.06)
+			oval(world,"233e2d",10*s,1,z,2.5,3,4.4)
+			oval(world,"344c28",11*s,3,z,1.6,7+sin(i)*2,1.7)
+		block(world,"253932",9*s,3.4,-6,0.06,0.06,36)
+		for i in range(-6,7):
+			oval(world,"29482d",i*2,2,-7+s*18,2.7,5+cos(i),3)
+			oval(world,"455632",i*2,4,-7+s*19,1.2,7+sin(i),1.5)
+	block(world,white,0,0.003,-7,0.05,0.003,12.8)
+	for i in range(101):
+		block(world,"1b2522",-6+i*0.12,0.5,-7,0.009,1,0.009)
+	for i in range(10):
+		block(world,"18241b",0,i*0.1,-7,12,0.009,0.009)
+	block(world,white,0,1,-7,12,0.055,0.04)
+	block(world,"183a32",2.9,0.72,-6.96,0.52,0.64,0.06)
+	for i in range(4):
+		oval(world,"ccea57",2.4+0.32*i,0.038,-4+sin(i),0.073,0.073,0.073)
+	var wood="935734"
+	for x in [-4.2,-2.6]:
+		block(world,wood,x,0.42,-4.6,0.73,0.08,0.68)
+		block(world,"dcbd8e",x,0.73,-4.91,0.68,0.64,0.1)
+		for side in [-0.31,0.31]:
+			for z in [-4.36,-4.86]:
+				block(world,wood,x+side,0.22,z,0.05,0.44,0.05)
+	block(world,wood,-3.4,1.28,-5.4,0.05,2.56,0.05)
+	oval(world,"f4dfb9",-3.4,2.42,-5.4,3.1,0.51,3.1)
+	if night:
+		for x in [-7,7]:
+			block(world,"343039",x,3,-5,0.09,6,0.09)
+			block(world,"fff6ca",x,6,-5,1,0.32,0.3)
+			var lamp=OmniLight3D.new()
+			world.add_child(lamp)
+			lamp.position=Vector3(x,5,-5)
+			lamp.omni_range=14
+			lamp.light_energy=5
+
+func trainer():
+	if rig: rig.free()
+	rig=group(self,Vector3(0,0,-2.35))
+	root=group(rig)
+	trunk=group(root)
+	head=group(trunk,Vector3(0,0.652,0))
+	legs.clear()
+	feet.clear()
+	arms.clear()
+	var skin=SKIN[idx]
+	var hair=HAIR[idx]
+	var top=TOP[idx]
+	var shorts=SHORT[idx]
+	var ivory="fff8ef"
+	var gold="efb74b"
+	var width=[1.06,1.08,1.03,1.09,0.95,0.95,0.99][idx]
+	oval(root,shorts,0,0,0,0.375*width,0.25,0.28)
+	oval(trunk,skin,0,0.182,0,0.266,0.39,0.212)
+	oval(trunk,top,0,0.374,0.006,0.365,0.30,0.26)
+	if idx==6 or idx==5:
+		oval(trunk,top,0,0.242,0,0.345,0.48,0.265)
+	if idx==4 or idx==6:
+		var skirt=CylinderMesh.new()
+		skirt.top_radius=0.165
+		skirt.bottom_radius=0.263
+		skirt.height=0.24
+		var cloth=shape(root,shorts,Vector3(0,-0.036,0),Vector3(1,1,0.79))
+		cloth.mesh=skirt
+		if idx==4:
+			oval(root,gold,0,0.076,0,0.346,0.05,0.277)
+	if idx in [3,5]:
+		var number=Label3D.new()
+		trunk.add_child(number)
+		number.text="6" if idx==3 else "01"
+		number.font_size=64
+		number.pixel_size=0.00165
+		number.outline_size=0
+		number.modulate=Color("ffabc9" if idx==3 else "ce3d32")
+		number.position=Vector3(0,0.365,0.141)
+	if idx==6: block(trunk,"234733",0.07,0.377,0.142,0.047,0.027,0.01)
+	oval(trunk,skin,0,0.535,0,0.112,0.189,0.108)
+	oval(head,skin,0,0,0.013,0.194,0.246,0.203)
+	oval(head,hair,0,0.038,-0.024,0.217,0.231,0.206)
+	oval(head,skin,0,-0.022,0.108,0.028,0.036,0.029)
+	oval(head,"a64c46",0,-0.057,0.101,0.053,0.013,0.012)
+	if idx==6:
+		oval(head,"dfb87b",0,0.112,-0.089,0.116,0.104,0.13)
+		for i in range(9):
+			for j in range(9):
+				oval(head,["c5945b","e6bb82","d4a66d"][i%3],(i-4)*0.022+0.011*sin(i+j),0.111-j*0.043,-0.146-0.02*cos(j+i),0.046,0.104,0.054)
+		oval(trunk,ivory,0,0.297,0,0.408,0.489,0.298)
+		oval(trunk,ivory,0,0.1,0,0.36,0.105,0.265)
+		oval(trunk,ivory,0,0.505,0,0.154,0.09,0.155)
+		for i in range(30):
+			var a=i*TAU/30
+			var fold=oval(root,"eeeae0",sin(a)*0.213,-0.036,cos(a)*0.169,0.048,0.26,0.033)
+			fold.rotation=Vector3(-0.32,a,0)
+	if idx==5: oval(head,hair,0,-0.018,-0.137,0.13,0.12,0.12)
+	for s in [-1,1]:
+		var eye=0.037*s
+		oval(head,ivory,eye,0.004,0.106,0.04,0.019,0.012)
+		oval(head,"32211e",eye,0.004,0.112,0.016,0.018,0.007)
+		oval(head,hair,eye,0.027,0.103,0.046,0.008,0.009).rotation.z=-s*0.12
+		oval(head,skin,s*0.094,-0.017,0,0.03,0.056,0.033)
+		oval(head,gold,s*0.1,-0.052,0.013,0.015,0.026,0.015)
+		if idx in [0,3,6,4]:
+			for k in range(5):
+				oval(head,hair,s*(0.089+0.011*k),-0.093,-0.083-k*0.015,0.075,0.41+0.052*sin(k),0.091).rotation.z=s*0.2
+		if idx in [2,4]:
+			oval(head,hair,0.085*s,0.115,-0.04,0.103,0.107,0.11)
+		if idx==4:
+			for j in [0.078,0.13]:
+				oval(head,"ed8431" if s<0 else "307759",s*j,0.134,0.013,0.068,0.063,0.044)
+		if idx==1:
+			oval(head,"874480",eye,0.002,0.118,0.073,0.043,0.012)
+		var hip=group(root,Vector3(0.099*s,0,0))
+		var knee=group(hip,Vector3(0,-0.426,0))
+		legs.append([hip,knee])
+		oval(hip,skin,0,-0.216,0,0.178*width,0.526,0.191*width)
+		oval(hip,shorts,0,-0.055,0,0.193*width,0.268,0.219*width)
+		oval(knee,skin,0,0,0,0.126,0.14,0.139)
+		oval(knee,skin,0,-0.199,-0.012,0.121,0.457,0.128)
+		var shoe="2648be" if idx==2 else ("b08cdc" if idx==1 else ivory)
+		oval(knee,shoe,0,-0.365,0,0.101,0.218 if idx!=2 else 0.47,0.107)
+		var foot=group(rig,Vector3(s*0.099,0.041,0.152))
+		feet.append(foot)
+		oval(foot,shoe,0,0.035,-0.107,0.122,0.118,0.275)
+		oval(foot,ivory,0,0,-0.107,0.129,0.065,0.285)
+		var shoulder=group(trunk,Vector3(s*0.19,0.442,0))
+		arms.append(shoulder)
+		oval(shoulder,ivory if idx==6 else skin,0,-0.137,0,0.144 if idx==6 else 0.103,0.38,0.145 if idx==6 else 0.111)
+		var sleeve="eb4939" if idx==5 else top
+		oval(shoulder,sleeve,0,-0.048,0,0.13,0.228,0.144)
+		var elbow=group(shoulder,Vector3(0,-0.286,0))
+		elbow.rotation.x=-0.15
+		oval(elbow,top if idx==6 else skin,0,-0.104,0,0.091,0.335,0.095)
+		oval(elbow,skin,0,-0.299,0,0.071,0.166,0.094)
+		oval(elbow,gold,0,-0.235,0,0.081,0.037,0.088)
+	if idx in [1,3]:
+		for i in range(62):
+			var a=i*2.4
+			var y=1.0-i/40.0
+			var r=sqrt(1-y*y)
+			var p=Vector3(cos(a)*r,y,sin(a)*r)
+			if p.z>0.38 and y<0.48: continue
+			shape(head,hair,p*(0.193 if idx==1 else 0.138)+Vector3(0,0.032,-0.044),Vector3.ONE*(0.127 if idx==1 else 0.078))
+	if idx in [0,1]:
+		for k in range(1 if idx==0 else 4):
+			var center=Vector3(-0.095,0.084,0.045) if idx==0 else Vector3(-0.183+0.116*k,0.144+0.047*sin(k*4),0.116)
+			for j in range(5):
+				shape(head,ivory if idx==0 else "c17ddb",center+0.025*Vector3(cos(j*TAU/5),sin(j*TAU/5),0),Vector3.ONE*0.033)
+			shape(head,gold,center+Vector3(0,0,0.012),Vector3.ONE*0.022)
+
 func _ready():
 	var xr=XRServer.find_interface("OpenXR")
-	if xr and xr.is_initialized():
-		get_viewport().use_xr=true
-	var origin=XROrigin3D.new()
+	active=xr!=null and xr.is_initialized()
+	var origin= XROrigin3D.new()
 	add_child(origin)
-	origin.add_child(XRCamera3D.new())
-	print("COURT_OK")
+	if active:
+		get_viewport().use_xr=true
+		origin.add_child(XRCamera3D.new())
+		for side in ["left_hand","right_hand"]:
+			var hand=XRController3D.new()
+			hand.tracker=side
+			origin.add_child(hand)
+			hand.button_pressed.connect(button.bind(side))
+	else:
+		var cam=Camera3D.new()
+		add_child(cam)
+		cam.position=Vector3(0,1.25,0.34)
+		cam.look_at(Vector3(0,0.96,-2.35))
+		cam.fov=49
+	court()
+	trainer()
+	label=Label3D.new()
+	add_child(label)
+	label.position=Vector3(1.14,1.34,-2.38)
+	label.rotation.y=-0.39
+	label.font_size=36
+	label.pixel_size=0.00135
+	label.outline_size=0
+	label.no_depth_test=false
+	var board=block(self,"122525",1.14,1.34,-2.38,1.22,0.84,0.032)
+	board.rotation.y=-0.39
+	label.position+=label.transform.basis.z*0.021
+	if DisplayServer.get_name()=="headless":
+		for i in range(7):
+			idx=i
+			trainer()
+			for j in range(2):
+				ex=j
+				for k in range(9):
+					phase=k/9.0
+					pose()
+		for i in range(4):
+			place=i
+			court()
+		print("COURT_OK")
+
+func button(key,side):
+	var right=side=="right_hand"
+	match key:
+		"ax_button": command(0 if right else 1)
+		"by_button": command(2 if right else 3)
+		"trigger_click": command(4 if right else 5)
+		"grip_click": command(6)
+
+func _unhandled_key_input(e):
+	if e.pressed and not e.echo:
+		var code=[KEY_SPACE,KEY_T,KEY_E,KEY_C,KEY_RIGHT,KEY_LEFT,KEY_S].find(e.keycode)
+		if code>=0: command(code)
+
+func reset_set():
+	phase=0
+	reps=0
+	sets=0
+	rest=0
+	done=false
+
+func command(code):
+	match code:
+		0:
+			if done: reset_set()
+			paused=not paused
+		1:
+			idx=(idx+1)%7
+			trainer()
+		2:
+			ex=1-ex
+			paused=true
+			reset_set()
+		3:
+			place=(place+1)%4
+			court()
+		4,5: turn+=PI/4 if code==4 else -PI/4
+		6: slow=not slow
+
+func pose():
+	rig.rotation.y=turn
+	var t=(1-cos(TAU*phase))*0.5
+	var squat=t if ex==0 else 0.0
+	var lift=minf(1,t*1.42) if ex==1 else 0.0
+	var thigh=1.31*squat
+	var shin=0.52*squat
+	var rise=0.45*lift
+	root.position=Vector3(0,0.1+0.426*(cos(thigh)+cos(shin))+0.152*sin(rise),0.426*(sin(shin)-sin(thigh))+0.152*(1-cos(rise)))
+	trunk.rotation.x=0.63*squat
+	head.rotation.x=-0.48*squat
+	for i in range(2):
+		legs[i][0].rotation.x=thigh
+		legs[i][1].rotation.x=-shin-thigh
+		feet[i].rotation.x=rise
+		arms[i].rotation=Vector3(-2.12*squat,0,(2*i-1)*0.17)
+
+func _process(dt):
+	if not paused:
+		if rest>0:
+			rest=maxf(0,rest-dt)
+		else:
+			phase+=dt/(6.0 if slow else 3.0)
+			if phase>=1:
+				phase=0
+				reps+=1
+				if reps==12:
+					sets+=1
+					if sets==3:
+						done=true
+						paused=true
+					else:
+						rest=45 if ex==0 else 40
+						reps=0
+	pose()
+	var state="Готово" if done else ("Пауза" if paused else "Повторяй")
+	if rest>0: state+="  ·  Отдых %d с"%ceili(rest)
+	var hints="A   Старт / пауза     B   Упражнение\nX   Тренер      Y   Корт\nКурки   Ракурс     Хват   Темп" if active else "Пробел   Старт      E   Упражнение\nT   Тренер     C   Корт\n←  →   Ракурс     S   Темп"
+	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place],"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
