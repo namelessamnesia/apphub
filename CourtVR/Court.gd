@@ -1203,6 +1203,7 @@ func test_workouts() -> bool:
 					push_error("Invalid animated support for %d, side %d, frame %d"%[id,side,frame])
 					return false
 				var m=imported.motion
+				if not m.spring.is_finite() or m.spring.length()>.00401 or m.exertion<0. or m.exertion>1.: return false
 				if not m.follow.is_finite() or m.follow.length()>.0064 or m.lag.length()>.211 or m.end_lag.length()>.181: return false
 				if frame==36:
 					if id==0 and m.left_load.x<.45: return false

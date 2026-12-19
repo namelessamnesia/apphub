@@ -8,6 +8,10 @@ uniform vec3 left_load;
 uniform vec3 right_load;
 uniform float breath_m;
 uniform vec2 follow_m;
+uniform vec3 expression;
+uniform vec3 head_up;
+uniform vec3 head_out;
+uniform vec2 spring_m;
 varying float duplicate;
 
 void vertex() {
@@ -18,8 +22,17 @@ void vertex() {
         float hem = max(0.,2.*UV2.y-1.);
         duplicate = max(0.,1.-2.*UV2.y);
         float flex = dot(COLOR.rgb,load*vec3(.0042,.0036,.0025));
-        float tissue = follow_m.x * dot(COLOR.rgb,vec3(.65,.3,.58));
+        float side = UV2.x*2.-1.;
+        float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+COLOR.g*.18) + follow_m.x * dot(COLOR.rgb,vec3(.65,.3,.58));
         VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
+    } else {
+        vec2 f = UV2*1254.-vec2(645.,626.);
+        vec2 socket = vec2(abs(f.x)-134.,f.y);
+        float brow = 1.-smoothstep(.25,1.,length((socket+vec2(0.,89.))/vec2(126.,63.)));
+        float jaw = 1.-smoothstep(.25,1.,length((f-vec2(0.,355.))/vec2(182.,137.)));
+        float cheek = 1.-smoothstep(.2,1.,length((socket-vec2(0.,83.))/vec2(119.,88.)));
+        float motion = .00065*expression.z+.0011*expression.y;
+        VERTEX += COLOR.r*(head_up*(-jaw*motion-brow*.0014*expression.y)+head_out*cheek*.00086*expression.y);
     }
 }
 
@@ -38,6 +51,17 @@ void fragment() {
         vec2 eye = vec2(abs(p.x)-134.,p.y+63.);
         eyes = (1.-smoothstep(.67,1.06,length(eye/vec2(62.,23.))))*face;
         vec3 skin = texture(portrait,UV2).rgb;
+        // Move the upper lid down along the photographed lash line.
+        float lid = expression.x;
+        float arc = max(0.,1.-pow(abs(eye.x)/65.,2.));
+        float line_y = eye.y+eye.x*.083;
+        float lash = mix(-24.,14.,lid)*sqrt(arc);
+        float closed = smoothstep(0.,.19,lid)*smoothstep(.0,.23,arc)
+                     *smoothstep(-39.,-23.,line_y)*(1.-smoothstep(lash,lash+4.,line_y));
+        vec3 lid_skin = texture(portrait,UV2+vec2(0.,(-42.-eye.y*.22)/1254.)).rgb;
+        skin = mix(skin,lid_skin,closed*.97);
+        skin *= 1.-.68*exp(-.18*(line_y-lash)*(line_y-lash))*lid*smoothstep(.0,.28,arc);
+        eyes *= 1.-lid;
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
     } else {

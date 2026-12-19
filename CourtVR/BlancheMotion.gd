@@ -3,6 +3,12 @@ const FLOOR_IDS = preload("res://WorkoutSession.gd").FLOOR_IDS
 ## Shape response and secondary motion, in metres, radians and seconds.
 const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
+var face: ShaderMaterial
+var exertion := 0.0
+var previous_hips := Vector3.ZERO
+var hip_velocity := Vector3.ZERO
+var spring := Vector2.ZERO
+var spring_speed := Vector2.ZERO
 var body: ShaderMaterial
 var age := 0.0
 var last_id := -1
@@ -47,6 +53,7 @@ func setup(model: Node) -> bool:
 			body=surface
 			body.set_shader_parameter("body",true)
 		else:
+			face=surface
 			surface.set_shader_parameter("portrait",PORTRAIT)
 		part.material_override=surface
 		count+=1
@@ -66,8 +73,14 @@ func tension(rig,side: String,ex: int) -> Vector3:
 
 func update(rig,ex: int,side: int,phase: float,dt: float):
 	var head: Vector3=rig.point("Head")
+	var hips: Vector3=rig.point("Hips")
 	var reset: bool=last_id!=ex or last_side!=side or dt>.12 or dt<=0.0
 	if reset:
+		previous_hips=hips
+		hip_velocity=Vector3.ZERO
+		spring=Vector2.ZERO
+		spring_speed=Vector2.ZERO
+		exertion=0.
 		last_id=ex
 		last_side=side
 		previous_head=head
@@ -81,6 +94,10 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		follow_rate=Vector2.ZERO
 	var delta:=clampf(dt,0.,.06)
 	age+=delta
+	var rate := (hips-previous_hips)/maxf(.001,dt)
+	var impulse := ((rate-hip_velocity)/maxf(.001,dt)).limit_length(7.)
+	hip_velocity=rate
+	previous_hips=hips
 	var vel: Vector3=(head-previous_head)/maxf(.001,dt)
 	var accel: Vector3=(vel-previous_velocity)/maxf(.001,dt)
 	previous_head=head
@@ -94,6 +111,8 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var steps:=maxi(1,ceili(delta*120.))
 	var h:=delta/steps
 	for i in range(steps):
+		spring_speed+=h*(-Vector2(impulse.y,impulse.x)*.28-275.*spring-22.*spring_speed)
+		spring=(spring+h*spring_speed).limit_length(.004)
 		lag_rate+=h*(115.*(aim-lag)-13.*lag_rate)
 		lag=(lag+h*lag_rate).limit_length(.21)
 		end_rate+=h*(79.*(lag-end_lag)-10.*end_rate)
@@ -112,6 +131,15 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	left_load=left_load.lerp(tension(rig,"L",ex),alpha)
 	right_load=right_load.lerp(tension(rig,"R",ex),alpha)
 	expansion=.009*(.5-.5*cos(TAU*phase)) if ex==13 else .0038*(.5-.5*cos(TAU*age/4.4))
+	var load_level := maxf(left_load.length(),right_load.length())
+	exertion=lerpf(exertion,clampf(load_level*.64+rate.length()*.33,0.,1.),1.-exp(-delta*5.))
+	var blink_time := fposmod(age,8.7)
+	var blink := 1.-smoothstep(.026,.122,minf(absf(blink_time-3.25),absf(blink_time-7.92)))
+	var basis: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
+	face.set_shader_parameter("head_up",basis.y)
+	face.set_shader_parameter("head_out",basis.z)
+	face.set_shader_parameter("expression",Vector3(blink,exertion,.5-.5*cos(age*1.49)))
+	body.set_shader_parameter("spring_m",spring)
 	body.set_shader_parameter("left_load",left_load)
 	body.set_shader_parameter("right_load",right_load)
 	body.set_shader_parameter("breath_m",expansion)
