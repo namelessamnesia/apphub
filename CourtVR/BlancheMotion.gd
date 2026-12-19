@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shape response and secondary motion, in metres, radians and seconds.
 const SURFACE = preload("res://Blanche.gdshader")
+const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
 var body: ShaderMaterial
 var age := 0.0
 var last_id := -1
@@ -44,6 +45,8 @@ func setup(model: Node) -> bool:
 			if (fmt & Mesh.ARRAY_FORMAT_COLOR)==0 or (fmt & Mesh.ARRAY_FORMAT_TEX_UV2)==0: return false
 			body=surface
 			body.set_shader_parameter("body",true)
+		else:
+			surface.set_shader_parameter("portrait",PORTRAIT)
 		part.material_override=surface
 		count+=1
 	return count==2 and body!=null

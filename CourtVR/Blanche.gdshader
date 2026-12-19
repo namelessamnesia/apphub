@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool body = false;
 uniform vec3 left_load;
 uniform vec3 right_load;
@@ -24,16 +25,30 @@ void vertex() {
 
 void fragment() {
     vec3 base = texture(base_map,UV).rgb;
-    float cloth = body ? (1.-smoothstep(.038,.16,base.r-base.b)) : 0.;
-    // Attenuate the generator's extra dark patch within a bounded rest-space area.
-    float cover = smoothstep(.22,.83,duplicate)*(1.-smoothstep(.25,.72,base.g));
-    base = mix(base,vec3(.78,.765,.74),cover);
+    if (!FRONT_FACING) { NORMAL = -NORMAL; }
     float grain = texture(detail, UV*(body ? 14. : 6.)).r-.5;
     float edge = 1.-clamp(dot(normalize(NORMAL),VIEW),0.,1.);
-    ALBEDO = base*(1.+grain*mix(.045,.103,cloth));
-    ROUGHNESS = clamp(mix(.57,.88,cloth)+grain*.12,.42,.95);
-    SPECULAR = mix(.32,.19,cloth);
-    RIM = mix(.066,.125,cloth)*edge;
-    RIM_TINT = .76;
-    if (!FRONT_FACING) { NORMAL = -NORMAL; }
+    float cloth = body ? (1.-smoothstep(.038,.16,base.r-base.b)) : 0.;
+    float eyes = 0.;
+    float hair = 0.;
+    if (!body) {
+        // Rest-space coordinates follow the face even upside down. Preserve ears, hair and neck.
+        vec2 p = UV2*1254.-vec2(645.,689.);
+        float face = COLOR.r*(1.-smoothstep(.81,1.03,length(p/vec2(290.,386.))));
+        vec2 eye = vec2(abs(p.x)-134.,p.y+63.);
+        eyes = (1.-smoothstep(.67,1.06,length(eye/vec2(62.,23.))))*face;
+        vec3 skin = texture(portrait,UV2).rgb;
+        base = mix(base,skin,face);
+        hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
+    } else {
+        float cover = smoothstep(.03,.38,duplicate);
+        base = mix(base,vec3(.80,.79,.78),cover);
+        cloth = max(cloth,cover);
+        base *= 1.-.18*cloth;
+    }
+    ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
+    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes-.09*hair,.22,.95);
+    SPECULAR = mix(.29,.16,cloth)+.19*eyes;
+    RIM = (.045+.048*cloth+.09*hair)*edge;
+    RIM_TINT = .78;
 }
