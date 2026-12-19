@@ -141,6 +141,7 @@ func validate_pose() -> bool:
 			return false
 	for name in targets:
 		if point(name).distance_to(targets[name]) > 0.004:
+			push_error("%s misses by %.5f m"%[name,point(name).distance_to(targets[name])])
 			return false
 	for name in toe_targets:
 		if point(name).distance_to(toe_targets[name]) > 0.004:
@@ -367,7 +368,12 @@ func all_fours(id: int,p: float,sgn: float):
 	var shift := .049*sin(TAU*p) if id==16 else (-.06 if id==87 else 0.)
 	var twist := .73*sgn*pulse(p) if id==18 else 0.
 	var flat := Quaternion(Vector3.RIGHT,PI*.5)
-	var hips := Vector3(0,.065+sqrt(.37334*.37334-pow(shift-.0182,2.)-.0185*.0185)-.00819,-.16+shift)
+	var hips := Vector3(0,0,-.16+shift)
+	# Solve the root height from the actual rest length, including the rotated hip offset.
+	var offset := flat*(rest_point("LThigh")-rest_point("Hips"))
+	var thigh_length := rest_point("LThigh").distance_to(rest_point("LShin"))
+	var horizontal := Vector2(.104-offset.x,-.16-hips.z-offset.z)
+	hips.y=.065-offset.y+sqrt(maxf(0.,thigh_length*thigh_length-horizontal.length_squared()))
 	var spine := Quaternion(Vector3.RIGHT,PI*.5-.19*arc)
 	var chest := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.16*arc)
 	var neck := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.52*arc)
