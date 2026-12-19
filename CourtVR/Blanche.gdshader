@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D guides : filter_linear, repeat_enable;
 uniform bool body = false;
 uniform vec3 left_load;
 uniform vec3 right_load;
@@ -21,13 +22,22 @@ void vertex() {
         // Baked anatomical masks follow skinned vertices through every exercise.
         vec3 load = mix(right_load,left_load,UV2.x);
         float hem = max(0.,2.*UV2.y-1.);
+        vec3 muscle = COLOR.rgb;
+        if (hem>.0002) {
+            muscle.gb=vec2(0.);
+            VERTEX += textureLod(guides,vec2(COLOR.b+.5/16.,(COLOR.g*5.+.5)/12.),0.).rgb*hem;
+        }
         duplicate = max(0.,1.-2.*UV2.y);
-        float flex = dot(COLOR.rgb,load*vec3(.0042,.0036,.0025));
+        float flex = dot(muscle,load*vec3(.0042,.0036,.0025));
         float side = UV2.x*2.-1.;
-        VERTEX.xz += hem_shift*hem*hem;
-        float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+COLOR.g*.18) + follow_m.x * dot(COLOR.rgb,vec3(.65,.3,.58));
+        VERTEX.xz += hem_shift*hem*hem*.42;
+        float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+muscle.g*.18) + follow_m.x * dot(muscle,vec3(.65,.3,.58));
         VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
     } else {
+        if (COLOR.b>.001) {
+            vec2 path_uv=vec2((.5+15.*COLOR.g)/16.,(6.5+5.*COLOR.b)/12.);
+            VERTEX += textureLod(guides,path_uv,0.).rgb;
+        }
         vec2 f = UV2*1254.-vec2(645.,626.);
         vec2 socket = vec2(abs(f.x)-134.,f.y);
         float brow = 1.-smoothstep(.25,1.,length((socket+vec2(0.,89.))/vec2(126.,63.)));

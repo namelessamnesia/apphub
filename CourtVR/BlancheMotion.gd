@@ -3,6 +3,7 @@ const FLOOR_IDS = preload("res://WorkoutSession.gd").FLOOR_IDS
 ## Shape response and secondary motion, in metres, radians and seconds.
 const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
+var guides:=preload("res://GuideDynamics.gd").new()
 var face: ShaderMaterial
 var exertion := 0.0
 var swing := Vector2.ZERO
@@ -49,6 +50,7 @@ func setup(model: Node) -> bool:
 		if not original is StandardMaterial3D or original.albedo_texture==null: return false
 		var surface:=ShaderMaterial.new()
 		surface.shader=SURFACE
+		surface.set_shader_parameter("guides",guides.map)
 		surface.set_shader_parameter("base_map",original.albedo_texture)
 		surface.set_shader_parameter("detail",grain)
 		if part.name=="BodySurface":
@@ -124,6 +126,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var step_rate := clampf((stride-last_stride)/maxf(.001,dt),-2.,2.)
 	last_axis=orientation.z
 	last_stride=stride
+	guides.tick(delta,reset,-impulse,-acceleration+turn_rate*1.5,step_rate,floor_pose)
 	var cloth_target := Vector2(-impulse.x*.006+step_rate*.008,-impulse.z*.005-rate.z*.01).limit_length(.016)
 	if floor_pose: cloth_target=Vector2.ZERO
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)

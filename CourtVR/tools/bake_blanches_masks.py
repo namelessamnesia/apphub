@@ -51,6 +51,10 @@ patch = bell(-.138,-.113,-.047,-.022,x)*bell(1.29,1.316,1.376,1.401,y)*smooth(.0
 hem = .5 + .5*(hem-patch)
 fields = [quads,calves,arms,breath,np.maximum(2*hem-1,0)]
 assert all(np.isfinite(f).all() and f.max()>.55 and f.min()>=0 for f in fields)
+# Hem vertices use the two inactive calf/sleeve channels as rest coordinates.
+skirt = np.rint(hem*65535)>32768
+fields[1]=np.where(skirt,(.98-y)/.20,fields[1])
+fields[2]=np.where(skirt,.5+np.arctan2(x,z+.016)/(2*np.pi),fields[2])
 data = bytearray()
 for name,values,fmt,typ,num in [
     ('COLOR_0',fields[:4],'u1','VEC4',5121),
