@@ -4,9 +4,9 @@ const SKIN=["995f42","6d382b","995336","ae6036","653325","e3a07d","e4ad83"]
 const TOP=["efdaaf","c5a0ea","e1e8f6","25c6bc","115345","fff6e8","fcf9ed"]
 const SHORT=["debd8c","ac79cf","aabbd6","fff8ee","144a37","155684","fff9ed"]
 const HAIR=["191418","126756","211921","41231d","15161c","45251c","cb9254"]
-const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро"]
+const COURTS=["Кипарисы","Грунт • вечер","Клуб","Утро","Пляж"]
 const MOVES=["Приседания","Подъём на носки"]
-var idx=6 # White court uniform
+var idx=1 # Flora, court / beach
 var place=0
 var ex=0 # bodyweight_squat / calf_raise
 var turn=0.0
@@ -78,12 +78,26 @@ func court():
 	get_viewport().world_3d.environment=env
 	var sun=DirectionalLight3D.new()
 	world.add_child(sun)
-	sun.rotation_degrees=Vector3([-28,-48,-38,-23][place],-42,0)
+	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31][place],-42,0)
 	sun.light_color=Color("ffc481" if night else "fff1d5")
 	sun.light_energy=1.2
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=17
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	if place==4:
+		block(world,"e9c68e",0,-0.05,2,65,0.1,26)
+		block(world,"27989e",0,-0.065,-60,160,0.12,100)
+		for i in range(8):
+			oval(world,"bce3d5",i*4-14,0,-10.7+sin(i)*0.19,5,0.037,0.44)
+		for x in [-7,6,9]:
+			var palm=group(world,Vector3(x,0,-6+cos(x)))
+			palm.rotation.z=x*0.034
+			oval(palm,"956943",0,2.2,0,0.29,5.3,0.29)
+			for j in range(9):
+				var leaf=group(palm,Vector3(0,4.5,0))
+				leaf.rotation.y=TAU*j/9
+				oval(leaf,"477847",1,-0.16,0,2.56,0.21,0.57).rotation.z=-0.22+sin(j)*0.18
+		return
 	var clay="aa5033"
 	var white="fff4dc"
 	block(world,[clay,"8a4128","73392c","446542"][place],0,-0.07,-7,48,0.1,52)
@@ -140,6 +154,8 @@ func trainer():
 	legs.clear()
 	feet.clear()
 	arms.clear()
+	var beach=idx==1 and place==4
+	var barefoot=beach or idx==3
 	var skin=SKIN[idx]
 	var hair=HAIR[idx]
 	var top=TOP[idx]
@@ -147,9 +163,15 @@ func trainer():
 	var ivory="fff8ef"
 	var gold="efb74b"
 	var width=[1.06,1.08,1.03,1.09,0.95,0.95,0.99][idx]
-	oval(root,shorts,0,0,0,0.375*width,0.25,0.28)
+	oval(root,shorts,0,0,0,0.375*width,0.153 if barefoot else 0.25,0.28)
 	oval(trunk,skin,0,0.182,0,0.266,0.39,0.212)
-	oval(trunk,top,0,0.374,0.006,0.365,0.30,0.26)
+	oval(trunk,top,0,0.374,0.006,0.365,0.181 if beach else 0.30,0.26)
+	if beach:
+		oval(trunk,top,0.116,0.435,0.032,0.095,0.178,0.152).rotation.z=-0.53
+	if idx==2:
+		mats[top].metallic=0.68
+		mats[shorts].metallic=0.65
+		oval(trunk,"9aafcb",0,0.372,-0.092,0.412,0.31,0.156)
 	if idx==6 or idx==5:
 		oval(trunk,top,0,0.242,0,0.345,0.48,0.265)
 	if idx==4 or idx==6:
@@ -161,6 +183,17 @@ func trainer():
 		cloth.mesh=skirt
 		if idx==4:
 			oval(root,gold,0,0.076,0,0.346,0.05,0.277)
+	if idx==4:
+		oval(trunk,gold,0,0.374,0.135,0.096,0.096,0.012)
+		oval(trunk,top,0,0.374,0.143,0.018,0.096,0.009).rotation.z=-0.68
+		oval(trunk,gold,0,0.246,0,0.297,0.024,0.223)
+		for j in range(3):
+			var band=CylinderMesh.new()
+			band.top_radius=0.261-j*0.009
+			band.bottom_radius=band.top_radius+0.007
+			band.height=0.016
+			var trim=shape(root,"ed782b" if j==1 else gold,Vector3(0,-0.147+j*0.022,0),Vector3(1,1,0.79))
+			trim.mesh=band
 	if idx in [3,5]:
 		var number=Label3D.new()
 		trunk.add_child(number)
@@ -196,6 +229,16 @@ func trainer():
 		oval(head,hair,eye,0.027,0.103,0.046,0.008,0.009).rotation.z=-s*0.12
 		oval(head,skin,s*0.094,-0.017,0,0.03,0.056,0.033)
 		oval(head,gold,s*0.1,-0.052,0.013,0.015,0.026,0.015)
+		if idx==3:
+			oval(head,gold,s*0.047,0.131,0.071,0.099,0.058,0.021)
+			oval(head,"302527",s*0.047,0.131,0.078,0.084,0.045,0.021)
+			oval(head,"d46646",s*0.058,-0.026,0.092,0.028,0.026,0.009)
+			for k in range(17):
+				oval(head,hair,s*(0.138+0.017*sin(k*1.8)),-0.02*k,-0.1,0.103,0.08,0.144)
+			mats[skin].roughness=0.22
+			mats[top].roughness=0.23
+		if idx==4:
+			oval(head,hair,s*0.164,-0.053,-0.053,0.173,0.413,0.171)
 		if idx in [0,3,6,4]:
 			for k in range(5):
 				oval(head,hair,s*(0.089+0.011*k),-0.093,-0.083-k*0.015,0.075,0.41+0.052*sin(k),0.091).rotation.z=s*0.2
@@ -206,29 +249,55 @@ func trainer():
 				oval(head,"ed8431" if s<0 else "307759",s*j,0.134,0.013,0.068,0.063,0.044)
 		if idx==1:
 			oval(head,"874480",eye,0.002,0.118,0.073,0.043,0.012)
+		if idx==2:
+			oval(trunk,"9aafcb",0.145*s,0.365,0.01,0.116,0.292,0.218)
+			oval(head,hair,0.101*s,-0.085,-0.082,0.156,0.284,0.128)
+		if barefoot:
+			for d in [-1,1]:
+				oval(root,ivory if idx==3 else "e3adcf",0.197*s,0.011,0.034*d,0.034,0.035,0.081)
+				oval(root,ivory if idx==3 else "e3adcf",0.201*s,-0.045,0.03*d,0.012,0.133,0.013).rotation.x=d*0.34
 		var hip=group(root,Vector3(0.099*s,0,0))
 		var knee=group(hip,Vector3(0,-0.426,0))
 		legs.append([hip,knee])
 		oval(hip,skin,0,-0.216,0,0.178*width,0.526,0.191*width)
-		oval(hip,shorts,0,-0.055,0,0.193*width,0.268,0.219*width)
+		if not barefoot: oval(hip,shorts,0,-0.075,0,0.193*width,0.325 if idx==1 else 0.268,0.219*width)
 		oval(knee,skin,0,0,0,0.126,0.14,0.139)
 		oval(knee,skin,0,-0.199,-0.012,0.121,0.457,0.128)
 		var shoe="2648be" if idx==2 else ("b08cdc" if idx==1 else ivory)
-		oval(knee,shoe,0,-0.365,0,0.101,0.218 if idx!=2 else 0.47,0.107)
+		oval(knee,skin if barefoot or idx==2 else ivory,0,-0.365,0,0.101,0.218,0.107)
 		var foot=group(rig,Vector3(s*0.099,0.041,0.152))
 		feet.append(foot)
-		oval(foot,shoe,0,0.035,-0.107,0.122,0.118,0.275)
-		oval(foot,ivory,0,0,-0.107,0.129,0.065,0.285)
+		if barefoot:
+			oval(foot,skin,0,0.013,-0.106,0.105,0.094,0.259)
+		else:
+			oval(foot,shoe,0,0.035,-0.107,0.122,0.118,0.275)
+			oval(foot,shoe if idx==2 else ivory,0,0,-0.107,0.129,0.065,0.285)
+			if idx in [1,2]:
+				oval(foot,shoe,0,0.099,-0.163,0.127,0.185,0.138)
+			if idx==1:
+				oval(knee,ivory,0,-0.321,-0.012,0.13,0.302,0.132)
+				for dx in [-0.049,0.049]:
+					for dz in [-0.191,-0.035]:
+						oval(foot,"ea80b4",dx,-0.051,dz,0.047,0.085,0.085)
+						oval(foot,"713d61",dx*1.46,-0.051,dz,0.014,0.035,0.035)
+				for h in [-0.24,-0.28]:
+					oval(knee,"ed89b6",0,h,-0.012,0.133,0.039,0.137)
 		var shoulder=group(trunk,Vector3(s*0.19,0.442,0))
 		arms.append(shoulder)
 		oval(shoulder,ivory if idx==6 else skin,0,-0.137,0,0.144 if idx==6 else 0.103,0.38,0.145 if idx==6 else 0.111)
+		if idx==2:
+			oval(shoulder,"9aafcb",0,-0.15,0,0.174,0.441,0.174)
 		var sleeve="eb4939" if idx==5 else top
-		oval(shoulder,sleeve,0,-0.048,0,0.13,0.228,0.144)
+		if idx!=1: oval(shoulder,"9aafcb" if idx==2 else sleeve,0,-0.048,0,0.13,0.228,0.144)
 		var elbow=group(shoulder,Vector3(0,-0.286,0))
 		elbow.rotation.x=-0.15
+		if idx==2: oval(elbow,"9aafcb",0,-0.106,0,0.151,0.349,0.151)
 		oval(elbow,top if idx==6 else skin,0,-0.104,0,0.091,0.335,0.095)
 		oval(elbow,skin,0,-0.299,0,0.071,0.166,0.094)
 		oval(elbow,gold,0,-0.235,0,0.081,0.037,0.088)
+		if idx==3:
+			for k in [0.019,0.038]:
+				oval(elbow,gold,0,-0.235+k,0,0.087,0.023,0.088)
 	if idx in [1,3]:
 		for i in range(62):
 			var a=i*2.4
@@ -276,6 +345,8 @@ func _ready():
 	var board=block(self,"122525",1.14,1.34,-2.38,1.22,0.84,0.032)
 	board.rotation.y=-0.39
 	label.position+=label.transform.basis.z*0.021
+	if "--photos" in OS.get_cmdline_user_args():
+		photos()
 	if DisplayServer.get_name()=="headless":
 		for i in range(7):
 			idx=i
@@ -285,8 +356,11 @@ func _ready():
 				for k in range(9):
 					phase=k/9.0
 					pose()
-		for i in range(4):
+		for i in range(5):
 			place=i
+			idx=1
+			trainer()
+			pose()
 			court()
 		reset_set()
 		paused=false
@@ -329,20 +403,33 @@ func command(code):
 			paused=true
 			reset_set()
 		3:
-			place=(place+1)%4
+			place=(place+1)%5
 			court()
+			trainer()
 		4,5: turn+=PI/4 if code==4 else -PI/4
 		6: slow=not slow
 
 func pose():
 	rig.rotation.y=turn
-	var t=(1-cos(TAU*phase))*0.5
+	var offset=0.054 if idx==1 and place!=4 else 0.0
+	for f in feet: f.position.y=0.041+offset
+	var half_cycle=0.56 if ex==0 else 0.5
+	var u=phase/half_cycle if phase<half_cycle else (1-phase)/(1-half_cycle)
+	if ex==1: u=minf(1.0,u*1.5)
+	var t=u*u*u*(10.0+u*(-15.0+6.0*u))
 	var squat=t if ex==0 else 0.0
-	var lift=minf(1,t*1.42) if ex==1 else 0.0
+	var lift=t if ex==1 else 0.0
 	var thigh=1.31*squat
 	var shin=0.52*squat
 	var rise=0.45*lift
-	root.position=Vector3(0,0.1+0.426*(cos(thigh)+cos(shin))+0.152*sin(rise),0.426*(sin(shin)-sin(thigh))+0.152*(1-cos(rise)))
+	var pivot=0.117 if offset>0 else 0.152
+	var vertical=0.059+offset
+	var heel_height=pivot*sin(rise)+vertical*(cos(rise)-1)
+	var heel_forward=pivot*(1-cos(rise))+vertical*sin(rise)
+	for f in feet:
+		f.position.z=0.152-(0.152-pivot)*(1-cos(rise))+offset*sin(rise)
+		f.position.y+=offset*(cos(rise)-1)-(0.152-pivot)*sin(rise)
+	root.position=Vector3(0,0.1+offset+0.426*(cos(thigh)+cos(shin))+heel_height,0.426*(sin(shin)-sin(thigh))+heel_forward)
 	trunk.rotation.x=0.63*squat
 	head.rotation.x=-0.48*squat
 	for i in range(2):
@@ -373,3 +460,19 @@ func _process(dt):
 	if rest>0: state+="  ·  Отдых %d с"%ceili(rest)
 	var hints="A   Старт / пауза     B   Упражнение\nX   Тренер      Y   Корт\nКурки   Ракурс     Хват   Темп" if active else "Пробел   Старт      E   Упражнение\nT   Тренер     C   Корт\n←  →   Ракурс     S   Темп"
 	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place],"½×" if slow else "1×",MOVES[ex],mini(sets+1,3),reps,state,"",hints]
+
+func photos():
+	for i in range(8):
+		idx=i if i<7 else 1
+		place=4 if i==7 else i%4
+		turn=0.0
+		phase=0
+		court()
+		trainer()
+		for view in range(2):
+			turn=-1.4*view
+			phase=0.55*view
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/photos/%02d-%d.png"%[i+1,view])
+	get_tree().quit()

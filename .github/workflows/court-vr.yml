@@ -53,3 +53,13 @@ jobs:
           name: CourtVR-Quest2
           path: CourtVR.apk
           if-no-files-found: error
+      - name: Render desktop views
+        working-directory: CourtVR
+        run: |
+          mkdir -p /tmp/photos
+          timeout 90s xvfb-run -a /tmp/godot --xr-mode off --rendering-driver opengl3 -- --photos
+          test "$(ls /tmp/photos/*.png | wc -l)" = 16
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CourtVR-views
+          path: /tmp/photos/*.png
