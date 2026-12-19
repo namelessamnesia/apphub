@@ -288,7 +288,13 @@ func _ready():
 		for i in range(4):
 			place=i
 			court()
-		print("COURT_OK")
+		reset_set()
+		paused=false
+		for i in range(36):
+			_process(3.0)
+			if rest>0: _process(rest)
+		if done and sets==3 and reps==12:
+			print("COURT_OK")
 
 func button(key,side):
 	var right=side=="right_hand"

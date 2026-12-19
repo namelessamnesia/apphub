@@ -37,12 +37,13 @@ jobs:
           cp -r "$(dirname "$(find /tmp/vendors -name plugin.gdextension | head -1)")" addons/godotopenxrvendors
           keytool -genkeypair -keystore /tmp/court.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 3650 -dname "CN=Court VR Debug"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=/tmp/court.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
-          adb start-server
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/platform-tools/adb" start-server
           /tmp/godot --headless --xr-mode off --import
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
           grep -q COURT_OK /tmp/check
           ! grep -q 'SCRIPT ERROR' /tmp/check || exit 1
-          /tmp/godot --headless --xr-mode off --install-android-build-template --quit
+          /tmp/godot --headless --xr-mode off --install-android-build-template --quit --editor
           /tmp/godot --headless --xr-mode off --export-debug "Meta Quest" "$GITHUB_WORKSPACE/CourtVR.apk"
           unzip -l ../CourtVR.apk | grep -i openxr
       - uses: actions/upload-artifact@v4
