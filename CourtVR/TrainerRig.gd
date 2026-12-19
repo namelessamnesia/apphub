@@ -119,8 +119,8 @@ func apply_pose(exercise: int, phase: float) -> void:
 		var sign_x := 1.0 if side == "L" else -1.0
 		var rest_upper := (rest_point(fore) - rest_point(upper)).normalized()
 		var rest_fore := (rest_point(hand) - rest_point(fore)).normalized()
-		aim(upper, fore, rest_upper.lerp(Vector3(sign_x*0.18,-0.22,0.96).normalized(), squat))
-		aim(fore, hand, rest_fore.lerp(Vector3(sign_x*0.13,0.12,0.98).normalized(), squat))
+		aim(upper, fore, rest_upper.lerp(Vector3(sign_x*0.23,-0.46,0.86).normalized(), squat))
+		aim(fore, hand, rest_fore.lerp(Vector3(sign_x*0.13,0.04,0.98).normalized(), squat))
 	# Low-cost secondary motion; no soft-body or cloth simulation.
 	var swing := sin(TAU * phase - 0.22) * 0.12 * t
 	skeleton.set_bone_pose_rotation(bones["Ponytail"], Quaternion(Vector3.RIGHT, swing))
