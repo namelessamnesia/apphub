@@ -43,6 +43,8 @@ jobs:
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
           grep -q COURT_OK /tmp/check
           ! grep -q 'SCRIPT ERROR' /tmp/check || exit 1
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.6.tres
           echo res://addons/godotopenxrvendors/plugin.gdextension > .godot/extension_list.cfg
           /tmp/godot --headless --install-android-build-template --export-debug "Meta Quest" "$GITHUB_WORKSPACE/CourtVR.apk"
           unzip -l ../CourtVR.apk | grep -i openxr

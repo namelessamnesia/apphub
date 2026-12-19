@@ -9,7 +9,9 @@ window/size/viewport_height=800
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 [xr]
+openxr/extensions/hand_tracking=false
 openxr/enabled=true
 openxr/reference_space=2
 shaders/enabled=true
