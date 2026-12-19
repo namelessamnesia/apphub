@@ -1,4 +1,5 @@
 extends RefCounted
+const FLOOR_IDS = preload("res://WorkoutSession.gd").FLOOR_IDS
 ## Shape response and secondary motion, in metres, radians and seconds.
 const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
@@ -58,9 +59,9 @@ func tension(rig,side: String,ex: int) -> Vector3:
 	var knee:=bend(rig.point(side+"Thigh"),rig.point(side+"Shin"),rig.point(side+"Foot"))
 	var elbow:=bend(rig.point(side+"UpperArm"),rig.point(side+"Forearm"),rig.point(side+"Hand"))
 	var heel: float=rig.point(side+"Foot").y-rig.rest_point(side+"Foot").y
-	var quad:=smoothstep(.15,1.50,knee)*(1.0 if ex in [0,5] else .34)
+	var quad:=smoothstep(.15,1.50,knee)*(1.0 if ex in [0,5,9,81,83] else .34)
 	var calf:=smoothstep(.002,.052,heel) if ex in [1,5] else .23*quad
-	var arm:=smoothstep(.18,1.86,elbow)*(.95 if ex in [6,7,12] else .48)
+	var arm:=smoothstep(.18,1.86,elbow)*(.95 if ex in [6,7,12,42] else .48)
 	return Vector3(quad,calf,arm)
 
 func update(rig,ex: int,side: int,phase: float,dt: float):
@@ -85,7 +86,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_head=head
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
-	var floor_pose:=ex in [6,7,8,9,12,13,15]
+	var floor_pose:=ex in FLOOR_IDS
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
 	var aim:=Vector2(.055 if ex in [0,2,5] else .015,0.)+drive*.045
 	if floor_pose: aim=Vector2.ZERO
@@ -100,11 +101,16 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
 		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))
 	if not floor_pose:
+		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
+		var head_id: int=rig.bones["Head"]
+		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro)
 		rig.skeleton.set_bone_pose_rotation(rig.bones["Ponytail"],Quaternion.from_euler(Vector3(lag.x,0,lag.y)))
 		rig.skeleton.set_bone_pose_rotation(rig.bones["PonytailTip"],Quaternion.from_euler(Vector3(end_lag.x*.8,0,end_lag.y*.8)))
 		rig.skeleton.force_update_all_bone_transforms()
-	left_load=tension(rig,"L",ex)
-	right_load=tension(rig,"R",ex)
+	# Exponential recruitment and release avoid a pop when loading a joint.
+	var alpha := 1. if reset else 1.-exp(-delta*14.)
+	left_load=left_load.lerp(tension(rig,"L",ex),alpha)
+	right_load=right_load.lerp(tension(rig,"R",ex),alpha)
 	expansion=.009*(.5-.5*cos(TAU*phase)) if ex==13 else .0038*(.5-.5*cos(TAU*age/4.4))
 	body.set_shader_parameter("left_load",left_load)
 	body.set_shader_parameter("right_load",right_load)

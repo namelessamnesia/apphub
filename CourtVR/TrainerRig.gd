@@ -215,9 +215,31 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 	var sgn := -1.0 if active_side==1 else 1.0
 	var side_active := "R" if active_side==1 else "L"
 	# Upright routines.
-	if exercise in [2,3,4,5,10,11,14]:
+	if exercise in [82,83]:
+		var lean := 1.04*t if exercise==83 else 0.0
+		var shift := .082 if exercise==82 else .082*smooth_curve(t*3.)
+		hips+=Vector3(-sgn*shift,-.022-.045*t,-.074*lean)
+		q=Quaternion(Vector3.RIGHT,lean)
+		setup_body(hips,q,q,q,Quaternion(Vector3.RIGHT,.79*lean))
+		for side in ["L","R"]:
+			var s := 1. if side=="L" else -1.
+			if side!=side_active:
+				ankle_ik(side,rest_point(side+"Foot"),Quaternion.IDENTITY,Vector3(.09*s,0,1))
+			elif exercise==82:
+				aim(side+"Thigh",side+"Shin",Vector3(s*.15,-.29,1))
+				aim(side+"Shin",side+"Foot",Vector3(0,-1,-.08))
+				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,.18))
+			else:
+				var at := rest_point(side+"Foot")+Vector3(-sgn*shift,.012+.42*t,-.67*t)
+				ankle_ik(side,at,Quaternion(Vector3.RIGHT,.82*t),Vector3(.05*s,0,1),false)
+			arm_directions(side,Vector3(s*.37,-.91,.08),Vector3(s*.24,-.94,.22))
+	elif exercise in [16,17,18,25,87]:
+		all_fours(exercise,p,sgn)
+	elif exercise in [23,24,28,62]:
+		mat_pose(exercise,p)
+	elif exercise in [2,3,4,5,10,11,14]:
 		if exercise==2:
-			hips += Vector3(0.028*cos(angle),-0.04+0.012*sin(2.0*angle),0)
+			hips += Vector3(-0.052*sin(angle),-0.04+0.012*sin(2.0*angle),0)
 		if exercise==4:
 			hips += Vector3(0.043*sin(angle),-0.026,0.035*cos(angle))
 		if exercise==5:
@@ -227,10 +249,13 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion.IDENTITY)
 		for side in ["L","R"]:
 			var s := 1.0 if side=="L" else -1.0
+			if exercise==3 or (exercise==10 and side==side_active):
+				var shrug := .22+.065*cos(angle) if exercise==3 else .34
+				world_rotation(side+"Collar",q*Quaternion(Vector3.BACK,s*shrug))
 			var at := rest_point(side+"Foot")
 			var rot := Quaternion.IDENTITY
 			if exercise==2:
-				var lift := maxf(0.0,s*sin(angle))
+				var lift := smooth_curve(maxf(0.0,s*sin(angle)))
 				at+=Vector3(-0.015*s,0.29*lift,0.20*lift)
 			if exercise==5 and side==side_active:
 				var travel := smooth_curve(minf(p*3.0,(1.0-p)*3.0))
@@ -245,6 +270,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				3:
 					var dir := Vector3(s*0.93,0.16*cos(angle),0.20+0.16*sin(angle))
 					arm_directions(side,dir,dir+Vector3(0,-0.08,0.08))
+					world_rotation(side+"Hand",skeleton.get_bone_global_pose(bones[side+"Forearm"]).basis.get_rotation_quaternion())
 				4:
 					arm_directions(side,Vector3(s*0.50,-0.86,0.08),Vector3(-s*0.75,-0.35,0.4))
 				5:
@@ -264,11 +290,12 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 						wrist_ik(side,Vector3(s*0.065,1.24,0.25),Vector3(s,-0.9,0.6),Quaternion(Vector3.RIGHT,-1.1))
 	# Floor positions, with planted hands or elbows. Hips travel around the fixed
 	# base of support; never use a standing animation under a floor exercise name.
-	elif exercise in [6,7,8,12]:
+	elif exercise in [6,7,8,12,42]:
 		var knees := exercise==6
 		var plank := exercise==8
 		var scap := exercise==12
 		var pitch := (1.37+0.14*t) if not plank else 1.51
+		if exercise==42: pitch=1.42+.095*t
 		if scap: pitch=1.37+0.02*t
 		if knees: pitch=1.04+0.24*t
 		var offset := Quaternion(Vector3.RIGHT,pitch)*(rest_point("LFoot")-base)
@@ -295,10 +322,10 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				aim(side+"Forearm",side+"Hand",Vector3(0,0.0,1))
 				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
 			else:
-				wrist_ik(side,Vector3(s*0.19,0.075,0.18),Vector3(s*0.72,0,-1),Quaternion(Vector3.RIGHT,-PI/2.0),true)
+				wrist_ik(side,Vector3(s*(.051 if exercise==42 else .19),0.075,0.18),Vector3(s*(.32 if exercise==42 else .72),0,-1),Quaternion(Vector3.RIGHT,-PI/2.0),true)
 	# Supine routines.
-	elif exercise in [9,13,15]:
-		var h := 0.162+0.175*t if exercise==9 else 0.17
+	elif exercise in [9,13,15,81]:
+		var h := 0.162+0.175*t if exercise in [9,81] else 0.17
 		hips=Vector3(0,h,-0.02)
 		var tilt := -acos(clampf((0.205-h)/0.49,-1,1))
 		q=Quaternion(Vector3.RIGHT,tilt)
@@ -307,7 +334,13 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		for side in ["L","R"]:
 			var s := 1.0 if side=="L" else -1.0
 			var at := Vector3(s*0.14,rest_point(side+"Foot").y,0.46)
-			if exercise==15:
+			if exercise==81 and side!=side_active:
+				aim(side+"Thigh",side+"Shin",Vector3(s*.06,.77,.64))
+				aim(side+"Shin",side+"Foot",Vector3(0,.73,.69))
+				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,-.88))
+				arm_directions(side,Vector3(s*.3,-.05,.97),Vector3(s*.1,-.05,1))
+				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+			elif exercise==15:
 				var lift := t if side==side_active else 0.0
 				var thigh_dir := Vector3(s*0.07,0.96,0.23).lerp(Vector3(s*0.07,0.20,0.97),lift)
 				aim(side+"Thigh",side+"Shin",thigh_dir)
@@ -316,7 +349,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				arm_directions(side,Vector3(s*0.06,1,0).lerp(Vector3(s*0.08,0.10,-0.99),t if side!=side_active else 0.0),Vector3(s*0.05,1,0).lerp(Vector3(s*0.05,0.12,-0.99),t if side!=side_active else 0.0))
 			else:
 				ankle_ik(side,at,Quaternion.IDENTITY,Vector3(s*0.18,1,0),true)
-				if exercise==9:
+				if exercise in [9,81]:
 					arm_directions(side,Vector3(s*0.30,-0.05,0.97),Vector3(s*0.1,-0.05,1))
 					world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
 				else:
@@ -325,3 +358,60 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		world_rotation("Ponytail",head_rot)
 		world_rotation("PonytailTip",head_rot)
 	skeleton.force_update_all_bone_transforms()
+
+# Knees and palms are anchored in world coordinates. A diagonal pair releases
+# for bird dog, with a short plateau at full extension.
+func all_fours(id: int,p: float,sgn: float):
+	var arc := sin(TAU*p) if id==17 else 0.
+	var reach := smooth_curve(minf(p,1.-p)*2.6) if id==25 else 0.
+	var shift := .049*sin(TAU*p) if id==16 else (-.06 if id==87 else 0.)
+	var twist := .73*sgn*pulse(p) if id==18 else 0.
+	var flat := Quaternion(Vector3.RIGHT,PI*.5)
+	var hips := Vector3(0,.065+sqrt(.37334*.37334-pow(shift-.0182,2.)-.0185*.0185)-.00819,-.16+shift)
+	var spine := Quaternion(Vector3.RIGHT,PI*.5-.19*arc)
+	var chest := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.16*arc)
+	var neck := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.52*arc)
+	setup_body(hips,flat,spine,chest,neck)
+	for side in ["L","R"]:
+		var s := 1. if side=="L" else -1.
+		var leg_lift := reach if s==sgn else 0.
+		var knee := Vector3(s*.104,.065,-.16)
+		var d := (knee-point(side+"Thigh")).normalized()
+		aim(side+"Thigh",side+"Shin",d.slerp(Vector3.FORWARD,leg_lift))
+		aim(side+"Shin",side+"Foot",Vector3(0,.17*(1.-leg_lift),-1))
+		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.52-.40*leg_lift))
+		if leg_lift==0.: targets[side+"Shin"]=knee
+		if id==18 and s==sgn:
+			wrist_ik(side,point("Head")+chest*Vector3(s*.076,0,-.07),chest*Vector3(s,.2,.45),chest)
+		else:
+			var palm := Vector3(s*.163,.075,.239)
+			var lift := reach if s!=sgn else 0.
+			var shoulder := point(side+"UpperArm")
+			var arm := (palm-shoulder).slerp(Vector3(0,0,.429),lift)
+			var hand := Quaternion(Vector3.RIGHT,PI*.5 if id==87 else -PI*.5)
+			wrist_ik(side,shoulder+arm,Vector3(s*.24,0,-1),hand,lift==0.)
+
+func mat_pose(id: int,p: float):
+	var prone := id==62
+	var raised := id==28
+	var rock := .118*sin(TAU*p) if id==24 else 0.
+	var tilt := PI*.5 if prone else -PI*.5
+	var curl := -.12 if prone else (0. if raised else .29)
+	var base := Quaternion(Vector3.RIGHT,tilt+rock)
+	var chest := Quaternion(Vector3.RIGHT,tilt+rock+curl)
+	var head_q := Quaternion(Vector3.RIGHT,tilt+rock+curl*1.55)
+	setup_body(Vector3(0,.157,0),base,base,chest,head_q)
+	for side in ["L","R"]:
+		var s := 1. if side=="L" else -1.
+		var elevation := .17 if prone else .24+rock
+		if raised: elevation=.12+1.42*smooth_curve(p/.4 if p<.4 else (1.-p)/.6)
+		var direction := Vector3(s*.04,sin(elevation),cos(elevation)*(-1. if prone else 1.))
+		aim(side+"Thigh",side+"Shin",direction)
+		aim(side+"Shin",side+"Foot",direction+Vector3(0,-.046,0))
+		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,tilt+elevation))
+		if raised:
+			wrist_ik(side,Vector3(s*.09,.07,-.012),Vector3(s,-.4,.2),base)
+		else:
+			var arm := Vector3(s*.135,.19-rock,1. if prone else -1.)
+			arm_directions(side,arm,arm)
+			world_rotation(side+"Hand",chest)

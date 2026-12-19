@@ -11,12 +11,12 @@ const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
 var session := WorkoutSession.new()
 var workout_mode := true
 var menu_open := false
-var menu_tab := 0
+var menu_tab := 5
 var menu_index := 0
 var menu_ready := true
 var ui_clock := 0.0
 var cue_player: AudioStreamPlayer
-const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все"]
+const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D"]
 const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
@@ -777,12 +777,12 @@ func photos():
 	stadium.mode=1
 	stadium.clock=14.
 	stadium.update_light()
-	for id in [2,3,5,6,7,8,9,10,15]:
+	for id in [2,3,5,6,7,8,9,10,15,16,17,18,23,24,25,28,42,62,81,82,83,87]:
 		ex=id
-		phase=0.25 if id in [2,3] else 0.5
+		phase=0.25 if id in [2,3,16,17,24] else 0.5
 		turn=-1.08
 		overview.position=Vector3(0,1.10,0.36)
-		overview.look_at(Vector3(0,0.52 if id in [6,7,8,9,15] else 0.96,-2.35))
+		overview.look_at(Vector3(0,0.52 if id in WorkoutSession.FLOOR_IDS else 0.96,-2.35))
 		overview.fov=55
 		for frame in range(3): await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -999,6 +999,9 @@ func sync_workout():
 
 func menu_items() -> Array:
 	var items: Array=[]
+	if menu_tab==5:
+		for d in range(WorkoutSession.DAYS.size()): items.append(-3-d)
+		return items
 	if menu_tab==0: items.append_array([-1,-2])
 	for i in range(LIBRARY.size()):
 		var data: Dictionary = LIBRARY[i]
@@ -1023,7 +1026,8 @@ func move_tab(step: int):
 
 func select_menu():
 	var selected: int = menu_items()[menu_index]
-	if selected<0: session.begin_intro(selected==-2)
+	if selected<=-3: session.begin_day(-3-selected)
+	elif selected<0: session.begin_intro(selected==-2)
 	else: session.choose(selected)
 	menu_open=false
 	sync_workout()
@@ -1044,11 +1048,11 @@ func show_catalog():
 	var lines: Array[String]=[]
 	for j in range(first,mini(first+5,items.size())):
 		var i: int=items[j]
-		var name: String="Тренировка Бланш • всё тело" if i==-1 else ("Тренировка Бланш • стоя" if i==-2 else LIBRARY[i].name)
+		var name: String=("День %d • %s"%[-2-i,WorkoutSession.DAYS[-3-i][0]]) if i<=-3 else "Тренировка Бланш • всё тело" if i==-1 else ("Тренировка Бланш • стоя" if i==-2 else LIBRARY[i].name)
 		var badge: String="" if i<0 else (" [3D]" if LIBRARY[i].demo>=0 else " [Текст]")
 		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
 	var selected: int=items[menu_index]
-	var info: String="10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
+	var info: String=("%d упр. • все с 3D • %s"%[WorkoutSession.DAYS[-3-selected][1].size(),"стоя" if selected==-3 else "есть на полу"]) if selected<=-3 else "10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
 	label.text="КАТАЛОГ   │   %s\n%d / %d\n\n%s\n\n%s\n\n%s"%[MENU_TABS[menu_tab],menu_index+1,items.size(),"\n".join(lines),info,"Стик ↑↓ выбор  ←→ раздел\nA  выбрать     B/X  назад" if active else "Стрелки — выбор / раздел\nEnter — выбрать   X — назад"]
 
 func play_cue(freq: float):
@@ -1117,9 +1121,12 @@ func workout_process(dt: float):
 	var technique: String=data.steps[step_index]
 	var safety: String=""
 	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
-	elif data.demo in [6,7,8,9,12,13,15]: safety="Упражнение на полу: смотри демо, выполняй без шлема."
+	elif data.demo in WorkoutSession.FLOOR_IDS: safety="Упражнение на полу: смотри демо, выполняй без шлема."
 	else: safety="Освободи место. Прервись при боли или дискомфорте."
 	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
+	if session.day>=0:
+		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
+		if session.finished: state="За день %d/%d • A повторить • X неделя"%[session.total_finished,session.plan.size()]
 	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
 	var hint: String="A старт/пауза   B дальше   X каталог\nY локация   R хват темп   L хват свет" if active else "Пробел старт   E дальше   X каталог\nC локация   S темп   N свет"
 	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
@@ -1143,10 +1150,22 @@ func test_workouts() -> bool:
 				push_error("Missing exercise transition pause")
 				return false
 		if not test.finished or test.total_finished!=test.plan.size(): return false
+	for day in range(7):
+		test.begin_day(day)
+		for i in range(test.plan.size()):
+			if not test.paused or test.item().demo<0 or test.position!=i: return false
+			test.toggle()
+			test.tick(10000.0)
+		if not test.finished or test.total_finished!=test.plan.size(): return false
+		test.toggle()
+		if test.day!=day or test.position!=0 or test.paused or test.finished: return false
+	print("WEEK_OK")
 	var imported=TrainerRig.new()
 	add_child(imported)
 	if not imported.setup(): return false
-	for id in range(16):
+	for entry in LIBRARY:
+		var id: int=entry.demo
+		if id<0: continue
 		for side in range(2):
 			for frame in range(73):
 				imported.apply_pose(id,frame/72.0,side,1.0/72.0)
@@ -1164,5 +1183,5 @@ func test_workouts() -> bool:
 	if imported.motion.lag.length()>.04 or imported.motion.follow.length()>.00001: return false
 	print("MOTION_OK")
 	imported.free()
-	print("WORKOUT_OK • 89 catalog timers • 16 demonstrations")
+	print("WORKOUT_OK • 89 catalog timers • 29 demonstrations")
 	return true

@@ -4,6 +4,17 @@ const CATALOG = preload("res://WorkoutCatalog.gd").ITEMS
 # A short introductory session; catalog values are retained in individual mode.
 const INTRO = [2,3,4,0,5,6,9,8,1,10]
 const STANDING = [2,3,4,0,1,10,14]
+const DAYS = [
+	["Ноги и баланс", [2,4,0,1,82,10]],
+	["Плечи и спина", [3,11,16,12,6,18,14]],
+	["Подвижность", [2,4,17,25,13]],
+	["Ноги и таз", [2,4,5,83,9,81,13]],
+	["Корпус", [3,17,15,8,28,23,13]],
+	["Всё тело", [2,3,0,7,25,62,14]],
+	["Восстановление", [2,11,10,14,17,87,13]]
+]
+const FLOOR_IDS = [6,7,8,9,12,13,15,16,17,18,23,24,25,28,42,62,81,87]
+var day := -1
 var standing := false
 var plan: Array = INTRO.duplicate()
 var position := 0
@@ -37,7 +48,9 @@ func period() -> float:
 	var base := 3.0
 	if id in [2,3,4,11]: base=2.4
 	if id in [5,6,7,9,12,15]: base=4.0
-	if id==13: base=6.0
+	if id in [16,18,81]: base=4.0
+	if id in [25,28,42,83]: base=5.0
+	if id in [13,17]: base=6.0
 	return base*(2.0 if slow else 1.0)
 
 func reset_exercise():
@@ -52,7 +65,19 @@ func reset_exercise():
 	countdown=0
 	rest=0
 
+func begin_day(index: int):
+	day=index
+	program=true
+	standing=index==0
+	plan=DAYS[index][1].duplicate()
+	position=0
+	exercise=plan[0]
+	total_finished=0
+	elapsed=0
+	reset_exercise()
+
 func begin_intro(only_standing: bool = false):
+	day=-1
 	program=true
 	standing=only_standing
 	plan=STANDING.duplicate() if standing else INTRO.duplicate()
@@ -63,6 +88,7 @@ func begin_intro(only_standing: bool = false):
 	reset_exercise()
 
 func choose(index: int):
+	day=-1
 	program=false
 	plan=[index]
 	position=0
@@ -73,7 +99,8 @@ func choose(index: int):
 
 func toggle():
 	if finished:
-		if program: begin_intro(standing)
+		if day>=0: begin_day(day)
+		elif program: begin_intro(standing)
 		else: reset_exercise()
 	if completed:
 		reset_exercise()
