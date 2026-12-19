@@ -11,12 +11,15 @@ const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
 var session := WorkoutSession.new()
 var workout_mode := true
 var menu_open := false
+const COACHES = ["Бланш","Мира","Йога"]
+var coach := 0
+var live_coach := 0
 var menu_tab := 5
 var menu_index := 0
 var menu_ready := true
 var ui_clock := 0.0
 var cue_player: AudioStreamPlayer
-const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D"]
+const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D","Тренеры"]
 const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
@@ -268,7 +271,7 @@ func trainer():
 	if idx==6:
 		var candidate=TrainerRig.new()
 		rig.add_child(candidate)
-		if candidate.setup():
+		if candidate.setup(live_coach==1):
 			detailed_trainer=candidate
 			return
 		candidate.free()
@@ -491,7 +494,8 @@ func _ready():
 	if "--photos" in OS.get_cmdline_user_args():
 		photos()
 	if workout_mode:
-		sync_workout()
+		menu_tab=7
+		toggle_catalog()
 	if DisplayServer.get_name()=="headless":
 		if not test_workouts():
 			get_tree().quit(1)
@@ -800,11 +804,30 @@ func photos():
 		shot.resize(760,475)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
 		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
+	for trainer_id in range(2):
+		live_coach=trainer_id
+		trainer()
+		for view in range(3):
+			ex=0
+			phase=.54 if view==2 else 0.
+			turn=-.83 if view==2 else -.06
+			overview.position=Vector3(0,1.55,-1.51) if view==0 else Vector3(0,1.08,.02)
+			overview.look_at(Vector3(0,1.5 if view==0 else .89,-2.35))
+			overview.fov=37 if view==0 else 47
+			for frame in range(4): await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var snap=get_viewport().get_texture().get_image()
+			snap.save_png("/tmp/photos/coach%d_%d.png"%[trainer_id,view])
+			snap.resize(880,550)
+			var encoded_pose=Marshalls.raw_to_base64(snap.save_jpg_to_buffer(.92))
+			for n in range(0,encoded_pose.length(),3000): print("COACH%d%d "%[trainer_id,view]+encoded_pose.substr(n,3000))
+	live_coach=0
+	trainer()
 	for demo in range(89,94):
 		ex=demo
 		phase=.25 if demo!=92 else .5
 		turn=-.19
-		overview.position=Vector3(0,.65,-.97)
+		overview.position=Vector3(0,.65,-.84)
 		overview.look_at(Vector3(0,.48,-2.35))
 		overview.fov=46
 		for frame in range(3): await get_tree().process_frame
@@ -835,6 +858,19 @@ func photos():
 	week_image.resize(800,500)
 	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.91))
 	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
+	menu_tab=7
+	menu_index=1
+	turn=0.
+	overview.position=Vector3(.54,1.2,.30)
+	overview.look_at(Vector3(.83,.97,-2.35))
+	overview.fov=46
+	for frame in range(4): await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var selector=get_viewport().get_texture().get_image()
+	selector.save_png("/tmp/photos/choose.png")
+	selector.resize(880,550)
+	var encoded_choice=Marshalls.raw_to_base64(selector.save_jpg_to_buffer(.92))
+	for n in range(0,encoded_choice.length(),3000): print("CHOOSE "+encoded_choice.substr(n,3000))
 	workout_mode=false
 	menu_open=false
 	label.visible=false
@@ -1037,7 +1073,9 @@ func sync_workout():
 	ex=demo
 	phase=session.phase
 	paused=session.paused
-	# Workout catalog uses the rigged Blanche exclusively.
+	if not menu_open and live_coach!=coach:
+		live_coach=coach
+		trainer()
 	if idx!=6:
 		idx=6
 		trainer()
@@ -1047,6 +1085,7 @@ func sync_workout():
 
 func menu_items() -> Array:
 	var items: Array=[]
+	if menu_tab==7: return [0,1,2]
 	if menu_tab==5:
 		for d in range(WorkoutSession.DAYS.size()): items.append(-3-d)
 		return items
@@ -1060,19 +1099,42 @@ func menu_items() -> Array:
 func toggle_catalog():
 	menu_open=not menu_open
 	if menu_open:
+		if menu_tab==7: menu_index=2 if session.item().demo>=89 else coach
 		session.paused=true
 		menu_ready=false
 		walk_speed=Vector3.ZERO
 	sync_workout()
+
+func coach_view(dt: float):
+	if live_coach!=menu_index:
+		live_coach=menu_index
+		trainer()
+	rig.visible=true
+	ex=89 if live_coach==2 else 0
+	phase=fposmod(ui_clock/6.,1.) if ex==89 else 0.
+	pose(dt)
+	var options: Array[String]=[]
+	for i in range(3):
+		options.append(("▶   " if i==menu_index else "     ")+COACHES[i])
+	var hint := "↑↓ выбор    A подтвердить    B назад" if active else "↑↓ выбор    Enter подтвердить    X назад"
+	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==2 else "7 дней • 29 движений",hint]
 
 func move_menu(step: int):
 	menu_index=posmod(menu_index+step,menu_items().size())
 
 func move_tab(step: int):
 	menu_tab=posmod(menu_tab+step,MENU_TABS.size())
-	menu_index=0
+	menu_index=coach if menu_tab==7 else 0
+	rig.visible=false
 
 func select_menu():
+	if menu_tab==7:
+		if menu_index<2: coach=menu_index
+		menu_tab=6 if menu_index==2 else 5
+		menu_index=0
+		rig.visible=false
+		play_cue(660.)
+		return
 	var selected: int = menu_items()[menu_index]
 	if selected<=-3: session.begin_day(-3-selected)
 	elif selected<0: session.begin_intro(selected==-2)
@@ -1096,7 +1158,7 @@ func show_catalog():
 	var lines: Array[String]=[]
 	for j in range(first,mini(first+5,items.size())):
 		var i: int=items[j]
-		var name: String=("День %d • %s"%[-2-i,WorkoutSession.DAYS[-3-i][0]]) if i<=-3 else "Тренировка Бланш • всё тело" if i==-1 else ("Тренировка Бланш • стоя" if i==-2 else LIBRARY[i].name)
+		var name: String=("День %d • %s"%[-2-i,WorkoutSession.DAYS[-3-i][0]]) if i<=-3 else "Тренировка • всё тело" if i==-1 else ("Тренировка • стоя" if i==-2 else LIBRARY[i].name)
 		var badge: String="" if i<0 else (" [3D]" if LIBRARY[i].demo>=0 else " [Текст]")
 		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
 	var selected: int=items[menu_index]
@@ -1128,7 +1190,10 @@ func workout_process(dt: float):
 				if absf(stick.x)>absf(stick.y): move_tab(1 if stick.x>0 else -1)
 				else: move_menu(-1 if stick.y>0 else 1)
 				menu_ready=false
-		show_catalog()
+		if menu_tab==7:
+			ui_clock+=dt
+			coach_view(dt)
+		else: show_catalog()
 		return
 	# Lock artificial walking only during set timing. Head tracking stays active.
 	if session.paused or session.rest>0: navigate(dt)
@@ -1179,6 +1244,9 @@ func workout_process(dt: float):
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
+	if coach==1 and data.demo<89:
+		top_line=top_line.replace("БЛАНШ","МИРА")
+		state=state.replace("С БЛАНШ","С МИРОЙ")
 	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
 	var hint: String="A старт/пауза   B дальше   X каталог\nY локация   R хват темп   L хват свет" if active else "Пробел старт   E дальше   X каталог\nC локация   S темп   N свет"
 	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
@@ -1244,6 +1312,18 @@ func test_workouts() -> bool:
 	if imported.motion.lag.length()>.04 or imported.motion.follow.length()>.00001: return false
 	print("MOTION_OK")
 	imported.free()
+	var second=TrainerRig.new()
+	add_child(second)
+	if not second.setup(true) or not second.motion.sport: return false
+	for entry in LIBRARY:
+		var demo: int=entry.demo
+		if demo<0 or demo>=89: continue
+		for side in range(2):
+			for frame in range(37):
+				second.apply_pose(demo,frame/36.,side,1./36.)
+				if not second.validate_pose(): return false
+	second.free()
+	print("SPORT_OK")
 	var seated := Yoga.new()
 	add_child(seated)
 	menu_tab=6

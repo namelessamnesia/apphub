@@ -4,6 +4,7 @@ uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D guides : filter_linear, repeat_enable;
+uniform bool sport=false;
 uniform bool body = false;
 uniform vec3 left_load;
 uniform vec3 right_load;
@@ -18,7 +19,23 @@ varying float duplicate;
 
 void vertex() {
     duplicate = 0.0;
-    if (body) {
+    if (sport) {
+        float right = 1.-smoothstep(-.032,.032,UV2.x);
+        vec3 activity=mix(left_load,right_load,right);
+        float y=abs(UV2.y);
+        float cheek=1.-smoothstep(.015,.047,length(vec2(abs(UV2.x)-.043,UV2.y-1.813)));
+        float brow=1.-smoothstep(.011,.035,length(vec2(abs(UV2.x)-.041,UV2.y-1.867)));
+        float jaw=1.-smoothstep(.03,.072,length(vec2(UV2.x,UV2.y-1.742)));
+        float waist=smoothstep(.84,.97,y)*(1.-smoothstep(1.02,1.22,y))*(1.-smoothstep(.12,.21,abs(UV2.x)));
+        float flex=dot(COLOR.rgb,activity*vec3(.004,.003,.0032));
+        float soft=(waist+COLOR.r*.7+COLOR.b*.32)*(spring_m.x+spring_m.y*sign(UV2.x));
+        VERTEX+=NORMAL*(flex+COLOR.a*breath_m+soft);
+        VERTEX+=head_up*(.001*cheek*expression.x-.0013*brow*expression.y-.0011*jaw*expression.z);
+        float hair=(1.-smoothstep(1.44,1.71,y))*smoothstep(1.33,1.45,y);
+        if (UV2.y<0. && abs(UV2.x)<.143) {
+            VERTEX+=hair*textureLod(guides,vec2(.5+UV2.x*3.1,.94),0.).rgb*.43;
+        }
+    } else if (body) {
         // Baked anatomical masks follow skinned vertices through every exercise.
         vec3 load = mix(right_load,left_load,UV2.x);
         float hem = max(0.,2.*UV2.y-1.);
@@ -56,7 +73,15 @@ void fragment() {
     float cloth = body ? (1.-smoothstep(.038,.16,base.r-base.b)) : 0.;
     float eyes = 0.;
     float hair = 0.;
-    if (!body) {
+    if (sport) {
+        vec2 socket=vec2(abs(UV2.x)-.038,UV2.y-1.836);
+        float arc=max(0.,1.-pow(abs(socket.x)/.029,2.));
+        float lash=mix(.013,-.007,expression.x)*sqrt(arc);
+        float blink=expression.x*smoothstep(.0,.29,arc);
+        base=mix(base,vec3(.43,.214,.139),blink*smoothstep(lash-.001,lash+.003,socket.y)*(1.-smoothstep(.011,.017,socket.y)));
+        base*=1.-.85*blink*exp(-460000.*(socket.y-lash)*(socket.y-lash));
+        cloth=1.-smoothstep(.02,.15,base.r-base.b);
+    } else if (!body) {
         // Rest-space coordinates follow the face even upside down. Preserve ears, hair and neck.
         vec2 p = UV2*1254.-vec2(645.,689.);
         float face = COLOR.r*(1.-smoothstep(.81,1.03,length(p/vec2(290.,386.))));

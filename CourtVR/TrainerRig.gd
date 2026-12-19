@@ -9,10 +9,11 @@ var motion := preload("res://BlancheMotion.gd").new()
 var targets := {}
 var toe_targets := {}
 
-func setup() -> bool:
-	if not ResourceLoader.exists(MODEL):
+func setup(sport: bool=false) -> bool:
+	var source := "res://assets/sport.gltf" if sport else MODEL
+	if not ResourceLoader.exists(source):
 		return false
-	var scene := load(MODEL) as PackedScene
+	var scene := load(source) as PackedScene
 	if scene == null:
 		return false
 	var model := scene.instantiate()

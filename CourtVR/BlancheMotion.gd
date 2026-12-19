@@ -4,6 +4,7 @@ const FLOOR_IDS = preload("res://WorkoutSession.gd").FLOOR_IDS
 const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
 var guides:=preload("res://GuideDynamics.gd").new()
+var sport:=false
 var face: ShaderMaterial
 var exertion := 0.0
 var swing := Vector2.ZERO
@@ -53,7 +54,12 @@ func setup(model: Node) -> bool:
 		surface.set_shader_parameter("guides",guides.map)
 		surface.set_shader_parameter("base_map",original.albedo_texture)
 		surface.set_shader_parameter("detail",grain)
-		if part.name=="BodySurface":
+		if part.name=="SportSurface":
+			sport=true
+			body=surface
+			face=surface
+			surface.set_shader_parameter("sport",true)
+		elif part.name=="BodySurface":
 			var fmt: int=part.mesh.surface_get_format(0)
 			if (fmt & Mesh.ARRAY_FORMAT_COLOR)==0 or (fmt & Mesh.ARRAY_FORMAT_TEX_UV2)==0: return false
 			body=surface
@@ -63,7 +69,7 @@ func setup(model: Node) -> bool:
 			surface.set_shader_parameter("portrait",PORTRAIT)
 		part.material_override=surface
 		count+=1
-	return count==2 and body!=null
+	return count==(1 if sport else 2) and body!=null and face!=null
 
 func bend(a: Vector3,b: Vector3,c: Vector3) -> float:
 	return (b-a).angle_to(c-b)
