@@ -15,3 +15,8 @@ openxr/extensions/hand_tracking=true
 openxr/enabled=true
 openxr/reference_space=2
 shaders/enabled=true
+
+[importer_defaults]
+wav={
+"compress/mode": 0
+}

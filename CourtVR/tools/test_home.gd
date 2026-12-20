@@ -40,6 +40,7 @@ func test():
 			count+=1
 			if "--bank" in OS.get_cmdline_user_args():
 				var clip:AudioStreamWAV=load("res://voice/home/"+key+str(value)+".wav")
+				assert(clip.format==AudioStreamWAV.FORMAT_16_BITS and not clip.stereo)
 				assert(clip and absf(c.voice.envelope(clip).size()/150.-clip.get_length())<.03)
 		assert(deck.draw(key)!=seen.back())
 	c.menu_tab=11
