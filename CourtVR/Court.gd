@@ -9,6 +9,7 @@ const MOVES=["Приседания","Подъём на носки"]
 const WorkoutSession = preload("res://WorkoutSession.gd")
 const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
 var session := WorkoutSession.new()
+var history := preload("res://WeekHistory.gd").new()
 var workout_mode := true
 var menu_open := false
 const COACHES = ["Бланш","Мира","Йога"]
@@ -1215,6 +1216,9 @@ func show_catalog():
 		var i: int=items[j]
 		var name: String=("День %d • %s"%[-2-i,WorkoutSession.DAYS[-3-i][0]]) if i<=-3 else "Тренировка • всё тело" if i==-1 else ("Тренировка • стоя" if i==-2 else LIBRARY[i].name)
 		var badge: String="" if i<0 else (" [3D]" if LIBRARY[i].demo>=0 else " [Текст]")
+		if i<=-3:
+			var date := history.last_date(-3-i)
+			if not date.is_empty(): badge="  •  "+date
 		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
 	var selected: int=items[menu_index]
 	var info: String=("%d упр. • все с 3D • %s"%[WorkoutSession.DAYS[-3-selected][1].size(),"стоя" if selected==-3 else "есть на полу"]) if selected<=-3 else "10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
@@ -1259,6 +1263,8 @@ func workout_process(dt: float):
 	var old_countdown:=session.countdown
 	var old_finished:=session.finished
 	session.tick(minf(dt,0.15))
+	if not old_finished and session.finished:
+		history.record(session)
 	if old_ex!=session.exercise or old_finished!=session.finished:
 		sync_workout()
 		play_cue(880.0)
@@ -1295,7 +1301,10 @@ func workout_process(dt: float):
 	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
 	if session.day>=0:
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
-		if session.finished: state="За день %d/%d • A повторить • X неделя"%[session.total_finished,session.plan.size()]
+		if session.finished:
+			state="За день %d/%d • %s повторить • X неделя"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
+			if history.save_failed and session.total_finished==session.plan.size():
+				state="Дата не сохранена • X неделя"
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
