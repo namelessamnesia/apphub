@@ -382,12 +382,12 @@ var reach_out:=0.
 var mood:=.3
 func feel(event:String):
 	style=preload("res://BlancheAlbum.gd").tone(event)
-	if event=="hem_flirt":
+	if event in ["hem_flirt","knee_flirt"]:
 		style="fun"
 		flirt_time=3.1
 	face_cues.begin(event,self)
 	var options:Array={
-		"hem_flirt":[1,2,9],"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
+		"hem_flirt":[1,2,9],"knee_flirt":[1,2,9],"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
 		"invite_read":[5,6],"invite_rest":[7,10],"take":[9,5],"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
 		"pat":[6,8],"hold":[2,5,7],"both":[3,9],"cheek":[7,9],"hug":[0,7],
 		"linger":[7],"comfort":[2,7],"listen":[0,5],"night":[10],"wake":[10],

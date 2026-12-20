@@ -148,6 +148,11 @@ var latched:=false
 var playful_wait:=0.
 var playful_count:=0
 var long_skirt:=false
+var knee_side:=["",""]
+var knee_origin:=[Vector3.ZERO,Vector3.ZERO]
+var knee_previous:=[Vector3.ZERO,Vector3.ZERO]
+var knee_time:=[0.,0.]
+var knee_moved:=[false,false]
 
 func clear_contact():
 	last_brush=Vector3.INF
@@ -157,6 +162,7 @@ func clear_contact():
 	contact_time=0.
 	parted=0.
 	latched=false
+	knee_side.fill("")
 
 func zone(rig,p:Vector3)->String:
 	if not p.is_finite(): return ""
@@ -182,12 +188,32 @@ func zone(rig,p:Vector3)->String:
 		return "hem"
 	return ""
 
+# A resting palm must not mask the other hand. Track displacement, not accumulated jitter.
+func knee_motion(rig,i:int,palm:Vector3,dt:float)->bool:
+	var left:Vector3=palm-rig.point("LShin")
+	var right:Vector3=palm-rig.point("RShin")
+	var limb:="L" if left.length_squared()<=right.length_squared() else "R"
+	var offset:=left if limb=="L" else right
+	if limb!=knee_side[i] or offset.distance_to(knee_previous[i])>dt*1.2+.005:
+		knee_origin[i]=offset
+		knee_side[i]=limb
+		knee_time[i]=0.
+		knee_moved[i]=false
+	knee_previous[i]=offset
+	knee_time[i]+=dt
+	if offset.distance_to(knee_origin[i])>=.045: knee_moved[i]=true
+	return knee_time[i]>=.18 and knee_moved[i]
+
 func playful(rig,points:Array,dt:float,allowed:bool)->String:
 	playful_wait=maxf(0.,playful_wait-dt)
 	var found:=""
 	var hand:=-1
+	var stroked:=false
 	for i in points.size():
 		var hit:=zone(rig,points[i])
+		if hit=="knee" and not latched:
+			if knee_motion(rig,i,points[i],dt): stroked=true
+		else: knee_side[i]=""
 		if hit!="" and (found=="" or hit=="hair"):
 			hand=i
 			found=hit
@@ -211,11 +237,14 @@ func playful(rig,points:Array,dt:float,allowed:bool)->String:
 	region=found
 	contact_time+=dt
 	if latched or contact_time<.18: return ""
+	# Give a slow stroke time to develop before the ordinary stationary gesture.
+	if found=="knee" and not stroked and contact_time<.65: return ""
 	latched=true
 	var life=rig.motion.life
 	if not allowed or playful_wait>0. or life.beat>=0. or (life.tired and found!="hem") or life.asleep or life.speaking or life.mood<=-.15: return ""
 	playful_wait=5.5
 	if found=="hem": return found
+	if found=="knee" and stroked: return "knee_stroke"
 	playful_count+=1
 	life.sequence=[1,2,0,1,2][(playful_count-1)%5]
 	life.handed=1. if playful_count%2==1 else -1.

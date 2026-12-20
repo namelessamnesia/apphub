@@ -8,6 +8,14 @@ func test():
 	root.add_child(v)
 	var life=preload("res://BlancheLife.gd").new()
 	life.seen=true
+	var lines:=[]
+	for i in 5:
+		var phrase:String=v.line("knee_flirt",life,false)
+		assert(phrase not in lines and life.flirt_time>0.)
+		lines.append(phrase)
+		assert(v.line("knee_flirt",life,false,true)==phrase)
+		assert(v.dialogue.decks.knee_flirt.size()==4-i)
+	assert(v.line("knee_flirt",life,false)!=lines.back())
 	var count:=0
 	for category in Voice.SIZES:
 		for idx in range(Voice.SIZES[category]):

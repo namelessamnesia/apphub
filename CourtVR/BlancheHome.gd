@@ -323,7 +323,11 @@ func say(c,event:String):
 	cues.history=memory
 	cues.story=story_id
 	cues.doubts=tension
-	status=c.voice.line(event,actor.motion.life,c.history.voice_on())
+	var resume:=event==interrupted and interrupted!=""
+	status=c.voice.line(event,actor.motion.life,c.history.voice_on(),resume)
+	if resume:
+		if event.begins_with("memo_"): memory.moments.erase("unfinished")
+		interrupted=""
 	memory.record(event,status)
 	actor.motion.life.mood=memory.mood
 	wait=maxf(3.1,status.length()*.077)
@@ -667,9 +671,7 @@ func input(c,code:int):
 			if code==3: browsing=false
 			else: answer(c,0)
 		elif interrupted!="" and code==0:
-			memory.moments.erase("unfinished")
-			plan(interrupted,.38)
-			interrupted=""
+			if pending_line!=interrupted: plan(interrupted,.38)
 		elif story_id>=0: answer(c,code)
 		elif proposal!="":
 			var chosen:=proposal
@@ -796,10 +798,10 @@ func tick(c,dt:float):
 				if c.player_hands.valid[i]:
 					palms[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
 			var ready:bool=study.settled() and study.routine<0 and study.exercise_id()<0 and not c.voice.talking
-			if actor.motion.life.touch.playful(actor,palms,minf(dt,.05),ready)=="hem":
-				say(c,"hem_flirt")
+			var hit:String=actor.motion.life.touch.playful(actor,palms,minf(dt,.05),ready)
+			if hit in ["hem","knee_stroke"]: say(c,"hem_flirt" if hit=="hem" else "knee_flirt")
 		caption.text=study.tick(actor,dt)
-		if last_event=="hem_flirt":
+		if last_event in ["hem_flirt","knee_flirt"]:
 			wait-=dt
 			c.voice.follow(dt,actor,"",false,c.history.voice_on())
 			if wait>0. or c.voice.talking: caption.text=status+"\n"+caption.text
@@ -902,7 +904,8 @@ func tick(c,dt:float):
 	if c.active:
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
 		var contact:String=life.touch.playful(actor,points,minf(dt,.05),mode<4 and cool<=0. and not life.touch.active and life.touch.response=="" and not browsing and phone.phase=="" and conversation=="" and props.stage=="")
-		if contact=="hem" and available: say(c,"hem_flirt")
+		if available and contact in ["hem","knee_stroke"]:
+			say(c,"hem_flirt" if contact=="hem" else "knee_flirt")
 		if life.touch.response!="" and together.quiet>0.:
 			memory.record(life.touch.response)
 			life.mood=memory.mood
@@ -1014,10 +1017,7 @@ func tick(c,dt:float):
 			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
 			var personal:=together.due(memory) if senses.visible and not senses.close and interrupted=="" and props.stage=="" else ""
 			if interrupted.begins_with("memo_") and senses.visible and not senses.close and clock>9.:
-				memory.moments.erase("unfinished")
-				var thought:=interrupted
-				interrupted=""
-				say(c,thought)
+				say(c,interrupted)
 			elif personal!="" and (recall=="" or memory.visits%2==0):
 				together.consume(memory,personal)
 				say(c,personal)
@@ -1272,7 +1272,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
 	if together.quiet<=0. and mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (phone.phase=="" and story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
 		if alert=="space" and c.voice.talking and phone.friend_id<0:
-			interrupted=last_event
+			if interrupted=="": interrupted=last_event
 			c.voice.silence()
 		if not c.voice.talking and pending_line=="":
 			plan(alert,.26 if alert in ["space","wave"] else .66)

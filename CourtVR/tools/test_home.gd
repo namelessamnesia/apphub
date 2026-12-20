@@ -211,6 +211,15 @@ func test():
 		if step==35: assert(h.phone.gaze.is_finite())
 	assert(h.phone.phase=="show" and h.last_event=="memo_%d_a"%h.story_id)
 	h.switch(c,0)
+	h.say(c,"knee_flirt")
+	var original:String=h.status
+	h.interrupted=h.last_event
+	h.say(c,"space")
+	h.input(c,0)
+	for frame in 10: h.tick(c,.05)
+	assert(h.interrupted=="" and h.status==original and h.last_event=="knee_flirt")
+	print("RESUME_OK")
+	h.switch(c,0)
 	h.phone_delay=0.
 	h.fatigue_check=15.
 	h.late=false

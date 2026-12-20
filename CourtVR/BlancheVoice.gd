@@ -159,12 +159,16 @@ var off_axis:=0.
 var cache:={}
 var lru:=[]
 
-func line(group:String,life,enabled:bool)->String:
-	var i:=dialogue.draw(group)
+func line(group:String,life,enabled:bool,resume:=false)->String:
+	# The last draw is persisted with the deck. Replaying it must not consume another card.
+	var i:=int(dialogue.last.get(group,-1)) if resume else -1
+	if i<0 or i>=Dialogue.LINES[group].size(): i=dialogue.draw(group)
 	var text:String=Dialogue.LINES[group][i]
 	life.feel(group)
 	if group=="hem_flirt":
 		life.face_cues.begin("portrait_"+str([85,81,12,16][i]),life)
+	elif group=="knee_flirt":
+		life.face_cues.begin("portrait_"+str([81,85,12,41,76][i]),life)
 	return play_recording(group,group+str(i),text,life,enabled)
 
 func play_recording(group:String,key:String,text:String,life,enabled:bool)->String:

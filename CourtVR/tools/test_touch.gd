@@ -45,6 +45,7 @@ func test():
 		touch.update(rig,dt,lost,open,viewer)
 		assert(not touch.hugging)
 	check_contacts(rig)
+	check_strokes(rig)
 	var hands=preload("res://PlayerHands.gd").new()
 	root.add_child(hands)
 	var tracker:=XRHandTracker.new()
@@ -79,7 +80,7 @@ func check_contacts(rig):
 		var point:Vector3=face*Vector3(0,.17,0) if region=="hair" else rig.point("LShin" if region=="knee" else "RHand")
 		var palms:=[point,Vector3.INF]
 		assert(touch.zone(rig,point)==region)
-		for i in 3: assert(touch.playful(rig,palms,.05,true)=="")
+		for i in (12 if region=="knee" else 3): assert(touch.playful(rig,palms,.05,true)=="")
 		assert(touch.playful(rig,palms,.05,true)==region)
 		for i in 120:
 			assert(touch.playful(rig,palms,.05,true)=="")
@@ -94,7 +95,7 @@ func check_contacts(rig):
 	touch.playful(rig,lost,.02,false)
 	assert(touch.brushing==-1)
 	life.tired=true
-	for i in 6: assert(touch.playful(rig,[rig.point("RShin"),Vector3.INF],.05,true)=="")
+	for i in 16: assert(touch.playful(rig,[rig.point("RShin"),Vector3.INF],.05,true)=="")
 	life.tired=false
 	for long_skirt in [false,true]:
 		touch.long_skirt=long_skirt
@@ -109,3 +110,35 @@ func check_contacts(rig):
 		for i in 6: assert(touch.playful(rig,[point,point],.05,true)=="")
 		life.asleep=false
 	print("CONTACTS_OK")
+
+func check_strokes(rig):
+	var life=rig.motion.life
+	var touch=life.touch
+	for pose in [185,188]:
+		life.study.select(rig,pose)
+		for frame in 600:
+			life.study.tick(rig,.04)
+			if life.study.settled(): break
+		assert(life.study.settled())
+		for hz in [36,72,90]:
+			for hand in [0,1]:
+				touch.reset()
+				touch.playful_wait=0.
+				life.beat=-1.
+				var knee:Vector3=rig.point(["LShin","RShin"][hand])
+				var palms:=[Vector3.INF,Vector3.INF]
+				if hz==72: palms[1-hand]=rig.point(["RShin","LShin"][hand])
+				var hits:=0
+				for frame in hz*7:
+					var travel:=minf(.08,.22*frame/hz)
+					palms[hand]=knee+Vector3(travel-.04,.03,0)
+					var event:String=touch.playful(rig,palms,1./hz,true)
+					if event!="":
+						assert(event=="knee_stroke")
+						hits+=1
+				assert(hits==1,str([pose,hz,hand,hits]))
+				for frame in hz: touch.playful(rig,[Vector3.INF,Vector3.INF],1./hz,true)
+				for frame in hz:
+					palms[hand]=knee+Vector3(.003*sin(frame),0,0)
+					assert(touch.playful(rig,palms,1./hz,true)!="knee_stroke")
+	print("STROKES_OK")
