@@ -519,6 +519,7 @@ func _ready():
 		get_viewport().use_xr=true
 		player_hands=preload("res://PlayerHands.gd").new()
 		origin.add_child(player_hands)
+		player_hands.hide()
 		var headset:=XRCamera3D.new()
 		origin.add_child(headset)
 		graphics.setup(headset,xr)
@@ -1112,6 +1113,7 @@ func photos():
 	get_tree().quit()
 
 var player_hands
+var before_preview:=Transform3D.IDENTITY
 var left_hand
 var right_hand
 var origin
@@ -1370,6 +1372,7 @@ func coach_view(dt: float):
 	phase=fposmod(ui_clock/6.,1.) if ex==89 else 0.
 	if voice and live_coach==0 and is_instance_valid(detailed_trainer):
 		if hands_preview():
+			if not player_hands.visible: before_preview=origin.transform
 			navigate(dt)
 			player_hands.sample(true)
 			var sk:Skeleton3D=detailed_trainer.skeleton
@@ -1459,12 +1462,17 @@ func play_cue(freq: float):
 	cue_player.stream=stream
 	cue_player.play()
 
-func workout_process(dt: float):
+func leave_preview():
 	if player_hands and player_hands.visible and not hands_preview():
 		player_hands.sample(false)
+		origin.transform=before_preview
 		walk_speed=Vector3.ZERO
 		if is_instance_valid(detailed_trainer) and detailed_trainer.motion.life:
 			detailed_trainer.motion.life.touch.reset()
+		if is_instance_valid(voice): voice.silence()
+
+func workout_process(dt: float):
+	leave_preview()
 	if graphics.panel: graphics.sample()
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
@@ -1477,6 +1485,7 @@ func workout_process(dt: float):
 				if absf(stick.x)>absf(stick.y): move_tab(1 if stick.x>0 else -1)
 				else: move_menu(-1 if stick.y>0 else 1)
 				menu_ready=false
+		leave_preview()
 		if menu_tab==7:
 			ui_clock+=dt
 			coach_view(dt)
