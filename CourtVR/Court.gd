@@ -1310,7 +1310,7 @@ func workout_process(dt: float):
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
 		if session.finished:
 			state="За день %d/%d • %s повторить • X неделя"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
-			if history.save_failed:
+		if history.save_failed:
 			state+=" • Ошибка сохранения"
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
