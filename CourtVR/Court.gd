@@ -791,7 +791,7 @@ func photos():
 			shot.convert(Image.FORMAT_RGB8)
 			shot.resize(560,350)
 			pair.blit_rect(shot,Rect2i(0,0,560,350),Vector2i(view*560,0))
-		var jpg=Marshalls.raw_to_base64(pair.save_jpg_to_buffer(0.82))
+		var jpg=Marshalls.raw_to_base64(pair.save_jpg_to_buffer(.62))
 		for n in range(0,jpg.length(),3000):
 			print("PAIR%d "%i+jpg.substr(n,3000))
 	var overview=get_viewport().get_camera_3d()
@@ -819,7 +819,7 @@ func photos():
 		var shot=get_viewport().get_texture().get_image()
 		shot.save_png("/tmp/photos/stadium%d.png"%k)
 		shot.resize(800,500)
-		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.8))
+		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(.62))
 		for n in range(0,data.length(),3000): print("STADIUM%d "%k+data.substr(n,3000))
 	for shot_id in range(4):
 		ex=[0,0,1,2][shot_id]
@@ -837,7 +837,7 @@ func photos():
 		var view_image=get_viewport().get_texture().get_image()
 		view_image.save_png("/tmp/photos/detail%d.png"%shot_id)
 		view_image.resize(900,562)
-		var encoded_detail=Marshalls.raw_to_base64(view_image.save_jpg_to_buffer(.89))
+		var encoded_detail=Marshalls.raw_to_base64(view_image.save_jpg_to_buffer(.62))
 		for n in range(0,encoded_detail.length(),3000): print("DETAIL%d "%shot_id+encoded_detail.substr(n,3000))
 	stadium.mode=1
 	stadium.clock=14.
@@ -854,7 +854,7 @@ func photos():
 		var shot=get_viewport().get_texture().get_image()
 		shot.save_png("/tmp/photos/workout%02d.png"%id)
 		shot.resize(760,475)
-		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
+		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(.62))
 		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
 	for trainer_id in range(YOGA_COACH):
 		live_coach=trainer_id
@@ -880,7 +880,7 @@ func photos():
 			else:
 				snap.save_png(output_path)
 			snap.resize(880,550)
-			var encoded_pose=Marshalls.raw_to_base64(snap.save_jpg_to_buffer(.92))
+			var encoded_pose=Marshalls.raw_to_base64(snap.save_jpg_to_buffer(.62))
 			for n in range(0,encoded_pose.length(),3000): print("COACH%d%d "%[trainer_id,view]+encoded_pose.substr(n,3000))
 	live_coach=0
 	trainer()
@@ -896,7 +896,7 @@ func photos():
 		var yoga_image=get_viewport().get_texture().get_image()
 		yoga_image.save_png("/tmp/photos/yoga%d.png"%demo)
 		yoga_image.resize(800,500)
-		var jpeg=Marshalls.raw_to_base64(yoga_image.save_jpg_to_buffer(.89))
+		var jpeg=Marshalls.raw_to_base64(yoga_image.save_jpg_to_buffer(.62))
 		for n in range(0,jpeg.length(),3000): print("YOGA%d "%demo+jpeg.substr(n,3000))
 	# Inspect actual facial control and grip in the same render path as VR.
 	turn=0.
@@ -927,6 +927,7 @@ func photos():
 	overview.position=center+Vector3(0.,.01,.66)
 	overview.look_at(center)
 	overview.fov=25.
+	DirAccess.make_dir_recursive_absolute("/tmp/photos/blanche")
 	var tick:=0
 	for stamp in [10,72,105,150,199,239]:
 		while tick<stamp:
@@ -934,8 +935,9 @@ func photos():
 			tick+=1
 		await RenderingServer.frame_post_draw
 		var portrait:Image=get_viewport().get_texture().get_image()
-		portrait.resize(880,550)
-		var encoded:=Marshalls.raw_to_base64(portrait.save_jpg_to_buffer(.95))
+		portrait.save_png("/tmp/photos/blanche/%03d.png"%stamp)
+		portrait.resize(800,500)
+		var encoded:=Marshalls.raw_to_base64(portrait.save_jpg_to_buffer(.91))
 		for n in range(0,encoded.length(),3000): print("FACE%d "%stamp+encoded.substr(n,3000))
 	set_process(true)
 	# Sample new exercise families in the same renderer used for the other previews.
@@ -981,7 +983,7 @@ func photos():
 	var week_image=get_viewport().get_texture().get_image()
 	week_image.save_png("/tmp/photos/week.png")
 	week_image.resize(800,500)
-	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.91))
+	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.62))
 	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
 	menu_tab=7
 	menu_index=2
@@ -994,7 +996,7 @@ func photos():
 	var selector=get_viewport().get_texture().get_image()
 	selector.save_png("/tmp/photos/choose.png")
 	selector.resize(880,550)
-	var encoded_choice=Marshalls.raw_to_base64(selector.save_jpg_to_buffer(.92))
+	var encoded_choice=Marshalls.raw_to_base64(selector.save_jpg_to_buffer(.62))
 	for n in range(0,encoded_choice.length(),3000): print("CHOOSE "+encoded_choice.substr(n,3000))
 	workout_mode=false
 	menu_open=false
@@ -1020,7 +1022,7 @@ func photos():
 		var photo=get_viewport().get_texture().get_image()
 		photo.save_png("/tmp/photos/court%d.png"%i)
 		photo.resize(800,500)
-		var encoded=Marshalls.raw_to_base64(photo.save_jpg_to_buffer(0.76))
+		var encoded=Marshalls.raw_to_base64(photo.save_jpg_to_buffer(.62))
 		for j in range(0,encoded.length(),3000):
 			print("COURT_VIEW%d "%i+encoded.substr(j,3000))
 	get_tree().quit()
