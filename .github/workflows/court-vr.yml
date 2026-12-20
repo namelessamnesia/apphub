@@ -19,6 +19,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: courtvr-gradle-${{ runner.os }}-godot-4.6.3-xr-5.1.0-v1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -98,7 +104,7 @@ jobs:
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.6.tres
           echo res://addons/godotopenxrvendors/plugin.gdextension > .godot/extension_list.cfg
-          /tmp/godot --headless --install-android-build-template --export-release "Meta Quest" "$GITHUB_WORKSPACE/CourtVR.apk"
+          bash tools/export_quest.sh
           unzip -l ../CourtVR.apk | grep -i openxr
       - name: Prepare aligned package for local signing
         run: |

@@ -11,6 +11,7 @@ uniform float warmth;
 uniform vec3 articulation; // jaw, rounding, spread
 uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform float joy;
+uniform vec2 cheek_lift;
 uniform vec4 affect;
 uniform vec4 brow_cue;
 uniform vec4 lid_cue;
@@ -178,6 +179,10 @@ void vertex() {
         float chin=1.-smoothstep(.15,1.,length((f-vec2(0.,352.))/vec2(101.,56.)));
         VERTEX+=COLOR.r*(head_up*(.0035*chin*nuance.z+.0018*cheek*nuance.x)
                  +head_out*(.003*chin*nuance.z-.0016*lip*nuance.y));
+        float lift_side=f.x>0.?cheek_lift.x:cheek_lift.y;
+        float lower_lid=1.-smoothstep(.1,1.,length((socket-vec2(0.,31.))/vec2(76.,29.)));
+        VERTEX+=COLOR.r*lift_side*(head_up*(.0018*cheek+.00085*lower_lid)
+                  +head_out*.0013*cheek);
         float grin=mood.z*(1.+.17*gesture.x*sign(f.x));
         vec3 lateral=cross(head_up,head_out);
         VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000117*f.x*(1.-smoothstep(.45,1.,length((f-vec2(0.,273.))/vec2(153.,86.))))*gesture.y)
@@ -260,7 +265,8 @@ void fragment() {
         float meet=(12.-4.*squeeze)*arc-1.4*arch*smoothstep(5.,55.,eye.x);
         float follow_y=clamp(shift.y,-8.,10.);
         float upper=mix((-24.+2.6*mood.y+.57*follow_y)*arch,meet,lid);
-        float tighten=nuance.x*(1.-lid)*(.89+.11*sign(p.x));
+        float smile_side=p.x>0.?cheek_lift.x:cheek_lift.y;
+        float tighten=min(1.,nuance.x*(.89+.11*sign(p.x))+.26*smile_side)*(1.-lid);
         float lower=mix((23.+.16*follow_y-4.*mood.z-6.*squeeze-12.*tighten)*arch,meet,lid);
         float cover=max(smoothstep(.0,.24,lid),.32*smoothstep(1.,8.,follow_y));
         float shade=1.-smoothstep(.0,10.,line_y-upper);
@@ -310,8 +316,14 @@ void fragment() {
         part+=skin_cue.z*6.*max(0.,1.-curve)*(1.-speaking);
         part+=emotional_gap*(11.+25.*emotional_gap)*max(0.,1.-curve);
         float region=1.-smoothstep(.64,1.,length(mouth/vec2(201.,107.)));
+        // The fold follows both the lateral spread and the lifted corner.
+        float fold_y=mouth.y+19.*smile_side;
+        float fold_x=abs(mouth.x)-spread*(79.+.44*(fold_y+62.)-.002*fold_y*fold_y);
+        float smile_fold=(1.-smoothstep(3.,15.,abs(fold_x)))*(1.-smoothstep(14.,75.,abs(fold_y+34.)));
+
         vec2 remap=vec2(mx,sign(seam)*max(0.,abs(seam)-part)+.00062*mx*mx);
         skin=mix(skin,texture(portrait,UV2+(remap-mouth)/1254.).rgb,region*smoothstep(.0,.14,grin+length(lip_cue)+articulation.y+articulation.z));
+        skin*=1.-.105*smile_fold*smile_side;
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.*spread,49.+part))));
         float lower_lip=1.-smoothstep(1.,8.,abs(seam-part-14.-mood.x*17.));
         skin+=vec3(.038,.022,.017)*lower_lip*lips*max(0.,1.-curve)

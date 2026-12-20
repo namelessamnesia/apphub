@@ -25,6 +25,8 @@ func run():
 		rig.apply_pose(0,frame/320.,0,1./72.)
 		assert(rig.validate_pose())
 		assert(life.eyes.is_finite())
+		var lift:Vector2=rig.motion.face.get_shader_parameter("cheek_lift")
+		assert(lift.is_finite() and lift==lift.clamp(Vector2.ZERO,Vector2.ONE))
 		var g:Vector4=rig.motion.face.get_shader_parameter("gesture")
 		if absf(life.squint)>.18 and absf(g.x)<.04:
 			if winked: cheek_lingers=true

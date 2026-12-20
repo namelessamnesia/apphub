@@ -397,7 +397,10 @@ func tick(dt:float,life):
 	if ACTING.has(current):
 		skin.x=ACTING[current][5]*a*smoothstep(.08,1.22,age)
 	detail=detail.lerp(skin,rate*.62)
-	var mouth:Vector4=wanted[1]*a
+	# During a reflective reaction the eyes move before the mouth. Leave speech independent.
+	var delay:=.055 if current in range(100,130) or current>=150 else .018
+	var onset:=smoothstep(delay,delay+.125,age) if active and not fast else 1.
+	var mouth:Vector4=wanted[1]*a*onset
 	var lid:Vector4=wanted[4]*a
 	if current in [101,112,119,121,153,157]:
 		mouth.y=0.

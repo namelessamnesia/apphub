@@ -3,6 +3,7 @@ extends RefCounted
 var touch:=preload("res://BlancheTouch.gd").new()
 var accent:=0.
 var joy:=.9
+var cheek_lift:=Vector2.ZERO
 var eyes:=Vector4.ZERO
 var gaze:=preload("res://BlancheGaze.gd").new()
 var look:=Vector2.ZERO
@@ -296,6 +297,14 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	desired=desired*(1.-a)+maxf(0.,shape.x)
 	if speaking: desired*=.04+.36*a
 	joy=lerpf(joy,desired*(1.-gesture.y)*(1.-yawn),1.-exp(-dt*(25. if speaking else 6.)))
+	# Let the cheek lift survive individual syllables. The two sides settle separately.
+	var intent:=clampf(maxf(joy,shape.x*.74)*(1.-gesture.y),0.,1.) if not asleep else 0.
+	var skew:=clampf(.16*shape.z+.08*gesture.x,-.2,.2)
+	var goal:=Vector2(intent*(1.+skew),intent*(1.-skew)).clamp(Vector2.ZERO,Vector2.ONE)
+	if reset: cheek_lift=goal
+	cheek_lift.x=lerpf(cheek_lift.x,goal.x,1.-exp(-dt*(10. if goal.x>cheek_lift.x else 6.)))
+	cheek_lift.y=lerpf(cheek_lift.y,goal.y,1.-exp(-dt*(8. if goal.y>cheek_lift.y else 7.)))
+	m.face.set_shader_parameter("cheek_lift",cheek_lift)
 	m.face.set_shader_parameter("joy",joy)
 	warmth=maxf(warmth*(1.-a),.52*joy)
 	m.face.set_shader_parameter("articulation",speech)
