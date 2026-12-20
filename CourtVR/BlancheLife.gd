@@ -21,6 +21,7 @@ const ONE_HAND=[29,30,31,54,64]
 
 # Signed wink, pucker, release and bilateral lid closure.
 var gesture:=Vector4.ZERO
+var squint:=0.
 var smile:=0.
 var tilt:=0.
 var glance_x:=0.
@@ -40,6 +41,7 @@ func respond(dt:float,available:bool):
 		beat=-1.
 		var decay:=exp(-dt*15.)
 		gesture*=decay
+		squint*=decay
 		smile*=decay
 		tilt*=decay
 		glance_x*=decay
@@ -56,10 +58,12 @@ func respond(dt:float,available:bool):
 	var t:=beat
 	glance_x=-handed*.115*pulse(t,0.,.12,.35,.49)
 	tilt=handed*.084*pulse(t,.14,.66,.96,1.49)
-	gesture.x=handed*pulse(t,.61,.71,.83,1.01) if wink else 0.
+	# The cheek anticipates closure and relaxes after the upper lid opens.
+	squint=handed*pulse(t,.48,.72,.86,1.18) if wink else 0.
+	gesture.x=handed*pulse(t,.59,.70,.82,1.055) if wink else 0.
 	gesture.y=pulse(t,1.15,1.64,1.96,2.29) if kiss else 0.
 	gesture.z=pulse(t,1.92,2.07,2.14,2.36) if kiss else 0.
-	gesture.w=pulse(t,1.54,1.76,1.94,2.16) if kiss else 0.
+	gesture.w=pulse(t,1.56,1.72,1.95,2.21) if kiss else 0.
 	smile=pulse(t,.2,.75,.98,1.37)*.78+pulse(t,2.19,2.63,3.04,3.68) if kiss else pulse(t,.22,.86,1.42,2.14)
 	if t>=(3.7 if kiss else 2.15):
 		beat=-1.
@@ -186,6 +190,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	m.face.set_shader_parameter("focus",eyes)
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	m.face.set_shader_parameter("gesture",gesture)
+	m.face.set_shader_parameter("squint",squint)
 	m.face.set_shader_parameter("mood",Vector3(jaw*(1.-gesture.y),strain,warmth))
 	for i in range(2):
 		var hand:Basis=rig.skeleton.get_bone_global_pose(rig.bones["LHand" if i==0 else "RHand"]).basis

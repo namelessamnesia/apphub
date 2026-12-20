@@ -5,6 +5,7 @@ uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D guides : filter_linear, repeat_enable;
 uniform vec4 focus;
+uniform float squint;
 uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform vec3 mood; // jaw opening, exertion, greeting
 uniform mat3 hand_l;
@@ -143,6 +144,8 @@ void vertex() {
         float cheek = 1.-smoothstep(.2,1.,length((socket-vec2(0.,83.))/vec2(119.,88.)));
         float lip = 1.-smoothstep(.17,1.,length((f-vec2(0.,273.))/vec2(141.,82.)));
         float corner=1.-smoothstep(.1,1.,length(vec2(abs(f.x)-83.,f.y-279.)/vec2(79.,68.)));
+        float squeeze=max(0.,squint*sign(f.x));
+        VERTEX+=COLOR.r*squeeze*(head_up*(.0017*cheek-.0012*brow)+head_out*.00065*cheek);
         float grin=mood.z*(1.+.17*gesture.x*sign(f.x));
         vec3 lateral=cross(head_up,head_out);
         VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000117*f.x*(1.-smoothstep(.45,1.,length((f-vec2(0.,273.))/vec2(153.,86.))))*gesture.y)
@@ -191,16 +194,29 @@ void fragment() {
         float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
         skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
         float wink=max(0.,gesture.x*sign(p.x));
-        float lid=mix(.105*mood.y+.075*mood.z,1.,max(max(expression.x,gesture.w),wink));
-        float arc = max(0.,1.-pow(abs(eye.x)/65.,2.));
-        float line_y = eye.y+eye.x*.083;
-        float lash = mix(-24.,21.,lid)*sqrt(arc);
-        float closed = smoothstep(0.,.19,lid)*smoothstep(.0,.23,arc)
-                     *smoothstep(-39.,-23.,line_y)*(1.-smoothstep(lash,lash+4.,line_y));
-        vec3 lid_skin = texture(portrait,UV2+vec2(0.,(-40.-eye.y*.78)/1254.)).rgb;
-        skin = mix(skin,lid_skin,closed*.97);
-        skin *= 1.-.77*exp(-.09*(line_y-lash)*(line_y-lash))*lid*smoothstep(.0,.28,arc);
-        eyes *= 1.-lid;
+        float lid=max(max(expression.x,gesture.w),wink);
+        float squeeze=max(0.,squint*sign(p.x));
+        float arc=max(0.,1.-pow(abs(eye.x)/67.,2.));
+        float lid_edge=smoothstep(0.,.28,arc);
+        float line_y=eye.y+eye.x*.083;
+        float arch=sqrt(arc);
+        // Both rims meet on one curved lash line. Keep the corners fixed.
+        float meet=(14.-5.*squeeze)*arc;
+        float upper=mix((-24.+2.6*mood.y)*arch,meet,lid);
+        float lower=mix((23.-4.*mood.z-6.*squeeze)*arch,meet,lid);
+        float cover=smoothstep(.0,.24,lid);
+        float top=cover*smoothstep(-43.,-28.,line_y)*(1.-smoothstep(upper-2.,upper+2.,line_y));
+        float bottom=smoothstep(lower-2.,lower+2.,line_y)*(1.-smoothstep(25.,39.,line_y))
+                    *max(cover,.7*squeeze+.28*mood.z);
+        vec3 lid_skin=texture(portrait,UV2+vec2(0.,(-42.-eye.y*.83)/1254.)).rgb;
+        lid_skin*=1.+.10*arch-.13*smoothstep(-14.,0.,line_y-upper);
+        vec3 rim=texture(portrait,UV2+vec2(0.,(34.-eye.y*.79)/1254.)).rgb;
+        skin=mix(skin,rim,lid_edge*bottom);
+        skin=mix(skin,lid_skin,lid_edge*top);
+        float dist=abs(line_y-upper);
+        float lash=(1.-smoothstep(.7,3.7+1.3*smoothstep(0.,55.,eye.x),dist));
+        skin=mix(skin,vec3(.036,.014,.009),.91*lid_edge*lash*cover);
+        eyes*=1.-lid_edge*max(top,bottom);
         vec2 mouth=p-vec2(3.,211.);
         float seam=mouth.y-.00062*mouth.x*mouth.x;
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));

@@ -928,17 +928,18 @@ func photos():
 	overview.look_at(center)
 	overview.fov=25.
 	DirAccess.make_dir_recursive_absolute("/tmp/photos/blanche")
-	var tick:=0
-	for stamp in [10,72,105,150,181,199,239]:
-		while tick<stamp:
-			pose(1./72.)
-			tick+=1
+	# 24 fps at a fixed 72 Hz simulation step, including both ends of the smile.
+	DirAccess.make_dir_recursive_absolute("/tmp/wink")
+	for stamp in range(108):
+		for step in range(3): pose(1./72.)
 		await RenderingServer.frame_post_draw
 		var portrait:Image=get_viewport().get_texture().get_image()
-		portrait.save_png("/tmp/photos/blanche/%03d.png"%stamp)
-		portrait.resize(800,500)
-		var encoded:=Marshalls.raw_to_base64(portrait.save_jpg_to_buffer(.91))
-		for n in range(0,encoded.length(),3000): print("FACE%d "%stamp+encoded.substr(n,3000))
+		if stamp in [2,23,34,49,59,65,79]:
+			portrait.save_png("/tmp/photos/blanche/%03d.png"%((stamp+1)*3))
+		var size:=portrait.get_height()
+		var crop:=portrait.get_region(Rect2i((portrait.get_width()-size)/2,0,size,size))
+		crop.resize(480,480,Image.INTERPOLATE_LANCZOS)
+		crop.save_png("/tmp/wink/%03d.png"%stamp)
 	set_process(true)
 	# Sample new exercise families in the same renderer used for the other previews.
 	live_coach=2

@@ -16,6 +16,8 @@ func run():
 	var life=rig.motion.life
 	var closed:=false
 	var winked:=false
+	var cheek_leads:=false
+	var cheek_lingers:=false
 	var kissed:=false
 	var released:=false
 	var smiled:=false
@@ -24,6 +26,9 @@ func run():
 		assert(rig.validate_pose())
 		assert(life.eyes.is_finite())
 		var g:Vector4=rig.motion.face.get_shader_parameter("gesture")
+		if absf(life.squint)>.18 and absf(g.x)<.04:
+			if winked: cheek_lingers=true
+			else: cheek_leads=true
 		if g.x>.98:
 			assert(life.blink==0. and g.w==0.)
 			winked=true
@@ -31,7 +36,7 @@ func run():
 		if winked and g.y>.98: kissed=true
 		if kissed and g.z>.98: released=true
 		if released and life.smile>.95: smiled=true
-	assert(smiled)
+	assert(smiled and cheek_leads and cheek_lingers)
 	assert(closed and life.eyes.x<life.eyes.z and life.eyes.x>0.)
 	rig.motion.breath_phase=.66
 	life.next_blink=life.time+.2

@@ -66,10 +66,17 @@ jobs:
         run: |
           mkdir -p /tmp/photos
           set -eo pipefail
-          timeout 350s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos 2>&1 | tee /tmp/render.log
+          timeout 350s xvfb-run -a /tmp/godot --xr-mode off --audio-driver Dummy --rendering-driver opengl3 -- --photos 2>&1 | tee /tmp/render.log | cut -c1-180
           ! grep -E "SCRIPT ERROR|SHADER ERROR|Shader compilation failed" /tmp/render.log || exit 1
           test "$(ls /tmp/photos/*.png | wc -l)" = 66
           test "$(ls /tmp/photos/blanche/*.png | wc -l)" = 7
+      - name: Animate Blanche from consecutive Godot frames
+        run: |
+          set -eo pipefail
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          test "$(ls /tmp/wink/*.png | wc -l)" = 108
+          ffmpeg -v error -framerate 24 -i /tmp/wink/%03d.png -filter_complex "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 /tmp/photos/Blanche.gif
+          base64 -w 3000 /tmp/photos/Blanche.gif | sed 's/^/WINK /'
       - uses: actions/upload-artifact@v4
         with:
           name: CourtVR-views
