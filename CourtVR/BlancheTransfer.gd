@@ -138,7 +138,7 @@ func snapshot(r)->Dictionary:
 	for i in sk.get_bone_count(): rotations.append(sk.get_bone_pose_rotation(i))
 	var data:={"rot":rotations,"hips":r.point("Hips")}
 	for side in ["L","R"]:
-		for key in ["Foot","Hand","Shin","Forearm"]:
+		for key in ["Foot","Hand","Shin","Forearm","Thigh","UpperArm"]:
 			data[side+key]=r.point(side+key)
 		data[side+"shoe"]=sk.get_bone_global_pose(r.bones[side+"Foot"]).basis.get_rotation_quaternion()
 	return data
@@ -312,12 +312,21 @@ func blend(r):
 			goal.y=maxf(goal.y,.025-tip.y)
 			r.ankle_ik(side,goal,foot_q,pole,false)
 		else:
+			# If the feet switch ends of the mat, local quaternion interpolation
+			# can take a knee through the floor. Sweep both links above the mat.
+			if source[ankle].distance_to(target[ankle])>.62 or (current>=200 and next>=200):
+				sweep(r,side+"Thigh",side+"Shin",u)
+				sweep(r,side+"Shin",ankle,u)
+				r.world_rotation(ankle,foot_q)
 			# Rolling across a mat keeps the knee bend continuous even when the
 			# target and the leg pole become collinear.
 			clear_floor(r,side+"Thigh",side+"Shin",.035)
 			var toe_drop:float=r.point(ankle).y-r.point(side+"Toe").y
 			clear_floor(r,side+"Shin",ankle,maxf(.069,.024+toe_drop))
 		var wrist:String=side+"Hand"
+		if low(current) and low(next) and minf(source[wrist].y,target[wrist].y)<.18:
+			sweep(r,side+"UpperArm",side+"Forearm",u)
+			sweep(r,side+"Forearm",wrist,u)
 		var hand:Vector3=r.point(wrist)
 		if current in [BRACE,RECLINE] or next in [BRACE,RECLINE]:
 			var v:=smoothstep(.0,.76,t) if next in [BRACE,RECLINE] else smoothstep(.24,1.,t)
@@ -351,3 +360,15 @@ static func clear_floor(r,parent_bone:String,child:String,height:float):
 	var axis:=horizontal.normalized()*sqrt(maxf(0.,v.length_squared()-y*y))+Vector3.UP*y
 	var basis:Basis=r.skeleton.get_bone_global_pose(r.bones[parent_bone]).basis
 	r.world_rotation(parent_bone,Quaternion(v.normalized(),axis.normalized())*basis.get_rotation_quaternion())
+
+# Interpolate azimuth independently of elevation so the horizontal
+# projection never changes sign when a nearly vertical limb is lifted.
+func sweep(r,parent:String,child:String,t:float):
+	var a:Vector3=(source[child]-source[parent]).normalized()
+	var b:Vector3=(target[child]-target[parent]).normalized()
+	var yaw:=lerp_angle(atan2(a.x,a.z),atan2(b.x,b.z),t)
+	var pitch:=lerpf(asin(clampf(a.y,-1.,1.)),asin(clampf(b.y,-1.,1.)),t)
+	var goal:=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
+	var direction:Vector3=(r.point(child)-r.point(parent)).normalized()
+	var frame:Basis=r.skeleton.get_bone_global_pose(r.bones[parent]).basis
+	r.world_rotation(parent,(Quaternion(direction,goal)*frame.get_rotation_quaternion()).normalized())

@@ -211,11 +211,16 @@ func pose(r,life):
 		sample_pose(r,id)
 		# Keep the head at the same end of the mat through a back-to-front roll.
 		if id in [167,169,171,173,177,179] or (id in range(120,140) and id not in [132,133,134]) or id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
-			var flip:=Quaternion(Vector3.UP,PI)
+			var flip:=Quaternion(Vector3.UP,PI*.5 if id in [24,167,171,173] else PI)
 			var hips:Vector3=r.point("Hips")
 			var basis:Basis=r.skeleton.get_bone_global_pose(r.bones.Hips).basis
 			r.skeleton.set_bone_pose_position(r.bones.Hips,flip*hips)
 			r.world_rotation("Hips",flip*basis.get_rotation_quaternion())
+		elif id in [189,195]:
+			# Orient the legs down the mat before the roll onto the back.
+			var turn:=Quaternion(Vector3.UP,PI*.5 if id==189 else -PI*.5)
+			var frame:Basis=r.skeleton.get_bone_global_pose(r.bones.Hips).basis
+			r.world_rotation("Hips",turn*frame.get_rotation_quaternion())
 	if transfer.moving(): transfer.blend(r)
 
 func sample_pose(r,id:int):
