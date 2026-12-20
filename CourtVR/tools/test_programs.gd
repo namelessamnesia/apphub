@@ -49,6 +49,13 @@ func run():
 	c.move_tab(1)
 	assert(c.menu_tab==7)
 	c.move_tab(1)
+	assert(c.menu_tab==11)
+	c.menu_index=0
+	c.select_menu()
+	assert(not History.new(file).voice_on() and c.history.sound_on())
+	c.select_menu()
+	assert(History.new(file).voice_on())
+	c.move_tab(1)
 	assert(c.menu_tab==10)
 	c.move_tab(1)
 	assert(c.menu_tab==5)

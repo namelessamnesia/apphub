@@ -54,3 +54,11 @@ X открывает каталог. Во вкладке «Комплексы» 
 
 ## Разработка
 В [PROGRESS.md](PROGRESS.md) записаны изменения, проверки и ограничения. Добавляйте туда запись вместе с каждым обновлением.
+
+## Голос Бланш
+
+В каталоге откройте «Звук» слева от курса. Первая строка и A включают и выключают речь, следующие две управляют дыханием и звуками движений. Настройки хранятся локально. Похвала зависит от таймера, пропуск через B не считается выполнением. Реплики заранее записаны, микрофон и подключение к сети не нужны.
+
+Для личного некоммерческого использования. Синтез [Silero TTS](https://github.com/snakers4/silero-models), Silero Team, v5_4_ru, голос xenia, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Для привязки звуков к тексту использован [MMS_FA](https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.MMS_FA.html) от Meta. В APK включены нормализованные аудиозаписи и данные анимации. Модели синтеза и выравнивания в APK не входят.
+
+Сценарий сборки клипов в voice-tools/synthesize.py. После замены OGG пересоберите дорожки рта командой python CourtVR/tools/voice_tracks.py CourtVR/voice из корня проекта при наличии marks.json и lines.json. Проверка из CourtVR — godot --headless --xr-mode off -s tools/test_speech.gd.

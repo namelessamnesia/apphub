@@ -5,6 +5,10 @@ var look:=Vector2.ZERO
 var nod:=Vector2.ZERO
 var fatigue:=0.
 var jaw:=0.
+var speaking:=false
+var speech:=Vector3.ZERO
+var affection:=0.
+var relaxed:=0.
 var time:=0.
 var blink:=0.
 var next_blink:=2.85
@@ -140,7 +144,9 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if present and not seen and near_time<=0.:
 		greeting=1.
 		near_time=9.
-	respond(dt,present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	affection=maxf(0.,affection-dt*.35)
+	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
+	respond(dt,not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -149,7 +155,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var scan:=side*(.088*(smoothstep(3.4,3.51,glance)-smoothstep(4.04,4.15,glance))-.108*(smoothstep(7.9,8.01,glance)-smoothstep(8.45,8.56,glance)))
 	var aim:=Vector2(atan2(target.x,target.z),atan2(target.y,target.z)) if present else Vector2.ZERO
 	aim=aim.clamp(Vector2(-.42,-.21),Vector2(.42,.21))
-	aim+=Vector2(glance_x if beat>=0. else scan,.007*sin(time*3.2)-.024*fatigue)
+	aim+=Vector2(glance_x if beat>=0. else scan*(.08 if speaking else 1.),.007*sin(time*3.2)-.024*fatigue)
 	if ground: aim*=.22
 	look=look.lerp(aim,1.-exp(-dt*34.))
 	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
@@ -163,7 +169,9 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var elapsed:=time-next_blink
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
-	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y,nod.x,tilt-.018*sin(PI*greeting)))
+	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
+	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
+	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval,nod.x,tilt-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -189,9 +197,11 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.54-.46*cos(TAU*(cycle-.19))),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
+	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
+	m.face.set_shader_parameter("articulation",speech)
 	m.face.set_shader_parameter("gesture",gesture)
 	m.face.set_shader_parameter("squint",squint)
-	m.face.set_shader_parameter("mood",Vector3(jaw*(1.-gesture.y),strain,warmth))
+	m.face.set_shader_parameter("mood",Vector3((speech.x if speaking else maxf(speech.x,jaw))*(1.-gesture.y),strain,warmth))
 	for i in range(2):
 		var hand:Basis=rig.skeleton.get_bone_global_pose(rig.bones["LHand" if i==0 else "RHand"]).basis
 		m.body.set_shader_parameter("hand_l" if i==0 else "hand_r",hand)

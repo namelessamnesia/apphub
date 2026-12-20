@@ -115,3 +115,10 @@ func next_course_day()->int:
 		if checkpoint(id)>0: return Session.calendar_day(id)
 		if first<0 and last_date(id).is_empty(): first=Session.calendar_day(id)
 	return first if first>=0 else Session.CALENDAR-1
+
+func voice_on()->bool:
+	return _dates.get_value("settings","voice",true)==true
+
+func toggle_voice():
+	_dates.set_value("settings","voice",not voice_on())
+	save_failed=_dates.save(_file)!=OK

@@ -26,6 +26,9 @@ var ui_clock := 0.0
 var motion_audio := preload("res://MotionAudio.gd").new()
 var breath_player := preload("res://BreathAudio.gd").new()
 var cue_player: AudioStreamPlayer
+var voice:BlancheSpeech
+const BlancheSpeech=preload("res://BlancheVoice.gd")
+
 const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D","Тренеры","Комплексы","Журнал"]
 const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
@@ -303,6 +306,7 @@ func secondary(dt):
 		part.scale=item[1]*Vector3(1+flex*0.45,1-flex*0.24,1+flex+shift*0.8)
 
 func trainer():
+	if voice: voice.silence()
 	if rig: rig.free()
 	rig=group(self,Vector3(0,0,-2.35))
 	root=group(rig)
@@ -502,6 +506,8 @@ func _ready():
 	session.begin_intro()
 	add_child(motion_audio)
 	add_child(breath_player)
+	voice=BlancheSpeech.new()
+	add_child(voice)
 	cue_player=AudioStreamPlayer.new()
 	add_child(cue_player)
 	cue_player.volume_db=-19.0
@@ -711,6 +717,7 @@ func command(code):
 			1:
 				return
 			2:
+				if voice: voice.silence()
 				session.next()
 				sync_workout()
 				return
@@ -979,6 +986,32 @@ func photos():
 		var crop:=portrait.get_region(Rect2i((portrait.get_width()-size)/2,0,size,size))
 		crop.resize(480,480,Image.INTERPOLATE_LANCZOS)
 		crop.save_png("/tmp/wink/%03d.png"%stamp)
+	# Preview at a deterministic playback time, independent of renderer speed.
+	DirAccess.make_dir_recursive_absolute("/tmp/dialogue")
+	var face_life=detailed_trainer.motion.life
+	face_life.cooldown=12.
+	var mouth_track:=PackedByteArray()
+	for frame_id in range(192):
+		if frame_id==6 or frame_id==84:
+			voice.current="hello1" if frame_id==6 else "set5"
+			voice.target=face_life
+			face_life.speaking=true
+			voice.reward=frame_id==84
+			voice.kiss_after=voice.reward
+			face_life.affection=.7 if voice.reward else .38
+			mouth_track=Marshalls.base64_to_raw(BlancheSpeech.CLIPS[voice.current][1])
+		for sub in range(3):
+			if face_life.speaking:
+				var seconds:float=(frame_id-(84 if frame_id>=84 else 6))/24.+sub/72.
+				face_life.speech=BlancheSpeech.shape(mouth_track,seconds)
+				if seconds>=mouth_track.size()/150.: voice.finish_line()
+			pose(1./72.)
+		await RenderingServer.frame_post_draw
+		var shot:Image=get_viewport().get_texture().get_image()
+		var dim:=shot.get_height()
+		var square:=shot.get_region(Rect2i((shot.get_width()-dim)/2,0,dim,dim))
+		square.resize(640,640,Image.INTERPOLATE_LANCZOS)
+		square.save_jpg("/tmp/dialogue/%03d.jpg"%frame_id,.96)
 	set_process(true)
 	# Sample new exercise families in the same renderer used for the other previews.
 	live_coach=2
@@ -1027,7 +1060,7 @@ func photos():
 	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.62))
 	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
 	DirAccess.make_dir_recursive_absolute("/tmp/photos/menu")
-	for page in [10,8,4,9]:
+	for page in [10,8,4,9,11]:
 		menu_tab=page
 		menu_index=0
 		for frame in range(3): await get_tree().process_frame
@@ -1281,6 +1314,7 @@ func menu_items() -> Array:
 			var id:=WorkoutSession.course_id(date)
 			items.append(-3-id if id>=0 else 0)
 		return items
+	if menu_tab==11: return [0,1,2]
 	if menu_tab==9: return range(maxi(1,history.results().size()))
 	if menu_tab==8: return [-10,-11,-12,-13,-14,-15,-16]
 	if menu_tab==6: items.append(-3-WorkoutSession.YOGA_PLAN)
@@ -1303,6 +1337,7 @@ func set_dashboard(opened:bool):
 	if not opened: dashboard.sprite.visible=false
 
 func toggle_catalog():
+	if voice: voice.silence()
 	menu_open=not menu_open
 	set_dashboard(menu_open)
 	if menu_open:
@@ -1310,6 +1345,7 @@ func toggle_catalog():
 			menu_index=history.next_course_day()
 		if menu_tab==7: menu_index=YOGA_COACH if WorkoutSession.seated(session.item().demo) else coach
 		session.paused=true
+		if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=-1.
 		menu_ready=false
 		walk_speed=Vector3.ZERO
 	sync_workout()
@@ -1322,11 +1358,19 @@ func coach_view(dt: float):
 	rig.visible=true
 	ex=89 if live_coach==YOGA_COACH else 0
 	phase=fposmod(ui_clock/6.,1.) if ex==89 else 0.
+	if voice and live_coach==0 and is_instance_valid(detailed_trainer):
+		voice.follow(dt,detailed_trainer,"",true,history.voice_on())
+		if history.sound_on() and not voice.talking:
+			breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
+		else: breath_player.silence()
+	else: breath_player.silence()
 	pose(dt)
+
 func move_menu(step: int):
 	menu_index=posmod(menu_index+step,menu_items().size())
 
 func move_tab(step: int):
+	if voice: voice.silence()
 	var order=preload("res://TrainingMenu.gd").ORDER
 	remembered[menu_tab]=menu_index
 	menu_tab=order[posmod(order.find(menu_tab)+step,order.size())]
@@ -1335,6 +1379,14 @@ func move_tab(step: int):
 	rig.visible=false
 
 func select_menu(restart: bool = false):
+	if menu_tab==11:
+		match menu_index:
+			0:
+				history.toggle_voice()
+				if voice: voice.silence()
+			1: history.toggle_sound()
+			2: history.toggle_movement()
+		return
 	if menu_tab==9:
 		history.toggle_sound()
 		return
@@ -1388,7 +1440,7 @@ func workout_process(dt: float):
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
 		motion_audio.silence()
-		breath_player.silence()
+		if menu_tab!=7: breath_player.silence()
 		if active:
 			var stick: Vector2=left_hand.get_vector2("primary")
 			if stick.length()<0.25: menu_ready=true
@@ -1409,6 +1461,7 @@ func workout_process(dt: float):
 	var old_rest:=session.rest
 	var old_countdown:=session.countdown
 	var old_finished:=session.finished
+	var old_sets:=session.sets
 	var old_total:=session.total_finished
 	session.tick(minf(dt,0.15))
 	if old_total!=session.total_finished:
@@ -1425,8 +1478,20 @@ func workout_process(dt: float):
 	paused=session.paused
 	var moving: bool = not session.paused and session.countdown<=0 and session.rest<=0 and ex>=0
 	var cycle := session.breathing_phase() if moving else -1.
-	if moving and history.sound_on():
+	var blanche:bool=coach==0 and ex>=0 and not WorkoutSession.seated(ex) and is_instance_valid(detailed_trainer)
+	var idle:=session.paused or session.rest>0. or session.finished
+	if voice:
+		if blanche:
+			var event:=BlancheSpeech.completion(old_sets,old_total,session)
+			if event=="" and old_countdown>=3.85 and session.countdown<3.85: event="go"
+			voice.follow(dt,detailed_trainer,event,idle and session.rest<=0.,history.voice_on())
+		else: voice.silence()
+	if voice and voice.talking:
+		breath_player.silence()
+	elif moving and history.sound_on():
 		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if WorkoutSession.seated(ex) else coach)
+	elif blanche and idle and history.sound_on() and voice:
+		breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
 	else:
 		breath_player.silence()
 	if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=cycle

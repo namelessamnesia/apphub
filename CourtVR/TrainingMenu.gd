@@ -2,8 +2,8 @@ extends Control
 
 const Session=preload("res://WorkoutSession.gd")
 const CATALOG=Session.CATALOG
-const ORDER=[7,10,5,8,0,1,2,3,4,6,9]
-const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель"]
+const ORDER=[7,11,10,5,8,0,1,2,3,4,6,9]
+const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель","Звук"]
 const INK=Color("0b1921")
 const PAPER=Color("f2f8f7")
 const MUTED=Color("aac3cc")
@@ -51,6 +51,7 @@ func attach(host:Node3D):
 
 func refresh(host):
 	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
+	token+=str(host.history.voice_on())
 	if state==token and sprite.visible: return
 	state=token
 	tab=host.menu_tab
@@ -61,7 +62,7 @@ func refresh(host):
 	coach=host.COACHES[host.coach]
 	venue=host.COURTS[host.place]
 	profile=host.graphics.profile()
-	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10] and items[index]>=0 else ""
+	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10,11] and items[index]>=0 else ""
 	var previous_tab:=7 if not sprite.visible else displayed_tab
 	displayed_tab=tab
 	sprite.visible=true
@@ -107,7 +108,21 @@ func _draw():
 	txt(TITLES[tab],390,162,38,PAPER,420,true,HORIZONTAL_ALIGNMENT_CENTER)
 	txt(TITLES[ORDER[(t+1)%ORDER.size()]]+"  ›",825,160,32,MUTED,297,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var action:="Выбрать"
-	if tab==10:
+	if tab==11:
+		var flags:=[history.voice_on(),history.sound_on(),history.movement_on()]
+		var names:=["Голос Бланш","Дыхание","Звуки движений"]
+		txt("Звук тренировки",48,273,44,PAPER,1030,true)
+		for i in range(3):
+			var y:=314+114*i
+			box(48,y,1104,98,SOFT if i==index else CARD,19)
+			if i==index: box(48,y+11,8,76,MINT,4)
+			txt(names[i],87,y+63,36,MINT if i==index else PAPER,735,true)
+			txt("Вкл" if flags[i] else "Выкл",820,y+61,33,MUTED,165,false,HORIZONTAL_ALIGNMENT_RIGHT)
+			box(1010,y+24,100,51,MINT if flags[i] else MUTED,25)
+			draw_circle(Vector2(1084 if flags[i] else 1036,y+49),18,INK)
+		txt("Настройки сохраняются между тренировками.",50,719,31,MUTED)
+		action="Выключить" if flags[index] else "Включить"
+	elif tab==10:
 		action=course()
 	elif tab==5:
 		action=week()

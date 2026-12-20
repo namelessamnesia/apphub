@@ -6,6 +6,7 @@ uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D guides : filter_linear, repeat_enable;
 uniform vec4 focus;
 uniform float squint;
+uniform vec3 articulation; // jaw, rounding, spread
 uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform vec3 mood; // jaw opening, exertion, greeting
 uniform mat3 hand_l;
@@ -151,6 +152,10 @@ void vertex() {
         VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000117*f.x*(1.-smoothstep(.45,1.,length((f-vec2(0.,273.))/vec2(153.,86.))))*gesture.y)
                         +head_out*(.0066*lip*gesture.y+.0011*cheek*grin)
                         +head_up*(.0018*brow*max(0.,-gesture.x*sign(f.x))));
+        float rounding=articulation.y;
+        VERTEX+=COLOR.r*(lateral*(.0019*corner*sign(f.x)*articulation.z-.000044*f.x*lip*rounding)
+                        +head_out*.0026*lip*rounding
+                        -head_up*.0017*lip*articulation.x*smoothstep(267.,300.,f.y));
         float motion = .00055*expression.z+.0038*mood.x;
         VERTEX+=COLOR.r*head_up*(grin*(.0041*corner+.002*cheek)-lip*.0022*mood.x*smoothstep(273.,305.,f.y));
         VERTEX += COLOR.r*(head_up*(-jaw*motion-brow*.0014*expression.y)+head_out*cheek*.00086*expression.y);
@@ -234,11 +239,13 @@ void fragment() {
         vec2 mouth=p-vec2(3.,211.);
         float seam=mouth.y-.00062*mouth.x*mouth.x;
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));
-        float width=max(0.,1.-pow(abs(mouth.x)/86.,2.));
+        float width=max(0.,1.-pow(abs(mouth.x)/(86.-34.*articulation.y),2.));
         float puff=gesture.z*(1.-smoothstep(0.,27.,abs(mouth.x)));
-        float opening=width*14.*mood.x+4.*puff;
+        float opening=width*(14.+9.*articulation.x)*mood.x+4.*puff;
         float gap=(1.-smoothstep(opening,opening+2.,abs(seam-opening*.48)))*smoothstep(.0,.3,width);
         skin=mix(skin,vec3(.073,.019,.017),gap*smoothstep(.0,.14,max(mood.x,puff)));
+        float teeth=gap*smoothstep(6.,14.,opening)*(1.-smoothstep(2.,6.,seam))*articulation.z;
+        skin=mix(skin,vec3(.43,.32,.26),.73*teeth);
         skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
