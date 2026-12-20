@@ -517,6 +517,8 @@ func _ready():
 	add_child(origin)
 	if active:
 		get_viewport().use_xr=true
+		player_hands=preload("res://PlayerHands.gd").new()
+		origin.add_child(player_hands)
 		var headset:=XRCamera3D.new()
 		origin.add_child(headset)
 		graphics.setup(headset,xr)
@@ -1109,6 +1111,7 @@ func photos():
 			print("COURT_VIEW%d "%i+encoded.substr(j,3000))
 	get_tree().quit()
 
+var player_hands
 var left_hand
 var right_hand
 var origin
@@ -1116,20 +1119,21 @@ var snap_ready=true
 var walk_speed=Vector3.ZERO
 
 func free_space(p):
+	var close:bool=hands_preview()
 	if place>=7:
-		if Vector2(p.x,p.z+2.35).length()<.87 or (absf(p.x-1.48)<1.1 and absf(p.z+2.38)<.64): return false
+		if Vector2(p.x,p.z+2.35).length()<(.37 if close else .87) or (absf(p.x-1.48)<1.1 and absf(p.z+2.38)<.64): return false
 		if place==8: return absf(p.x)<1.16 and p.z> -5.35 and p.z<.95
 		return absf(p.x)<6.8 and absf(p.z+2.35)<7.1
 	if place==6:
 		if workout_mode and absf(p.x-label.position.x)<1.01 and absf(p.z+2.38)<0.58: return false
 		if absf(p.x)>9.55 or absf(p.z)>19.45: return false
-		if Vector2(p.x,p.z+2.35).length()<0.82: return false
+		if Vector2(p.x,p.z+2.35).length()<(.37 if close else .82): return false
 		return not (absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48)
 	if absf(p.x)>8.5 or p.z>9.3 or p.z< -23.4: return false
 	if place==4: return p.z> -9.9 and not (absf(p.z+6)<1.7 and absf(p.x)>5.5)
 	if absf(p.z+7)<0.38 and absf(p.x)<6.36: return false
 	if place!=5 and p.x>5.86 and p.x<8.4 and p.z> -5.75 and p.z< -3.75: return false
-	if Vector2(p.x,p.z+2.35).length()<0.69: return false
+	if Vector2(p.x,p.z+2.35).length()<(.37 if close else .69): return false
 	if absf(p.x-1.14)<0.88 and absf(p.z+2.38)<0.48: return false
 	return true
 
@@ -1139,6 +1143,9 @@ func navigate(dt):
 	if not cam: return
 	var stick=left_hand.get_vector2("primary")
 	var spin=right_hand.get_vector2("primary").x
+	if hands_preview():
+		stick=right_hand.get_vector2("primary")*.62
+		spin=0.
 	var pos=cam.global_position
 	if absf(spin)<0.32: snap_ready=true
 	if absf(spin)>0.72 and snap_ready:
@@ -1314,7 +1321,7 @@ func menu_items() -> Array:
 			var id:=WorkoutSession.course_id(date)
 			items.append(-3-id if id>=0 else 0)
 		return items
-	if menu_tab==11: return [0,1,2]
+	if menu_tab==11: return [0,1,2,3]
 	if menu_tab==9: return range(maxi(1,history.results().size()))
 	if menu_tab==8: return [-10,-11,-12,-13,-14,-15,-16]
 	if menu_tab==6: items.append(-3-WorkoutSession.YOGA_PLAN)
@@ -1350,6 +1357,9 @@ func toggle_catalog():
 		walk_speed=Vector3.ZERO
 	sync_workout()
 
+func hands_preview()->bool:
+	return active and menu_open and menu_tab==7 and menu_index==0 and history.hands_on()
+
 func coach_view(dt: float):
 	label.font_size=37
 	if live_coach!=menu_index:
@@ -1359,6 +1369,18 @@ func coach_view(dt: float):
 	ex=89 if live_coach==YOGA_COACH else 0
 	phase=fposmod(ui_clock/6.,1.) if ex==89 else 0.
 	if voice and live_coach==0 and is_instance_valid(detailed_trainer):
+		if hands_preview():
+			navigate(dt)
+			player_hands.sample(true)
+			var sk:Skeleton3D=detailed_trainer.skeleton
+			var points:=[Vector3.INF,Vector3.INF]
+			for i in range(2):
+				if player_hands.valid[i]:
+					points[i]=sk.to_local(player_hands.to_global(player_hands.palms[i]))
+			var touch=detailed_trainer.motion.life.touch
+			touch.update(detailed_trainer,minf(dt,.05),points,player_hands.closed,sk.to_local(get_viewport().get_camera_3d().global_position))
+			if touch.response!="":
+				voice.react(touch.response,detailed_trainer.motion.life,history.voice_on())
 		voice.follow(dt,detailed_trainer,"",true,history.voice_on())
 		if history.sound_on() and not voice.talking:
 			breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
@@ -1386,11 +1408,13 @@ func select_menu(restart: bool = false):
 				if voice: voice.silence()
 			1: history.toggle_sound()
 			2: history.toggle_movement()
+			3: history.toggle_hands()
 		return
 	if menu_tab==9:
 		history.toggle_sound()
 		return
 	if menu_tab==7:
+		if voice: voice.silence()
 		if menu_index<YOGA_COACH: coach=menu_index
 		menu_tab=6 if menu_index==YOGA_COACH else 10
 		menu_index=0 if menu_tab==6 else remembered.get(10,history.next_course_day())
@@ -1436,6 +1460,11 @@ func play_cue(freq: float):
 	cue_player.play()
 
 func workout_process(dt: float):
+	if player_hands and player_hands.visible and not hands_preview():
+		player_hands.sample(false)
+		walk_speed=Vector3.ZERO
+		if is_instance_valid(detailed_trainer) and detailed_trainer.motion.life:
+			detailed_trainer.motion.life.touch.reset()
 	if graphics.panel: graphics.sample()
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:

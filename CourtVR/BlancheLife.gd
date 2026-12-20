@@ -1,5 +1,8 @@
 extends RefCounted
 # Independent focus targets, with eye lead, head follow and brief idle glances.
+var touch:=preload("res://BlancheTouch.gd").new()
+var accent:=0.
+var joy:=.9
 var eyes:=Vector4.ZERO
 var look:=Vector2.ZERO
 var nod:=Vector2.ZERO
@@ -146,7 +149,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		near_time=9.
 	affection=maxf(0.,affection-dt*.35)
 	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
-	respond(dt,not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	respond(dt,not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -156,6 +159,8 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var aim:=Vector2(atan2(target.x,target.z),atan2(target.y,target.z)) if present else Vector2.ZERO
 	aim=aim.clamp(Vector2(-.42,-.21),Vector2(.42,.21))
 	aim+=Vector2(glance_x if beat>=0. else scan*(.08 if speaking else 1.),.007*sin(time*3.2)-.024*fatigue)
+	if touch.owner!=[-1,-1] and not touch.hugging:
+		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
 	look=look.lerp(aim,1.-exp(-dt*34.))
 	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
@@ -169,9 +174,11 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var elapsed:=time-next_blink
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
+	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
+	blink=maxf(blink,touch.embrace*.84)
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
-	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval,nod.x,tilt-.018*sin(PI*greeting)+inclination))
+	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -198,6 +205,12 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	m.face.set_shader_parameter("focus",eyes)
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
+	var desired:float=(.86+.043*sin(time*1.72)+.035*sin(time*.71))*(1.-strain)*relaxed
+	if touch.active: desired=1.
+	if speaking: desired*=.04
+	joy=lerpf(joy,desired*(1.-gesture.y),1.-exp(-dt*(25. if speaking else 6.)))
+	m.face.set_shader_parameter("joy",joy)
+	warmth=maxf(warmth,.52*joy)
 	m.face.set_shader_parameter("articulation",speech)
 	m.face.set_shader_parameter("gesture",gesture)
 	m.face.set_shader_parameter("squint",squint)
@@ -209,6 +222,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		for j in range(5):
 			var index:=5*i+j
 			var value:=.085+.017*j+.038*sin(1.77*time+index)+.04*strain
+			value=lerpf(value,.61+.027*j-.39*touch.embrace,touch.weights[i])
 			if grasp: value=.82+.045*sin(index+time)+.02*j
 			elif ex in [6,7,8,12,16,17,18,25,42]: value=0.
 			curls[index]=lerpf(curls[index],value,1.-exp(-dt*(15.+j)))

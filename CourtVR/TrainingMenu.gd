@@ -3,7 +3,7 @@ extends Control
 const Session=preload("res://WorkoutSession.gd")
 const CATALOG=Session.CATALOG
 const ORDER=[7,11,10,5,8,0,1,2,3,4,6,9]
-const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель","Звук"]
+const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель","Звук и руки"]
 const INK=Color("0b1921")
 const PAPER=Color("f2f8f7")
 const MUTED=Color("aac3cc")
@@ -50,8 +50,8 @@ func attach(host:Node3D):
 	sprite.render_priority=3
 
 func refresh(host):
-	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
-	token+=str(host.history.voice_on())
+	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on(),history.hands_on()]
+	token+=str(host.history.voice_on())+str(host.history.hands_on())
 	if state==token and sprite.visible: return
 	state=token
 	tab=host.menu_tab
@@ -110,17 +110,17 @@ func _draw():
 	var action:="Выбрать"
 	if tab==11:
 		var flags:=[history.voice_on(),history.sound_on(),history.movement_on()]
-		var names:=["Голос Бланш","Дыхание","Звуки движений"]
-		txt("Звук тренировки",48,273,44,PAPER,1030,true)
-		for i in range(3):
-			var y:=314+114*i
+		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш"]
+		txt("Звук и руки",48,273,44,PAPER,1030,true)
+		for i in range(4):
+			var y:=292+102*i
 			box(48,y,1104,98,SOFT if i==index else CARD,19)
 			if i==index: box(48,y+11,8,76,MINT,4)
 			txt(names[i],87,y+63,36,MINT if i==index else PAPER,735,true)
 			txt("Вкл" if flags[i] else "Выкл",820,y+61,33,MUTED,165,false,HORIZONTAL_ALIGNMENT_RIGHT)
 			box(1010,y+24,100,51,MINT if flags[i] else MUTED,25)
 			draw_circle(Vector2(1084 if flags[i] else 1036,y+49),18,INK)
-		txt("Настройки сохраняются между тренировками.",50,719,31,MUTED)
+		txt("Тренеры → Бланш · правый стик — подойти",50,719,31,MUTED)
 		action="Выключить" if flags[index] else "Включить"
 	elif tab==10:
 		action=course()
@@ -197,6 +197,7 @@ func catalog()->String:
 	if id<=-3 and history.checkpoint(-3-id)>0:
 		txt("Правый хват — заново" if vr else "S — заново",52,731,32,SUN)
 		return "Продолжить с упражнения %d"%(history.checkpoint(-3-id)+1)
+	if tab==7 and id==0 and history.hands_on(): note="Правый стик — подойти · хват или щипок у кисти"
 	txt(note,52,731,32,MUTED,1095)
 	return "К плану" if tab==7 else "Выбрать"
 

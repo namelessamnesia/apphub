@@ -14,6 +14,18 @@ var reward:=false
 var kiss_after:=false
 var target
 var talking:=false
+var base_pitch:=1.
+var energy:=0.
+var contour:=0.
+
+func react(kind:String,life,enabled:bool):
+	if not enabled or talking: return
+	life.affection=1.
+	# Keep exercise praise and countdown cues exclusive to training.
+	speak("idle",life,true,1 if kind=="hug" else -1)
+	kiss_after=false
+	greeted=true
+	base_pitch*=.978 if kind=="hug" else 1.014
 
 func _ready():
 	unit_size=2.4
@@ -56,7 +68,7 @@ func finish_line():
 			target.cooldown=18.
 	kiss_after=false
 
-func speak(group:String,life,enabled:bool):
+func speak(group:String,life,enabled:bool,preferred:int=-1):
 	if not enabled or not life or not is_inside_tree(): return
 	if talking and group in ["go","idle","hello"]: return
 	if talking: silence()
@@ -65,6 +77,7 @@ func speak(group:String,life,enabled:bool):
 	if pick==last.get(group,-1): pick=(pick+1)%size
 	if not life.seen and (group=="set" and pick==5 or group=="done" and pick==1):
 		pick=2 if last.get(group,-1)!=2 else 0
+	if preferred>=0: pick=preferred
 	last[group]=pick
 	current=group+str(pick)
 	reward=group in ["set","next","done"]
@@ -80,6 +93,11 @@ func speak(group:String,life,enabled:bool):
 	elapsed=0.
 	waiting=0.
 	idle_limit=randf_range(29.,48.)
+	energy=0.
+	contour=randf_range(-.26,.26)
+	base_pitch=randf_range(.986,1.016)*(1.024 if reward or group=="go" else .995)
+	pitch_scale=base_pitch
+	volume_db=-3.
 	talking=true
 	play()
 
@@ -98,7 +116,7 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 	global_position=rig.skeleton.to_global(rig.skeleton.get_bone_global_pose(rig.bones.Head)*Vector3(0,.035,.09))
 	if event!="":
 		speak(event,life,true)
-	elif idle and life.seen and not talking and life.beat<0.:
+	elif idle and not life.touch.active and life.seen and not talking and life.beat<0.:
 		waiting+=dt
 		if not greeted and waiting>.34:
 			greeted=true
@@ -109,5 +127,11 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 	if talking:
 		elapsed=maxf(elapsed,get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
 		life.speech=shape(track,elapsed)
+		# Follow recorded vowels and soften phrase endings. Lip timing stays on the stream clock.
+		var t:=clampf(elapsed/maxf(track.size()/150.,.1),0.,1.)
+		energy=lerpf(energy,life.speech.x,1.-exp(-dt*11.))
+		var inflection:=.021*sin(PI*t)+.012*sin(TAU*t+contour)-.028*smoothstep(.68,.98,t)
+		pitch_scale=lerpf(pitch_scale,base_pitch+inflection+.026*(energy-.3),1.-exp(-dt*12.))
+		volume_db=-3.35+1.5*energy-.65*smoothstep(.8,1.,t)
 	else:
 		life.speech=life.speech.lerp(Vector3.ZERO,1.-exp(-dt*30.))

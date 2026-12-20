@@ -131,12 +131,14 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		var ease:float=life.relaxed*(1.-smoothstep(.0,.12,phase))
 		var chest:int=rig.bones.Chest
 		var shift:=Quaternion.from_euler(Vector3(.007*sin(age*1.45),.034*sin(age*.83),.019*sin(age*1.17)) * ease)
+		shift*=Quaternion.from_euler(Vector3(.115*life.touch.embrace+.024*life.accent,0.,-.048*life.touch.side*sin(PI*life.touch.pat)))
 		rig.skeleton.set_bone_pose_rotation(chest,rig.skeleton.get_bone_pose_rotation(chest)*shift)
 	if not floor_pose:
 		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
 		var head_id: int=rig.bones["Head"]
 		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro*reaction)
 		rig.skeleton.force_update_all_bone_transforms()
+	if life and ex==0 and phase==0.: life.touch.pose(rig)
 	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	var stride: float=rig.point("LShin").z-rig.point("RShin").z
 	if reset:

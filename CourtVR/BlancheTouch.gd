@@ -1,0 +1,97 @@
+extends RefCounted
+# All interaction geometry is measured in skeleton space, in metres.
+var owner:=[-1,-1]
+var weights:=[0.,0.]
+var goals:=[Vector3.ZERO,Vector3.ZERO]
+var near:=[false,false]
+var previous:=[Vector3.INF,Vector3.INF]
+var embrace:=0.
+var dwell:=0.
+var hugging:=false
+var pat:=0.
+var side:=0.
+var pause:=0.
+var active:=false
+var response:=""
+
+func reset():
+	owner=[-1,-1]
+	weights=[0.,0.]
+	near=[false,false]
+	previous=[Vector3.INF,Vector3.INF]
+	embrace=0.
+	dwell=0.
+	hugging=false
+	pat=0.
+	active=false
+	response=""
+
+func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
+	pause=maxf(0.,pause-dt)
+	pat=maxf(0.,pat-dt*1.55)
+	response=""
+	var left:Vector3=rig.point("LUpperArm")
+	var right:Vector3=rig.point("RUpperArm")
+	var center:=(left+right)*.5
+	var both:=viewer.z>0. and viewer.z<.57 and absf(viewer.x)<.36
+	var hit:=0.
+	for i in range(2):
+		var p:Vector3=points[i]
+		var d:=p-center
+		both=both and p.is_finite() and absf(d.x)<.46 and absf(d.x)>.08 and d.y>-.29 and d.y<.16 and d.z>-.34 and d.z<(.21 if hugging else .13)
+		var dist:=minf(p.distance_to(left),p.distance_to(right))
+		if dist<.136 and not near[i] and previous[i].is_finite() and previous[i].distance_to(p)>.09*dt:
+			hit=signf(d.x)
+		near[i]=dist<(.19 if near[i] else .136)
+		previous[i]=p
+	both=both and (points[0].x-center.x)*(points[1].x-center.x)<0.
+	dwell=dwell+dt if both else 0.
+	if not hugging and dwell>.28:
+		hugging=true
+		response="hug"
+	if not both: hugging=false
+	embrace=lerpf(embrace,1. if hugging else 0.,1.-exp(-dt*6.))
+	if hit!=0. and dwell==0. and pat<.39 and not hugging:
+		pat=1.
+		side=hit
+		response="pat"
+	for j in range(2):
+		var key:String=["L","R"][j]
+		var shoulder:Vector3=rig.point(key+"UpperArm")
+		var wrist:Vector3=rig.point(key+"Hand")
+		var s:=1. if j==0 else -1.
+		var id:int=owner[j]
+		if id>=0 and (not closed[id] or points[id].distance_to(shoulder)>.59 or points[id].distance_to(goals[j])>.24 or hugging):
+			id=-1
+		if id<0 and not hugging and embrace<.08:
+			for i in range(2):
+				if closed[i] and owner[1-j]!=i and points[i].distance_to(wrist+Vector3.DOWN*.047)<.133 and points[i].distance_to(shoulder)<.56:
+					id=i
+					response="hold"
+					side=s
+					break
+		owner[j]=id
+		var goal:Vector3=wrist
+		if hugging:
+			goal=Vector3(viewer.x+s*.175,center.y-.13,viewer.z+.035)
+		elif id>=0:
+			goal=points[id]+Vector3(s*.01,.026,-.038)
+		var reaching:=hugging or id>=0
+		if weights[j]<.001: goals[j]=wrist
+		if reaching: goals[j]=goals[j].lerp(goal,1.-exp(-dt*19.))
+		weights[j]=lerpf(weights[j],1. if reaching else 0.,1.-exp(-dt*10.))
+	active=hugging or pat>0. or owner!=[-1,-1]
+	if pause>0.: response=""
+	if response!="": pause=4.
+
+func pose(rig):
+	for j in range(2):
+		var amount:float=weights[j]
+		if amount<.001: continue
+		var s:=1. if j==0 else -1.
+		var key:String=["L","R"][j]
+		var wrist:Vector3=rig.point(key+"Hand")
+		var dest:=wrist.lerp(goals[j],amount)
+		var direction:Vector3=(dest-rig.point(key+"UpperArm")).normalized()
+		var palm:=direction.lerp(Vector3(-s*.64,0,.76),embrace).normalized()
+		rig.wrist_ik(key,dest,Vector3(s*(.53+embrace),-.75,-.42),Quaternion.IDENTITY.slerp(Quaternion(Vector3.DOWN,palm),amount))

@@ -122,3 +122,10 @@ func voice_on()->bool:
 func toggle_voice():
 	_dates.set_value("settings","voice",not voice_on())
 	save_failed=_dates.save(_file)!=OK
+
+func hands_on()->bool:
+	return _dates.get_value("settings","hands",false)==true
+
+func toggle_hands():
+	_dates.set_value("settings","hands",not hands_on())
+	save_failed=_dates.save(_file)!=OK
