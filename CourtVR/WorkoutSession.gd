@@ -22,6 +22,9 @@ const DAYS = [
 	["Йога сидя", [89,90,91,92,93]]
 ]
 const FLOOR_IDS = [6,7,8,9,12,13,15,16,17,18,23,24,25,28,42,62,81,87]
+static func seated(id: int) -> bool:
+	return id>=89 and id<=93
+
 const YOGA_PLAN = 14
 var work_seconds := 0.0
 var last_work_seconds := 0.0

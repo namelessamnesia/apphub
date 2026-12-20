@@ -20,6 +20,7 @@ var menu_tab := 5
 var menu_index := 0
 var menu_ready := true
 var ui_clock := 0.0
+var motion_audio := preload("res://MotionAudio.gd").new()
 var breath_player := preload("res://BreathAudio.gd").new()
 var cue_player: AudioStreamPlayer
 const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D","Тренеры","Комплексы","Журнал"]
@@ -489,6 +490,7 @@ func trainer():
 func _ready():
 	workout_mode=DisplayServer.get_name()!="headless" and not "--photos" in OS.get_cmdline_user_args()
 	session.begin_intro()
+	add_child(motion_audio)
 	add_child(breath_player)
 	cue_player=AudioStreamPlayer.new()
 	add_child(cue_player)
@@ -652,6 +654,7 @@ func command(code):
 	if workout_mode:
 		if menu_open:
 			if code==0: select_menu()
+			elif code==6 and menu_tab==9: history.toggle_movement()
 			elif code==6 and menu_tab in [5,6,8] and menu_items()[menu_index]<=-3 and history.checkpoint(-3-menu_items()[menu_index])>0: select_menu(true)
 			elif code==2: toggle_catalog()
 			elif code==3:
@@ -701,12 +704,12 @@ func command(code):
 func pose(dt: float = 0.0):
 	rig.rotation.y=turn
 	if is_instance_valid(detailed_trainer):
-		detailed_trainer.visible=ex<89
-		if ex>=89 and not is_instance_valid(yogi):
+		detailed_trainer.visible=not WorkoutSession.seated(ex)
+		if WorkoutSession.seated(ex) and not is_instance_valid(yogi):
 			yogi=Yoga.new()
 			rig.add_child(yogi)
-		if is_instance_valid(yogi): yogi.visible=ex>=89
-		if ex>=89: yogi.animate(ex,phase,dt)
+		if is_instance_valid(yogi): yogi.visible=WorkoutSession.seated(ex)
+		if WorkoutSession.seated(ex): yogi.animate(ex,phase,dt)
 		elif ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0,dt)
 		if is_instance_valid(stadium): stadium.contact(detailed_trainer)
 		return
@@ -1136,6 +1139,7 @@ void fragment(){
 
 
 func sync_workout():
+	motion_audio.silence()
 	label.font_size=31
 	var demo: int = session.item().demo
 	ex=demo
@@ -1160,8 +1164,9 @@ func menu_items() -> Array:
 	if menu_tab==5:
 		for d in range(7): items.append(-3-d)
 		return items
-	if menu_tab==0: items.append_array([-1,-2])
+	if menu_tab==0: items.append_array([-1,-2,94])
 	for i in range(LIBRARY.size()):
+		if menu_tab==0 and i==94: continue
 		var data: Dictionary = LIBRARY[i]
 		if menu_tab==6 and data.phase=="yoga" or menu_tab==0 and data.demo>=0 or menu_tab==1 and data.phase=="warm" or menu_tab==2 and data.phase=="main" or menu_tab==3 and data.phase=="cool" or menu_tab==4:
 			items.append(i)
@@ -1170,7 +1175,7 @@ func menu_items() -> Array:
 func toggle_catalog():
 	menu_open=not menu_open
 	if menu_open:
-		if menu_tab==7: menu_index=YOGA_COACH if session.item().demo>=89 else coach
+		if menu_tab==7: menu_index=YOGA_COACH if WorkoutSession.seated(session.item().demo) else coach
 		session.paused=true
 		menu_ready=false
 		walk_speed=Vector3.ZERO
@@ -1189,7 +1194,7 @@ func coach_view(dt: float):
 	for i in range(COACHES.size()):
 		options.append(("▶   " if i==menu_index else "     ")+COACHES[i])
 	var hint := "↑↓ выбор    A выбрать    Y зал" if active else "↑↓ выбор    Enter выбрать    C зал"
-	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==YOGA_COACH else "7 дней • 29 движений",hint]
+	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==YOGA_COACH else "7 дней • 30 движений",hint]
 
 func move_menu(step: int):
 	menu_index=posmod(menu_index+step,menu_items().size())
@@ -1242,6 +1247,8 @@ func show_journal():
 		detail="%s • %s\n%s%s\n%s\n%s"%[row[0],row[1],row[2]," • завершено" if row[8] else "",row[3],amount]
 	label.text="ЖУРНАЛ • ПО ТАЙМЕРУ\n%s\n\n%s\n\n↑↓ записи   ←→ раздел   X назад\n%s • звук дыхания %s%s"%[summary,detail,"A" if active else "Enter","вкл" if history.sound_on() else "выкл"," • ошибка записи" if history.save_failed else ""]
 
+	label.text+="\n%s • звуки движения %s"%["Правый хват" if active else "S","вкл" if history.movement_on() else "выкл"]
+
 func show_catalog():
 	if menu_tab==9:
 		show_journal()
@@ -1289,6 +1296,7 @@ func play_cue(freq: float):
 func workout_process(dt: float):
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
+		motion_audio.silence()
 		breath_player.silence()
 		if active:
 			var stick: Vector2=left_hand.get_vector2("primary")
@@ -1313,7 +1321,7 @@ func workout_process(dt: float):
 	var old_total:=session.total_finished
 	session.tick(minf(dt,0.15))
 	if old_total!=session.total_finished:
-		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if old_ex>=89 else coach])
+		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if WorkoutSession.seated(old_ex) else coach])
 	if old_ex!=session.exercise or old_finished!=session.finished:
 		sync_workout()
 		play_cue(880.0)
@@ -1327,7 +1335,7 @@ func workout_process(dt: float):
 	var moving: bool = not session.paused and session.countdown<=0 and session.rest<=0 and ex>=0
 	var cycle := session.breathing_phase() if moving else -1.
 	if moving and history.sound_on():
-		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if ex>=89 else coach)
+		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if WorkoutSession.seated(ex) else coach)
 	else:
 		breath_player.silence()
 	if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=cycle
@@ -1335,6 +1343,11 @@ func workout_process(dt: float):
 	if ex>=0:
 		pose(dt)
 		secondary(dt)
+	if moving and not WorkoutSession.seated(ex) and history.movement_on() and is_instance_valid(detailed_trainer):
+		if is_inside_tree(): motion_audio.global_transform=detailed_trainer.global_transform
+		motion_audio.follow(detailed_trainer,ex,coach,place,dt)
+	else:
+		motion_audio.silence()
 	ui_clock+=dt
 	var data:=session.item()
 	var state: String
@@ -1352,7 +1365,8 @@ func workout_process(dt: float):
 	var technique: String=data.steps[step_index]
 	var safety: String=""
 	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
-	elif data.demo>=89: safety="Демо сидя • выполняй без шлема."
+	elif WorkoutSession.seated(data.demo): safety="Демо сидя • выполняй без шлема."
+	elif data.demo==94: safety="Прыжки • смотри демо, выполняй без шлема."
 	elif data.demo in WorkoutSession.FLOOR_IDS: safety="Упражнение на полу: смотри демо, выполняй без шлема."
 	else: safety="Освободи место. Прервись при боли или дискомфорте."
 	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
@@ -1364,13 +1378,13 @@ func workout_process(dt: float):
 			state="Итог %d/%d • %s повторить • X меню"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
 		if history.save_failed:
 			state+=" • Ошибка сохранения"
-	if data.demo>=89:
+	if WorkoutSession.seated(data.demo):
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
-	if coach==2 and data.demo<89:
+	if coach==2 and not WorkoutSession.seated(data.demo):
 		top_line=top_line.replace("БЛАНШ","АНГЕЛИНА")
 		state=state.replace("С БЛАНШ","С АНГЕЛИНОЙ")
-	elif coach==1 and data.demo<89:
+	elif coach==1 and not WorkoutSession.seated(data.demo):
 		top_line=top_line.replace("БЛАНШ","МИРА")
 		state=state.replace("С БЛАНШ","С МИРОЙ")
 	if moving:
@@ -1383,7 +1397,7 @@ func workout_process(dt: float):
 	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
 
 func test_workouts() -> bool:
-	if LIBRARY.size()!=94: return false
+	if LIBRARY.size()!=95: return false
 	var test:=WorkoutSession.new()
 	for i in range(LIBRARY.size()):
 		test.choose(i)
@@ -1435,7 +1449,7 @@ func test_workouts() -> bool:
 	if not imported.setup(): return false
 	for entry in LIBRARY:
 		var id: int=entry.demo
-		if id<0 or id>=89: continue
+		if id<0 or WorkoutSession.seated(id): continue
 		for side in range(2):
 			for frame in range(73):
 				imported.apply_pose(id,frame/72.0,side,1.0/72.0)
@@ -1464,14 +1478,14 @@ func test_workouts() -> bool:
 		var demos := 0
 		for entry in LIBRARY:
 			var demo: int=entry.demo
-			if demo<0 or demo>=89: continue
+			if demo<0 or WorkoutSession.seated(demo): continue
 			demos+=1
 			for side in range(2):
 				for frame in range(37):
 					athlete.apply_pose(demo,frame/36.,side,1./36.)
 					if not athlete.validate_pose(): return false
 		athlete.free()
-		if demos!=29: return false
+		if demos!=30: return false
 		print("SPORT_OK" if model_id==1 else "NIKA_OK")
 	var seated := Yoga.new()
 	add_child(seated)
@@ -1484,5 +1498,5 @@ func test_workouts() -> bool:
 	seated.free()
 	menu_tab=5
 	print("YOGA_OK")
-	print("WORKOUT_OK • 94 catalog timers • 34 demonstrations")
+	print("WORKOUT_OK • 95 catalog timers • 35 demonstrations")
 	return true

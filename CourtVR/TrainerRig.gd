@@ -217,7 +217,29 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 	var sgn := -1.0 if active_side==1 else 1.0
 	var side_active := "R" if active_side==1 else "L"
 	# Upright routines.
-	if exercise in [82,83]:
+	if exercise==94:
+		# Two 1.5 s hops. Each flight lasts 0.30 s at normal tempo.
+		var local := fposmod(p, .5)*3.
+		var air := clampf((local-.54)/.30,0.,1.)
+		var spread := smooth_curve(air)
+		if p>=.5: spread=1.-spread
+		var arc := 4.905*.30*.30*air*(1.-air)
+		# Match the vertical speed of the ballistic arc at takeoff and touchdown.
+		var push := clampf((local-.35)/.19,0.,1.)
+		var catch_time := clampf((1.03-local)/.19,0.,1.)
+		var dip := smooth_curve((local-.05)/.30)*(1.-push*push)
+		var absorb := (1.-catch_time*catch_time)*(1.-smooth_curve((local-1.03)/.42))
+		var bend := dip+absorb
+		hips+=Vector3(0.,arc-.1397925*bend-.024*spread,-.082*bend)
+		q=Quaternion(Vector3.RIGHT,.28*bend)
+		setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion(Vector3.RIGHT,.05*bend))
+		for side in ["L","R"]:
+			var sign_x := 1. if side=="L" else -1.
+			var foot := rest_point(side+"Foot")+Vector3(sign_x*.093*spread,arc,0.)
+			ankle_ik(side,foot,Quaternion.IDENTITY,Vector3(sign_x*(.14+.31*spread),0,1),true)
+			var sweep := sin(PI*smooth_curve(air))
+			arm_directions(side,Vector3(sign_x*(.23+.55*sweep),-.91,.42*sweep-.42*dip),Vector3(sign_x*.21,-.76,.45+.42*sweep))
+	elif exercise in [82,83]:
 		var lean := 1.04*t if exercise==83 else 0.0
 		var shift := .082 if exercise==82 else .082*smooth_curve(t*3.)
 		hips+=Vector3(-sgn*shift,-.022-.045*t,-.074*lean)

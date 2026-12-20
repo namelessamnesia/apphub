@@ -41,6 +41,13 @@ func results() -> Array:
 func sound_on() -> bool:
 	return _dates.get_value("settings","sound",true) == true
 
+func movement_on() -> bool:
+	return _dates.get_value("settings","movement",true)==true
+
+func toggle_movement():
+	_dates.set_value("settings","movement",not movement_on())
+	save_failed = _dates.save(_file) != OK
+
 func toggle_sound():
 	_dates.set_value("settings","sound",not sound_on())
 	save_failed = _dates.save(_file) != OK

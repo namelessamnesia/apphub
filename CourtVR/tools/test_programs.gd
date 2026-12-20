@@ -11,6 +11,7 @@ func run():
 	c.live_coach=2
 	c.menu_index=2
 	root.add_child(c.breath_player)
+	root.add_child(c.motion_audio)
 	c.label=Label3D.new()
 	c.add_child(c.label)
 	c.trainer()
@@ -58,6 +59,7 @@ func run():
 	c.breath_player.silence()
 	await create_timer(.45).timeout
 	c.breath_player.free()
+	c.motion_audio.free()
 	c.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("ALL_OK ",total)
