@@ -34,6 +34,38 @@ func start_day(session: Session, day: int, restart: bool = false):
 	session.exercise = session.plan[position]
 	session.reset_exercise()
 
+func results() -> Array:
+	var rows = _dates.get_value("journal","rows",[])
+	return rows if rows is Array else []
+
+func sound_on() -> bool:
+	return _dates.get_value("settings","sound",true) == true
+
+func toggle_sound():
+	_dates.set_value("settings","sound",not sound_on())
+	save_failed = _dates.save(_file) != OK
+
+func log_exercise(session: Session, exercise: int, coach: String):
+	var item: Dictionary = Session.CATALOG[exercise]
+	var rows := results()
+	var sets := mini(2,int(item.sets)) if session.program else int(item.sets)
+	var sides := 2 if item.side else 1
+	var reps := int(item.lo)*sets*sides if item.metric=="REPS" else 0
+	var title: String = Session.DAYS[session.day][0] if session.day>=0 else ("Стоя" if session.standing else "Всё тело") if session.program else "Свободная"
+	rows.push_front([Time.get_datetime_string_from_system(false,true).left(16),coach,title,item.name,sets,sides,reps,roundi(session.last_work_seconds),session.finished and session.total_finished==session.plan.size() and session.program])
+	if rows.size()>500: rows.resize(500)
+	_dates.set_value("journal","rows",rows)
+	_dates.set_value("journal","seconds",total("seconds")+roundi(session.last_work_seconds))
+	_dates.set_value("journal","reps",total("reps")+reps)
+	_dates.set_value("journal","plans",total("plans")+int(rows[0][8]))
+	if session.day<0 or session.total_finished!=(session.plan.size() if session.finished else session.position):
+		save_failed = _dates.save(_file) != OK
+	else:
+		record(session)
+
+func total(key: String) -> int:
+	return int(_dates.get_value("journal",key,0))
+
 func record(session: Session) -> bool:
 	if session.day < 0 or session.total_finished == 0:
 		return false

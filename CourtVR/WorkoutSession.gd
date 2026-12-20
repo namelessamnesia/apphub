@@ -11,9 +11,30 @@ const DAYS = [
 	["Ноги и таз", [2,4,5,83,9,81,13]],
 	["Корпус", [3,17,15,8,28,23,13]],
 	["Всё тело", [2,3,0,7,25,62,14]],
-	["Восстановление", [2,11,10,14,17,87,13]]
+	["Восстановление", [2,11,10,14,17,87,13]],
+	["Утренняя разминка", [2,3,4,11,10,14]],
+	["Короткая стоя", [2,0,1,14]],
+	["Баланс стоя", [2,4,82,83,1,10]],
+	["Сила ног", [2,4,0,5,1,9,13]],
+	["Спина и осанка", [3,11,17,25,18,62,13]],
+	["Упор и руки", [3,11,16,12,6,8,87,14]],
+	["Стабильность корпуса", [2,4,17,15,25,9,23,13]],
+	["Йога сидя", [89,90,91,92,93]]
 ]
 const FLOOR_IDS = [6,7,8,9,12,13,15,16,17,18,23,24,25,28,42,62,81,87]
+const YOGA_PLAN = 14
+var work_seconds := 0.0
+var last_work_seconds := 0.0
+
+func breathing_phase() -> float:
+	var id: int = item().demo
+	if id in [1,9,15,18,25,28,81]: return fposmod(phase+.5,1.)
+	if item().metric=="REPS" or id in [13,89]: return phase
+	return fposmod(work_seconds/4.8,1.)
+
+func breathing_period() -> float:
+	return period() if item().metric=="REPS" or item().demo in [13,89] else 4.8
+
 var day := -1
 var standing := false
 var plan: Array = INTRO.duplicate()
@@ -55,6 +76,7 @@ func period() -> float:
 	return base*(2.0 if slow else 1.0)
 
 func reset_exercise():
+	work_seconds=0.
 	paused=true
 	completed=false
 	finished=false
@@ -69,7 +91,7 @@ func reset_exercise():
 func begin_day(index: int):
 	day=index
 	program=true
-	standing=index==0
+	standing=index in [0,7,8,9]
 	plan=DAYS[index][1].duplicate()
 	position=0
 	exercise=plan[0]
@@ -102,7 +124,7 @@ func toggle():
 	if finished:
 		if day>=0: begin_day(day)
 		elif program: begin_intro(standing)
-		else: reset_exercise()
+		else: choose(exercise)
 	if completed:
 		reset_exercise()
 	if paused and countdown<=0 and rest<=0 and repeats==0 and sets==0 and remaining==target() and phase==0:
@@ -132,6 +154,7 @@ func finish_side():
 	active_side=0
 	sets+=1
 	if sets>=target_sets():
+		last_work_seconds=work_seconds
 		completed=true
 		total_finished+=1
 		if program and position+1<plan.size():
@@ -163,6 +186,7 @@ func tick(dt: float):
 			continue
 		if item().metric=="HOLD":
 			var consumed := minf(remaining,left)
+			work_seconds+=consumed
 			remaining-=consumed
 			left-=consumed
 			elapsed-=left
@@ -170,6 +194,7 @@ func tick(dt: float):
 			if remaining<=0.00001: finish_side()
 		else:
 			var consumed := minf((1.0-phase)*period(),left)
+			work_seconds+=consumed
 			phase+=consumed/period()
 			left-=consumed
 			elapsed-=left

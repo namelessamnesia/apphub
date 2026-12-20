@@ -1,0 +1,64 @@
+extends SceneTree
+const History=preload("res://WeekHistory.gd")
+func _initialize():
+	call_deferred("run")
+func run():
+	var c=preload("res://Court.gd").new()
+	var file="user://run_%d.cfg"%Time.get_ticks_usec()
+	c.history=History.new(file)
+	c.menu_tab=7
+	c.menu_open=true
+	c.live_coach=2
+	c.menu_index=2
+	root.add_child(c.breath_player)
+	c.label=Label3D.new()
+	c.add_child(c.label)
+	c.trainer()
+	c.coach_view(.016)
+	c.select_menu()
+	var total=0
+	for d in range(15):
+		c.menu_tab=5 if d<7 else 8 if d<14 else 6
+		c.menu_index=d%7
+		c.menu_open=true
+		c.show_catalog()
+		assert(c.label.text.contains(c.WorkoutSession.DAYS[d][0]))
+		c.select_menu()
+		assert(c.session.day==d)
+		for j in range(c.session.plan.size()):
+			assert(c.session.paused)
+			c.session.toggle()
+			c.session.tick(4.1)
+			c.workout_process(.016)
+			assert(c.label.text.contains("ДОХ"))
+			c.session.toggle()
+			c.workout_process(.016)
+			assert(c.breath_player.last_half==-1)
+			c.session.toggle()
+			var prev=c.session.exercise
+			c.session.tick(10000.)
+			c.history.log_exercise(c.session,prev,"Йога" if d==14 else "Ангелина")
+			total+=1
+			c.history=History.new(file)
+			assert(c.history.results().size()==total)
+		assert(c.history.total("plans")==d+1)
+		assert(c.history.checkpoint(d)==0)
+	c.menu_tab=9
+	c.menu_index=0
+	c.show_catalog()
+	print(c.label.text)
+	c.select_menu()
+	assert(not History.new(file).sound_on())
+	c.session.choose(0)
+	c.session.toggle()
+	c.session.tick(10000.)
+	assert(abs(c.session.last_work_seconds-108.)<.01)
+	c.session.toggle()
+	assert(c.session.total_finished==0)
+	c.breath_player.silence()
+	await create_timer(.45).timeout
+	c.breath_player.free()
+	c.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	print("ALL_OK ",total)
+	quit()

@@ -30,6 +30,7 @@ var follow := Vector2.ZERO
 var follow_rate := Vector2.ZERO
 var left_load := Vector3.ZERO
 var right_load := Vector3.ZERO
+var breath_phase := -1.0
 var expansion := 0.0
 static var grain: NoiseTexture2D
 
@@ -161,7 +162,9 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var alpha := 1. if reset else 1.-exp(-delta*14.)
 	left_load=left_load.lerp(tension(rig,"L",ex),alpha)
 	right_load=right_load.lerp(tension(rig,"R",ex),alpha)
-	expansion=.009*(.5-.5*cos(TAU*phase)) if ex==13 else .0038*(.5-.5*cos(TAU*age/4.4))
+	var cycle := breath_phase if breath_phase>=0. else (phase if ex==13 else age/4.4)
+	var depth := .009 if ex==13 else .0032+.002*exertion
+	expansion=lerpf(expansion,depth*(.5-.5*cos(TAU*cycle)),1.-exp(-delta*16.))
 	var load_level := maxf(left_load.length(),right_load.length())
 	exertion=lerpf(exertion,clampf(load_level*.64+rate.length()*.33,0.,1.),1.-exp(-delta*5.))
 	var blink_time := fposmod(age,8.7)

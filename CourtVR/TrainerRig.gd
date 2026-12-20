@@ -113,7 +113,7 @@ func primary_pose(exercise: int, phase: float, active_side: int) -> void:
 		delta = toe + foot_rot * (ankle - toe) - ankle
 	skeleton.set_bone_pose_position(bones["Hips"], rest_point("Hips") + delta)
 	skeleton.force_update_all_bone_transforms()
-	world_rotation("Spine", Quaternion(Vector3.RIGHT, 0.41 * squat))
+	world_rotation("Spine", Quaternion(Vector3.RIGHT, 0.36 * squat + .05 * squat * squat))
 	world_rotation("Chest", Quaternion(Vector3.RIGHT, 0.51 * squat))
 	world_rotation("Neck", Quaternion(Vector3.RIGHT, 0.10 * squat))
 	world_rotation("Head", Quaternion(Vector3.RIGHT, 0.04 * squat))
@@ -251,9 +251,15 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			hips += Vector3(-0.045*sgn*t,-0.255*t,-0.15*t)
 		if exercise==10:
 			q=Quaternion(Vector3(0,0,1),sgn*0.24)
-		setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion.IDENTITY)
+		if exercise==2:
+			var sway := .065*sin(angle)
+			setup_body(hips,Quaternion(Vector3.UP,-sway),Quaternion(Vector3.UP,sway*.35),Quaternion(Vector3.UP,sway),Quaternion.IDENTITY)
+		else:
+			setup_body(hips,Quaternion.IDENTITY,q,q,Quaternion.IDENTITY)
 		for side in ["L","R"]:
 			var s := 1.0 if side=="L" else -1.0
+			if exercise==2:
+				world_rotation(side+"Collar",Quaternion(Vector3.UP,.065*sin(angle))*Quaternion(Vector3.BACK,s*.025*cos(angle)))
 			if exercise==3 or (exercise==10 and side==side_active):
 				var shrug := .22+.065*cos(angle) if exercise==3 else .34
 				world_rotation(side+"Collar",q*Quaternion(Vector3.BACK,s*shrug))
@@ -261,7 +267,8 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			var rot := Quaternion.IDENTITY
 			if exercise==2:
 				var lift := smooth_curve(maxf(0.0,s*sin(angle)))
-				at+=Vector3(-0.015*s,0.29*lift,0.20*lift)
+				at+=Vector3(-0.015*s*lift,0.29*lift,0.20*lift)
+				rot=Quaternion(Vector3.RIGHT,.15*lift*cos(angle)*s)
 			if exercise==5 and side==side_active:
 				var travel := smooth_curve(minf(p*3.0,(1.0-p)*3.0))
 				at+=Vector3(0,0.04*sin(PI*travel),-0.48*travel)
@@ -270,7 +277,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			ankle_ik(side,at,rot,Vector3(s*0.16,0,1),exercise!=2 and not (exercise==5 and side==side_active))
 			match exercise:
 				2:
-					var swing := -s*sin(angle)
+					var swing := -s*sin(angle-.12)
 					arm_directions(side,Vector3(s*0.16,-0.94,swing*0.48),Vector3(s*0.15,-0.64,0.55+swing*0.38))
 				3:
 					var dir := Vector3(s*0.93,0.16*cos(angle),0.20+0.16*sin(angle))

@@ -12,7 +12,7 @@ var session := WorkoutSession.new()
 var history := preload("res://WeekHistory.gd").new()
 var workout_mode := true
 var menu_open := false
-const COACHES = ["Бланш","Мира","Ника","Йога"]
+const COACHES = ["Бланш","Мира","Ангелина","Йога"]
 const YOGA_COACH = 3
 var coach := 0
 var live_coach := 0
@@ -20,8 +20,9 @@ var menu_tab := 5
 var menu_index := 0
 var menu_ready := true
 var ui_clock := 0.0
+var breath_player := preload("res://BreathAudio.gd").new()
 var cue_player: AudioStreamPlayer
-const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D","Тренеры"]
+const MENU_TABS = ["3D + программа", "Разминка", "Силовые и статика", "Заминка", "Все", "Неделя • 3D", "Йога сидя • 3D","Тренеры","Комплексы","Журнал"]
 const EQUIPMENT = {"DUMBBELLS":"гантели","BARBELL":"штанга","PULL_UP_BAR":"турник","WALL_BAR":"настенный турник","BENCH":"скамья","PARALLEL_BARS":"брусья","PARALLETTES":"паралетсы","RINGS":"кольца","BANDS":"эспандер","LOOPS":"петли","SWEDISH_WALL":"шведская стенка","MAT":"коврик","KETTLEBELL":"гиря","WEIGHTS":"утяжелители","ADJUSTABLE_DB":"набор гантелей"}
 const TrainerRig = preload("res://TrainerRig.gd")
 var idx=6 # Blanche, imported skinned character
@@ -488,6 +489,7 @@ func trainer():
 func _ready():
 	workout_mode=DisplayServer.get_name()!="headless" and not "--photos" in OS.get_cmdline_user_args()
 	session.begin_intro()
+	add_child(breath_player)
 	cue_player=AudioStreamPlayer.new()
 	add_child(cue_player)
 	cue_player.volume_db=-19.0
@@ -650,7 +652,7 @@ func command(code):
 	if workout_mode:
 		if menu_open:
 			if code==0: select_menu()
-			elif code==6 and menu_tab==5 and history.checkpoint(menu_index)>0: select_menu(true)
+			elif code==6 and menu_tab in [5,6,8] and menu_items()[menu_index]<=-3 and history.checkpoint(-3-menu_items()[menu_index])>0: select_menu(true)
 			elif code==2: toggle_catalog()
 			elif code==3:
 				place=[5,2,3,4,6,1,7,8,0][place]
@@ -913,7 +915,7 @@ func photos():
 	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.91))
 	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
 	menu_tab=7
-	menu_index=1
+	menu_index=2
 	turn=0.
 	overview.position=Vector3(.54,1.2,.30)
 	overview.look_at(Vector3(.83,.97,-2.35))
@@ -1151,9 +1153,12 @@ func sync_workout():
 
 func menu_items() -> Array:
 	var items: Array=[]
+	if menu_tab==9: return range(maxi(1,history.results().size()))
+	if menu_tab==8: return [-10,-11,-12,-13,-14,-15,-16]
+	if menu_tab==6: items.append(-3-WorkoutSession.YOGA_PLAN)
 	if menu_tab==7: return range(COACHES.size())
 	if menu_tab==5:
-		for d in range(WorkoutSession.DAYS.size()): items.append(-3-d)
+		for d in range(7): items.append(-3-d)
 		return items
 	if menu_tab==0: items.append_array([-1,-2])
 	for i in range(LIBRARY.size()):
@@ -1195,6 +1200,9 @@ func move_tab(step: int):
 	rig.visible=false
 
 func select_menu(restart: bool = false):
+	if menu_tab==9:
+		history.toggle_sound()
+		return
 	if menu_tab==7:
 		if menu_index<YOGA_COACH: coach=menu_index
 		menu_tab=6 if menu_index==YOGA_COACH else 5
@@ -1219,7 +1227,25 @@ func equipment_text(data: Dictionary) -> String:
 	if not alternative.is_empty(): text+=(" + " if not text.is_empty() else "")+" / ".join(alternative)
 	return text if not text.is_empty() else "без инвентаря"
 
+func show_journal():
+	label.font_size=32
+	var rows := history.results()
+	var seconds := history.total("seconds")
+	var summary := "Программ %d • %d мин %02d с • %d повт."%[history.total("plans"),int(seconds/60.),seconds%60,history.total("reps")]
+	var detail := "Заверши упражнение, чтобы увидеть запись."
+	if not rows.is_empty():
+		menu_index=clampi(menu_index,0,rows.size()-1)
+		var row: Array=rows[menu_index]
+		var amount := "%d подх. • %d с"%[row[4],row[7]]
+		if row[5]==2: amount+=" • обе стороны"
+		if row[6]>0: amount+=" • %d повт."%row[6]
+		detail="%s • %s\n%s%s\n%s\n%s"%[row[0],row[1],row[2]," • завершено" if row[8] else "",row[3],amount]
+	label.text="ЖУРНАЛ • ПО ТАЙМЕРУ\n%s\n\n%s\n\n↑↓ записи   ←→ раздел   X назад\n%s • звук дыхания %s%s"%[summary,detail,"A" if active else "Enter","вкл" if history.sound_on() else "выкл"," • ошибка записи" if history.save_failed else ""]
+
 func show_catalog():
+	if menu_tab==9:
+		show_journal()
+		return
 	label.font_size=34
 	var items := menu_items()
 	var first := clampi(menu_index-2,0,maxi(0,items.size()-5))
@@ -1229,12 +1255,17 @@ func show_catalog():
 		var name: String=("День %d • %s"%[-2-i,WorkoutSession.DAYS[-3-i][0]]) if i<=-3 else "Тренировка • всё тело" if i==-1 else ("Тренировка • стоя" if i==-2 else LIBRARY[i].name)
 		var badge: String="" if i<0 else (" [3D]" if LIBRARY[i].demo>=0 else " [Текст]")
 		if i<=-3:
+			if i<=-10: name=WorkoutSession.DAYS[-3-i][0]
 			var date := history.last_date(-3-i)
 			if not date.is_empty(): badge="  •  "+date
 			if history.checkpoint(-3-i)>0: badge+="  +"
 		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
 	var selected: int=items[menu_index]
 	var info: String=("%d упр. • все с 3D • %s"%[WorkoutSession.DAYS[-3-selected][1].size(),"стоя" if selected==-3 else "есть на полу"]) if selected<=-3 else "10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
+	if selected<=-10:
+		var plan: Array=WorkoutSession.DAYS[-3-selected][1]
+		var kind := "сидя" if selected==-17 else "стоя" if selected>=-12 else "есть на полу"
+		info="%d упр. • все с 3D • %s"%[plan.size(),kind]
 	if selected<=-3 and history.checkpoint(-3-selected)>0:
 		var pos := history.checkpoint(-3-selected)
 		info="Продолжить с %d/%d • %s заново"%[pos+1,WorkoutSession.DAYS[-3-selected][1].size(),"Правый хват" if active else "S"]
@@ -1258,6 +1289,7 @@ func play_cue(freq: float):
 func workout_process(dt: float):
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
+		breath_player.silence()
 		if active:
 			var stick: Vector2=left_hand.get_vector2("primary")
 			if stick.length()<0.25: menu_ready=true
@@ -1280,8 +1312,8 @@ func workout_process(dt: float):
 	var old_finished:=session.finished
 	var old_total:=session.total_finished
 	session.tick(minf(dt,0.15))
-	if old_total!=session.total_finished and session.day>=0:
-		history.record(session)
+	if old_total!=session.total_finished:
+		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if old_ex>=89 else coach])
 	if old_ex!=session.exercise or old_finished!=session.finished:
 		sync_workout()
 		play_cue(880.0)
@@ -1292,6 +1324,14 @@ func workout_process(dt: float):
 	ex=session.item().demo
 	phase=session.phase
 	paused=session.paused
+	var moving: bool = not session.paused and session.countdown<=0 and session.rest<=0 and ex>=0
+	var cycle := session.breathing_phase() if moving else -1.
+	if moving and history.sound_on():
+		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if ex>=89 else coach)
+	else:
+		breath_player.silence()
+	if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=cycle
+	if is_instance_valid(yogi): yogi.breath_phase=cycle
 	if ex>=0:
 		pose(dt)
 		secondary(dt)
@@ -1318,19 +1358,26 @@ func workout_process(dt: float):
 	var top_line: String="БЛАНШ • %s   %d/%d"%["СТОЯ" if session.standing else "ВСЁ ТЕЛО",session.position+1,session.plan.size()] if session.program else "БЛАНШ • СВОБОДНАЯ ТРЕНИРОВКА"
 	if session.day>=0:
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
+		if session.day>=7:
+			top_line="БЛАНШ • %s • %d/%d"%[WorkoutSession.DAYS[session.day][0],session.position+1,session.plan.size()]
 		if session.finished:
-			state="За день %d/%d • %s повторить • X неделя"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
+			state="Итог %d/%d • %s повторить • X меню"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
 		if history.save_failed:
 			state+=" • Ошибка сохранения"
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
 	if coach==2 and data.demo<89:
-		top_line=top_line.replace("БЛАНШ","НИКА")
-		state=state.replace("С БЛАНШ","С НИКОЙ")
+		top_line=top_line.replace("БЛАНШ","АНГЕЛИНА")
+		state=state.replace("С БЛАНШ","С АНГЕЛИНОЙ")
 	elif coach==1 and data.demo<89:
 		top_line=top_line.replace("БЛАНШ","МИРА")
 		state=state.replace("С БЛАНШ","С МИРОЙ")
+	if moving:
+		state+="   •   ВДОХ" if cycle<.5 else "   •   ВЫДОХ"
+	if session.finished:
+		technique="Завершено %d/%d • X → Журнал"%[session.total_finished,session.plan.size()]
+	if history.save_failed and session.day<0: state+=" • Ошибка записи"
 	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
 	var hint: String="A старт/пауза   B дальше   X каталог\nY локация   R хват темп   L хват свет" if active else "Пробел старт   E дальше   X каталог\nC локация   S темп   N свет"
 	label.text="%s\n%s%s\n%s   │   %s\nПодход %d/%d  •  %s\n%s\n\n%s\n\n%s\n%s"%[top_line,data.name,current_side,equipment_text(data),"½×" if session.slow else "1×",mini(session.sets+1,session.target_sets()),session.target_sets(),count,state,technique,safety,hint]
@@ -1368,6 +1415,20 @@ func test_workouts() -> bool:
 		test.toggle()
 		if test.day!=day or test.position!=0 or test.paused or test.finished: return false
 	menu_index=0
+	for day in range(7,WorkoutSession.DAYS.size()):
+		menu_tab=6 if day==WorkoutSession.YOGA_PLAN else 8
+		menu_index=0 if menu_tab==6 else day-7
+		show_catalog()
+		if menu_items()[menu_index]!=-3-day or not label.text.contains(WorkoutSession.DAYS[day][0]): return false
+		test.begin_day(day)
+		for step in range(test.plan.size()):
+			if test.item().demo<0: return false
+			test.toggle()
+			test.tick(10000.)
+		if not test.finished or test.total_finished!=test.plan.size(): return false
+	menu_index=0
+	menu_tab=5
+	print("PLANS_OK")
 	print("WEEK_OK")
 	var imported=TrainerRig.new()
 	add_child(imported)
@@ -1415,7 +1476,7 @@ func test_workouts() -> bool:
 	var seated := Yoga.new()
 	add_child(seated)
 	menu_tab=6
-	if menu_items().size()!=5: return false
+	if menu_items().size()!=6: return false
 	for demo in range(89,94):
 		for i in range(145):
 			seated.animate(demo,i/144.,1./24.)

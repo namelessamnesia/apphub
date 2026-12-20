@@ -3,6 +3,7 @@ extends Node3D
 const SCENE = preload("res://assets/yoga.gltf")
 const SURFACE = preload("res://Yoga.gdshader")
 var skin := ShaderMaterial.new()
+var breath_phase := -1.0
 var time := 0.
 var previous := Vector2.ZERO
 var velocity := Vector2.ZERO
@@ -25,7 +26,7 @@ func animate(id: int,p: float,dt: float):
 	var h := clampf(dt,0.,.06)
 	time+=h
 	var cycle := sin(TAU*p)
-	var breath := .5-.5*cos(TAU*(p if id==89 else time/5.2))
+	var breath := .5-.5*cos(TAU*(breath_phase if breath_phase>=0. else (p if id==89 else time/5.2)))
 	var pose := Vector4(0,.011*sin(time*1.61),.006*cos(time*1.3),0)
 	match id:
 		90: pose.y+=.55*cycle
