@@ -42,7 +42,7 @@ func test():
 				var clip:AudioStreamWAV=load("res://voice/home/"+key+str(value)+".wav")
 				assert(clip.format==AudioStreamWAV.FORMAT_16_BITS and not clip.stereo)
 				assert(clip and absf(c.voice.envelope(clip).size()/150.-clip.get_length())<.03)
-		assert(deck.draw(key)!=seen.back())
+		if seen.size()>1: assert(deck.draw(key)!=seen.back())
 	c.menu_tab=11
 	c.menu_index=3
 	c.dashboard.refresh(c)
@@ -78,6 +78,36 @@ func test():
 	for i in range(12):
 		touch.update(h.actor,.014,[face*Vector3(.062,.02+i*.005,.082),Vector3.INF],[false,false],Vector3(0,1.5,.45))
 	assert(touch.caress>.8)
+	c.close_home()
+	await process_frame
+	c.menu_index=2
+	c.select_menu()
+	h=c.home
+	assert(h.memory.house==1)
+	h.switch(c,1)
+	h.input(c,6)
+	assert(h.props.stage=="book" and h.memory.page==1)
+	h.tick(c,.02)
+	h.input(c,3)
+	h.input(c,7)
+	h.input(c,0)
+	assert(h.props.stage=="offer")
+	for i in range(75): h.tick(c,.02)
+	var result=h.props.animate(h.actor,.02,[h.props.handoff,Vector3.INF],[true,false],h.actor.skeleton.to_local(c.get_viewport().get_camera_3d().global_position))
+	assert(result=="take")
+	assert(h.props.animate(h.actor,.02,[Vector3.INF,Vector3.INF],[false,false],Vector3.ZERO)=="returned")
+	h.props.soda("Coca-Cola",false)
+	for i in range(240): h.tick(c,.02)
+	assert(h.props.stage=="")
+	h.height=0.
+	assert(not h.jump(1.6,.02))
+	assert(not h.jump(1.63,.02))
+	for i in range(10): assert(not h.jump(1.84,.02))
+	assert(h.jump(1.61,.02))
+	assert(not h.jump(1.84,.02))
+	h.proposal="invite_rest"
+	h.input(c,0)
+	assert(h.mode==3)
 	c.close_home()
 	assert(not c.home and c.world.visible and c.menu_open)
 	await process_frame

@@ -7,70 +7,72 @@ var caption:=Label3D.new()
 var actor
 var room:=Node3D.new()
 var wait:=0.
+var decay:=0.
 var silence:=0.
 var conversation:=""
 var queued:=""
 var clock:=0.
 var status:=""
 var sleepy:=false
-var quiet:=false
 var previous_view:=Transform3D.IDENTITY
 
+var memory:=preload("res://BlancheMemory.gd").new()
+var props:=preload("res://HomeProps.gd").new()
+var house:Node3D
+var proposal:=""
+var pending:=0.
+var height:=0.
+var launch:=-1.
+var jump_delay:=0.
+var restock:=""
+var invite_time:=0.
+var reading:=0.
+var next_action:=0.
+
 func build(c):
-	c.block(room,"ab8365",0,-.08,0,8,.16,8)
-	c.block(room,"e0d1bc",0,1.57,-3.2,8,3.15,.1)
-	c.block(room,"e0d1bc",0,1.57,3.2,8,3.15,.1)
-	for s in [-1.,1.]:
-		c.block(room,"cdbdaa",3.4*s,1.57,0,.1,3.15,6.4)
-		c.block(room,"79523a",0,.08,3.11*s,7,.16,.05)
-	c.block(room,"f0e7da",0,3.16,0,7,.12,6.4)
-	c.block(room,"674c3b",0,1.77,-3.10,3.18,1.89,.08)
-	for i in range(3):
-		c.block(room,"344867" if mode==4 else "9bc8db",(i-1)*1.02,1.77,-3.04,.97,1.77,.04)
-		for j in range(3):
-			c.block(room,"364759" if mode==4 else "859aab",(i-1)*1.02+(j-1)*.304,1.04,-3.01,.30,.28+.15*cos(i+j),.04)
-	for s in [-1.,1.]:
-		for i in range(7): c.oval(room,"b49480",s*(1.58+i*.13),1.53,-2.88,.22,3.03,.20)
-	c.block(room,"dbbf96",0,.009,0,3.7,.018,3.35)
-	for s in [-1.,1.]:
-		c.block(room,"94644e",0,.02,1.51*s,3.46,.007,.048)
-		c.block(room,"94644e",1.71*s,.02,0,.048,.007,3.03)
-	c.block(room,"604032",2.27,.38,-1.27,.69,.76,.61)
-	c.oval(room,"df9a61",2.27,1.,-1.27,.29,.48,.29)
-	c.oval(room,"ffdfac",2.27,1.32,-1.27,.59,.44,.59)
+	var cottage:=memory.house==0
+	if not house:
+		house=(preload("res://assets/home/cottage.gltf") if cottage else preload("res://assets/studio.gltf")).instantiate()
+		add_child(house)
+		for part in house.find_children("*","MeshInstance3D",true,false):
+			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if c.graphics.balanced and part.name.begins_with("Parallax foliage"): part.hide()
+	var anchor:=Vector3(-.87,0,-2.43) if cottage else Vector3(-.49,0,-7.61)
+	var yaw:=0.
+	var local:=Vector3.ZERO
+	if mode in [1,2]:
+		anchor=Vector3(1.55,.153,-1.16) if cottage else Vector3(-2.39,.153,-3.84)
+		yaw=PI if cottage else -PI*.5
+		local=Vector3(0,0,-.61)
+		if mode==2:
+			# Low table in the lounge. The existing furniture stays in the baked scene.
+			var z:=.74 if cottage else 1.45
+			var y:=.241 if cottage else .198
+			for s in [-1.,1.]:
+				c.oval(room,"eee6d7",s*.3,y+.008,z,.174,.014,.174)
+				c.oval(room,"cc8462",s*.3,y+.059,z,.117,.11,.117)
+				c.oval(room,"57321f",s*.3,y+.098,z,.095,.01,.095)
+	elif mode>=3:
+		anchor=Vector3(.93,2.81,-4.91) if cottage else Vector3(-.24,3.55,-10.08)
+		local=Vector3(0,0,.14)
+	house.rotation.y=yaw
+	house.position=local-house.basis*anchor
 	var light:=OmniLight3D.new()
 	room.add_child(light)
-	light.position=Vector3(.92,2.37,1.25)
-	light.omni_range=6.
+	light.position=Vector3(.55,2.1,.77)
+	light.omni_range=4.
 	light.light_color=Color("ffdfbc")
-	light.light_energy=.44 if mode==4 else 1.45
-	if mode<3:
-		var z:=-.61 if mode>0 else -2.
-		c.block(room,"335353",0,.27,z,2.55,.34,.95)
-		c.block(room,"3a6060",0,.64,z-.45,2.54,.85,.24)
-		for i in range(3):
-			c.block(room,"507373",(i-1)*.76,.422,z,.745,.106,.82)
-			c.block(room,"456c6b",(i-1)*.76,.77,z-.326,.745,.61,.16).rotation.x=-.12
-		for s in [-1.,1.]:
-			c.block(room,"355657",s*1.21,.51,z,.16,.47,.95)
-			c.oval(room,"cc8958",s*.94,.66,z-.17,.34,.43,.3).rotation.z=-s*.26
-		if mode==2:
-			c.block(room,"805739",0,.713,.14,1.84,.065,.66)
-			for s in [-1.,1.]:
-				c.block(room,"573d30",s*.81,.355,.14,.09,.71,.55)
-				c.oval(room,"e0d6c3",s*.37,.755,.126,.21,.014,.21)
-				c.block(room,"eddfc7",s*.37,.809,.126,.096,.10,.096)
-				c.oval(room,"593827",s*.37,.861,.126,.087,.006,.087)
-	else:
-		c.block(room,"76503a",0,.24,.14,2.04,.38,2.26)
-		c.block(room,"eadccc",0,.476,.14,2,.185,2.23)
-		c.block(room,"855943",0,.60,-1.04,2.1,1.12,.12)
-		for s in [-1.,1.]:
-			c.oval(room,"fff3df",s*.44,.632,-.61,.82,.164,.49)
-		c.block(room,"688383",0,.64,.811,2.03,.18,.914)
-		c.oval(room,"8da19c",0,.749,.406,2.01,.135,.255)
+	light.light_energy=.32 if mode==4 else 1.28
 
 func enter(c,index:int):
+	memory.enabled=DisplayServer.get_name()!="headless"
+	memory.restore()
+	memory.visits+=1
+	c.voice.dialogue.decks=memory.decks
+	c.voice.dialogue.last=memory.last
+	if index!=0:
+		memory.house=index-1
+		memory.place=0
 	saved=c.origin.transform
 	var camera:Camera3D=c.get_viewport().get_camera_3d()
 	previous_view=camera.transform
@@ -85,6 +87,7 @@ func enter(c,index:int):
 	add_child(actor)
 	if not actor.setup(): return false
 	add_child(room)
+	add_child(props)
 	camera.add_child(caption)
 	caption.position=Vector3(0,-.31,-1.08)
 	caption.font_size=33
@@ -94,20 +97,32 @@ func enter(c,index:int):
 	caption.render_priority=5
 	caption.width=1440
 	caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	switch(c,index)
+	switch(c,memory.place)
 	return true
 
 func switch(c,index:int):
+	var first:=mode<0
 	var woke:=mode==4
+	props.clear()
+	proposal=""
+	restock=""
+	invite_time=0.
+	next_action=randf_range(13.,22.)
+	launch=-1.
+	height=0.
 	mode=posmod(index,5)
+	memory.place=mode
+	memory.record("enter" if first else "place",PLACES[mode])
 	for n in room.get_children(): n.free()
 	build(c)
 	var life=actor.motion.life
 	life.touch.reset()
 	life.home_pose=mode
+	life.reach_out=0.
+	life.reading=false
+	life.mood=memory.mood
 	life.asleep=false
 	sleepy=false
-	quiet=false
 	clock=0.
 	queued=""
 	conversation=""
@@ -116,7 +131,7 @@ func switch(c,index:int):
 	var yaw:=0.
 	if mode in [1,2]:
 		actor.position=Vector3(-.325,0,-.61)
-		actor.rotation.y=.75 if mode==1 else .21
+		actor.rotation.y=.65 if mode==1 else .16
 		eye=Vector3(.28,1.2,-.43)
 		yaw=1.21
 	elif mode>=3:
@@ -133,7 +148,13 @@ func switch(c,index:int):
 		cam.position=eye
 		cam.rotation=Vector3(0,yaw,0)
 	c.voice.silence()
-	say(c,"wake" if woke and mode!=4 else OPEN[mode])
+	var greeting:String="wake" if woke and mode!=4 else OPEN[mode]
+	if first and memory.visits>1 and mode!=4:
+		greeting="welcome_back"
+		if memory.page>0 and memory.page<5: greeting="return_book"
+		elif "take" in memory.recent: greeting="return_soda"
+		elif "hug" in memory.recent: greeting="return_hug"
+	say(c,greeting)
 
 func say(c,event:String):
 	if c.voice.talking:
@@ -141,6 +162,8 @@ func say(c,event:String):
 		return
 	queued=""
 	status=c.voice.line(event,actor.motion.life,c.history.voice_on())
+	memory.record(event,status)
+	actor.motion.life.mood=memory.mood
 	wait=maxf(3.1,status.length()*.077)
 	silence=randf_range(25.,45.)
 	if event in ["story","hard"]: conversation=event
@@ -153,10 +176,78 @@ func input(c,code:int):
 	elif code==0 or code==3:
 		if mode==4:
 			switch(c,3)
+		elif proposal!="":
+			var chosen:=proposal
+			proposal=""
+			if code==3:
+				say(c,"decline")
+			else:
+				memory.record("accepted",chosen)
+				match chosen:
+					"invite_sofa": switch(c,1)
+					"invite_rest": switch(c,3)
+					"invite_hug":
+						invite_time=6.
+						say(c,"gentle")
+					"invite_read": start_reading(c)
+					"invite_soda":
+						conversation="drink"
+						wait=9.
+		elif conversation=="drink":
+			conversation=""
+			memory.drink="Pepsi" if code==0 else "Coca-Cola"
+			props.soda(memory.drink,true)
+			say(c,"offer")
+		elif props.stage=="book":
+			if code==3: props.clear()
+			else: read_next(c)
 		elif conversation=="hard": say(c,"comfort")
 		elif conversation=="story": say(c,"laugh" if code==3 else "listen")
 		else: say(c,"hard" if code==3 else "story")
-	elif code==6 and not c.active: quiet=not quiet
+	elif code==6:
+		if mode==4: return
+		if props.stage=="book": props.clear()
+		elif mode in [1,2,3]: start_reading(c)
+	elif code==7 and mode<3:
+		props.clear()
+		proposal=""
+		conversation="drink"
+		say(c,"invite_soda")
+
+func start_reading(c):
+	proposal=""
+	conversation=""
+	props.book(c)
+	if memory.page>=5: memory.page=0
+	read_next(c)
+
+func read_next(c):
+	if c.voice.talking:
+		reading=.4
+		return
+	if memory.page>=5:
+		props.clear()
+		say(c,"book_end")
+		return
+	var key:String=["read","page_b","page_c","page_d","page_e"][memory.page]
+	memory.page+=1
+	say(c,key)
+	reading=wait+3.2
+
+func jump(y:float,dt:float)->bool:
+	jump_delay=maxf(0.,jump_delay-dt)
+	if height==0.: height=y
+	if launch<0.:
+		if y-height>.105 and jump_delay<=0.: launch=0.
+		else: height=lerpf(height,y,1.-exp(-dt*2.6))
+	else:
+		launch+=dt
+		if launch>.87 or y<height+.045:
+			var ok:=launch>.115 and launch<.86 and y<height+.045
+			launch=-1.
+			if ok: jump_delay=5.
+			return ok
+	return false
 
 func tick(c,dt:float):
 	var life=actor.motion.life
@@ -164,40 +255,89 @@ func tick(c,dt:float):
 	clock+=dt
 	wait-=dt
 	silence-=dt
+	pending-=dt
+	invite_time-=dt
+	next_action-=dt
 	if c.active and mode==0:
 		var stick:Vector2=c.right_hand.get_vector2("primary")
 		if stick.length()>.22:
-			var delta:=Vector3(stick.x,0,-stick.y)*minf(dt,.05)*.76
+			var delta:=Vector3(stick.x,0,-stick.y)*minf(dt,.05)*.8
 			var next:Vector3=cam.global_position+delta
-			if Vector2(next.x,next.z).length()>.30 and absf(next.x)<1.55 and next.z>-.94 and next.z<2.2: c.origin.position+=delta
+			var width:=.48 if memory.house==0 else 1.65
+			if Vector2(next.x,next.z).length()>.30 and absf(next.x)<width and next.z>-.93 and next.z<1.32: c.origin.position+=delta
+	var points:=[Vector3.INF,Vector3.INF]
+	var closed:=[false,false]
+	var viewer:Vector3=actor.skeleton.to_local(cam.global_position)
 	if c.active:
 		c.player_hands.sample(c.history.hands_on())
-		var points:=[Vector3.INF,Vector3.INF]
 		for i in range(2):
 			if c.player_hands.valid[i]:
 				points[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
-		life.touch.update(actor,minf(dt,.05),points,c.player_hands.closed,actor.skeleton.to_local(cam.global_position))
+				closed[i]=c.player_hands.closed[i]
+		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
 		if life.touch.response!="" and mode!=4:
+			proposal=""
+			if life.touch.hugging or life.touch.caress>0.: props.clear()
+			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
+	if mode==0 and jump(cam.global_position.y,dt) and not life.touch.hugging:
+		say(c,"jump" if memory.jumps==0 or randf()<.54 else "again")
+	if proposal!="" and pending<0.: proposal=""
+	if mode!=4 and not c.voice.talking and wait<0.:
+		decay+=dt
+		if decay>10.:
+			decay=0.
+			memory.mood=lerpf(memory.mood,.26,.085)
+			life.mood=memory.mood
 	if not c.voice.talking:
 		if queued!="": say(c,queued)
 		elif mode==4 and clock>4.:
 			life.asleep=true
 			sleepy=true
-		elif silence<=0. and mode!=4 and not quiet and not life.touch.active and conversation=="": say(c,"quiet" if mode==3 else "story")
+		elif props.stage=="book":
+			reading-=dt
+			if reading<=0.: read_next(c)
+		elif mode!=4 and not life.touch.active and proposal=="" and conversation=="" and props.stage=="" and wait<0.:
+			if restock!="":
+				props.soda(restock,false)
+				restock=""
+			elif next_action<=0.:
+				next_action=randf_range(24.,42.)
+				if memory.mood<-.34 and randf()<.42: say(c,"quiet")
+				elif mode==2 and randf()<.49: props.soda(memory.drink,false)
+				elif mode==1 and randf()<.24: start_reading(c)
+				else:
+					proposal=memory.suggest(mode)
+					say(c,proposal)
+					pending=15.
+			elif silence<=0.: say(c,"quiet" if mode==3 else "story")
 	c.voice.follow(dt,actor,"",false,c.history.voice_on())
 	if not c.voice.talking and c.history.sound_on(): c.breath_player.follow(fposmod(clock/5.,1.),5.,0,true)
 	else: c.breath_player.silence()
+	life.reading=props.stage=="book"
+	life.reach_out=lerpf(life.reach_out,1. if invite_time>0. and not life.touch.active else 0.,1.-exp(-dt*5.))
 	actor.apply_pose(0,0.,0,dt)
+	var result:=props.animate(actor,dt,points,closed,viewer)
+	if result=="take":
+		restock=memory.drink
+		say(c,"take")
+	elif result=="sip": say(c,"sip")
+	elif result!="": memory.record(result)
 	var prompt:="A  Поговорить    Y  Как ты?"
 	if conversation=="hard": prompt="A  Поддержать"
 	if conversation=="story": prompt="A  Выслушать    Y  Пошутить"
+	if conversation=="drink": prompt="A  Пепси    Y  Кола"
+	if proposal!="": prompt="A  Давай    Y  Позже"
+	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
+	if props.stage=="offer": prompt="Возьми банку хватом или щипком"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
-	caption.text=(status if wait>0. or c.voice.talking else "")+"\n"+(help if clock<9. or conversation!="" or wait>0. else "")
+	var info:=clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
+	caption.text=(status if wait>0. or c.voice.talking else "")+"\n"+(help if info else "")
 	if sleepy: caption.text=""
 
 func leave(c):
+	memory.record("exit")
 	c.voice.silence()
 	c.breath_player.silence()
 	if c.player_hands: c.player_hands.sample(false)

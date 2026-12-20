@@ -164,7 +164,8 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
-	if asleep: aim=Vector2.ZERO
+	if reading: aim=Vector2(.082*sin(time*3.),-.32)
+	elif asleep: aim=Vector2.ZERO
 	elif feeling==10 and duration>0.: aim.y-=.09
 	look=look.lerp(aim,1.-exp(-dt*34.))
 	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
@@ -213,7 +214,9 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
 	var desired:float=(.86+.043*sin(time*1.72)+.035*sin(time*.71))*(1.-strain)*relaxed
+	if home_pose>=0: desired*=clampf(.65+mood*.53,.08,1.12)
 	if duration>0.: desired=maxf(0.,affect.x)
+	if reading: desired=.18
 	if touch.active: desired=.45 if touch.hugging else .89
 	if feeling==12 and duration>0.: desired=0.
 	if asleep: desired=.06
@@ -251,9 +254,13 @@ var duration:=0.
 var affect:=Vector4.ZERO
 var asleep:=false
 var home_pose:=-1
+var reading:=false
+var reach_out:=0.
+var mood:=.3
 func feel(event:String):
 	var options:Array={
-		"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
+		"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
+		"invite_read":[5,6],"invite_rest":[7,10],"take":[9,5],"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
 		"pat":[6,8],"hold":[2,5,7],"both":[3,9],"cheek":[7,9],"hug":[0,7],
 		"linger":[7],"comfort":[2,7],"listen":[0,5],"night":[10],"wake":[10],
 		"quiet":[4,7],"rest":[7,10],"tea":[5,8],"sofa":[1,2],"release":[0,2],

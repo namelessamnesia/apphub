@@ -110,10 +110,13 @@ func _draw():
 	var action:="Выбрать"
 	if tab==12:
 		txt("Вечер с Бланш",48,257,42,PAPER,1000,true)
-		for i in range(5):
-			var y:=280+i*77
-			box(48,y,1104,68,SOFT if i==index else CARD,16)
-			txt(preload("res://BlancheHome.gd").PLACES[i],82,y+46,34,MINT if i==index else PAPER,1030,i==index)
+		var homes:=["Продолжить · последнее место","Copperleaf Cottage · дневной свет","Sable Atelier · вечер"]
+		for i in range(3):
+			var y:=280+i*91
+			box(48,y,1104,80,SOFT if i==index else CARD,16)
+			txt(homes[i],82,y+46,34,MINT if i==index else PAPER,1030,i==index)
+		txt("Нажми правый стик для напитков, левый — для книги",52,598,30,PAPER)
+		txt("Стоя · диван · стол · отдых · сон",52,650,30,MUTED)
 		txt("Курки меняют место  ·  A / Y — разговор  ·  B — выйти",52,702,28,MUTED)
 		txt("Руки включены" if history.hands_on() else "Для касаний включи руки в разделе «Звук и руки»",52,748,28,MINT)
 		action="К Бланш"

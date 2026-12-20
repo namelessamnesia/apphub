@@ -822,3 +822,9 @@ func at_home(mode:int):
 			var offer:=smoothstep(.35,.96,sin(t*.48+s*1.6))
 			var wrist:=point(side+"Hand")
 			wrist_ik(side,wrist.lerp(Vector3(s*.194,1.12,.30),offer),Vector3(s*.62,-1,-.5),Quaternion(Vector3.RIGHT,-offer*1.28))
+
+	if motion.life.reach_out>.001:
+		for key in ["L","R"]:
+			var s:=1. if key=="L" else -1.
+			var at:Vector3=point(key+"UpperArm")+Vector3(s*.17,-.05,.33)
+			wrist_ik(key,point(key+"Hand").lerp(at,motion.life.reach_out),Vector3(.81*s,-.63,-.24),Quaternion(Vector3.RIGHT,-1.42))

@@ -649,6 +649,7 @@ func button(key,side):
 	if home:
 		if key=="ax_button": home.input(self,0 if side=="right_hand" else 2)
 		elif key=="by_button": home.input(self,2 if side=="right_hand" else 3)
+		elif key=="primary_click": home.input(self,7 if side=="right_hand" else 6)
 		elif key=="trigger_click": home.input(self,4 if side=="right_hand" else 5)
 		return
 	var right=side=="right_hand"
@@ -673,7 +674,7 @@ func button(key,side):
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
 		if home:
-			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6}
+			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6,KEY_D:7}
 			if keys.has(e.keycode): home.input(self,keys[e.keycode])
 			return
 		if workout_mode:
@@ -1328,7 +1329,7 @@ func sync_workout():
 		pose()
 
 func menu_items() -> Array:
-	if menu_tab==12: return range(5)
+	if menu_tab==12: return range(3)
 	var items: Array=[]
 	if menu_tab==10:
 		for date in range(WorkoutSession.CALENDAR):
