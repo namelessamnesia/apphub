@@ -89,6 +89,7 @@ func tension(rig,side: String,ex: int) -> Vector3:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
 	if life and life.study.index>=0:
+		if life.study.transfer.moving(): return Vector3(quad,calf,arm)*.62
 		if life.study.index>=70: return Vector3(quad,calf,arm)*.36
 		if life.study.index>=60: return Vector3(quad,.27*quad,.32*arm)
 		if life.study.index<30: return Vector3(quad,calf,arm)*.28
@@ -135,7 +136,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_head=head
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
-	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and (life.study.index in range(20,30) or life.study.index>=85))
+	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and life.study.on_floor())
 	var reaction:=Quaternion.IDENTITY
 	if life:
 		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)
@@ -149,7 +150,11 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	if not floor_pose:
 		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
 		var head_id: int=rig.bones["Head"]
-		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro*reaction)
+		var overlay:=micro*reaction
+		if life and life.study.transfer.moving():
+			# The outgoing frame already includes the previous gaze correction.
+			overlay=Quaternion.IDENTITY.slerp(overlay,smoothstep(.0,.89,life.study.transfer.progress()))
+		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*overlay)
 		rig.skeleton.force_update_all_bone_transforms()
 	if life and life.study.index<0 and ex==0 and phase==0.: life.touch.pose(rig)
 	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis

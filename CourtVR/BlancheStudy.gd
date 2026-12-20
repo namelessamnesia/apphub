@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Keep the order of the five reference sheets. All targets are in skeleton space.
+# Keep the order of the reference sheets. All targets are in skeleton space.
 const TITLES=[
 	"Стоя|Руки на поясе|Руки скрещены|Руки за спиной|Привет|В сторону|Победа|Готовность|Бедро|Наклон",
 	"Сидя|Нога на ногу|Вперёд|Привет сидя|С опорой сзади|По-турецки|Обнять колени|Ноги вбок|Одно колено|На пятках",
@@ -16,81 +16,152 @@ var age:=0.
 var origin:=Transform3D.IDENTITY
 var bench:MeshInstance3D
 
+const Transfer=preload("res://BlancheTransfer.gd")
+var transfer:=Transfer.new()
+var requested:=-1
+var leaving:=false
+var landing:=false
+
 func select(actor,id:int):
 	if index<0:
 		origin=actor.transform
+		transfer=Transfer.new()
 		bench=MeshInstance3D.new()
 		var box:=BoxMesh.new()
 		box.size=Vector3(.78,.44,.4)
 		bench.mesh=box
-		bench.position=Vector3(0,.22,-.015)
+		bench.visible=false
 		actor.add_child(bench)
+		actor.motion.life.touch.reset()
+	leaving=false
 	index=posmod(id,TITLES.size()*10)
-	bench.visible=index in range(10,14)
-	age=0.
-	actor.motion.life.touch.reset()
-	actor.motion.life.asleep=index==25
+	requested=index
 
-func close(actor):
-	actor.transform=origin
-	actor.motion.life.asleep=false
-	bench.queue_free()
-	index=-1
+func close(_actor):
+	leaving=true
+	requested=Transfer.ROOM
+
+func settled()->bool:
+	return not transfer.moving() and transfer.current==requested
+
+func yaw_for(id:int,seconds:float)->float:
+	var k:=id%10
+	var yaw:=0.
+	if id>=70:
+		yaw=[.32,0.,1.25,-1.2,.03,.12,0.,-.52,-1.4,1.13,.3,-.2,.68,1.13,1.24,.03,-.28,-1.32,1.27,1.22][id-70]
+	elif id>=60:
+		yaw=[.58,-1.38,.37,0.,0.,1.33,-1.13,.35,-.67,1.37][k]
+	elif id>=50:
+		yaw=[1.25,0.,0.,-.65,0.,.14,0.,-1.2,1.23,.52][k]
+		if k==6: yaw+=PI*smoothstep(.46,.98,fposmod(seconds,2.2))+PI*smoothstep(1.43,2.19,fposmod(seconds,2.2))
+	elif id>=30:
+		yaw=[1.15,.8,1.2,0.,PI,2.37,.45,.9,.7*sin(seconds*1.7),.3][k]
+		if id==46: yaw=.72*sin(seconds*2.)
+	elif id>=20: yaw=1.2
+	elif id>=10: yaw=.46
+	return yaw
 
 func tick(actor,dt:float)->String:
-	age+=dt
-	var k:=index%10
-	var yaw:=0.
-	if index>=70:
-		yaw=[.32,0.,1.25,-1.2,.03,.12,0.,-.52,-1.4,1.13,.3,-.2,.68,1.13,1.24,.03,-.28,-1.32,1.27,1.22][index-70]
-	elif index>=60:
-		yaw=[.58,-1.38,.37,0.,0.,1.33,-1.13,.35,-.67,1.37][k]
-	elif index>=50:
-		yaw=[1.25,0.,0.,-.65,0.,.14,0.,-1.2,1.23,.52][k]
-		if k==6: yaw+=PI*smoothstep(.46,.98,fposmod(age,2.2))+PI*smoothstep(1.43,2.19,fposmod(age,2.2))
-	elif index>=30:
-		yaw=[1.15,.8,1.2,0.,PI,2.37,.45,.9,.7*sin(age*1.7),.3][k]
-		if index==46: yaw=.72*sin(age*2.)
-	elif index>=20: yaw=1.2
-	elif index>=10: yaw=.46
-	actor.transform=Transform3D(Basis(Vector3.UP,yaw),Vector3(0,0,-1.15))
+	var life=actor.motion.life
+	var current:=transfer.current
+	if current in range(50,60) and not transfer.moving():
+		var local:=fposmod(age,2.2)
+		landing=local>.31 and local<1.18
+	else: landing=false
+	if not settled() and not transfer.moving() and not landing:
+		var dest:=Transfer.route(current,requested)
+		transfer.prepare(actor,dest,Transfer.frame(dest,yaw_for(dest,0.),origin),dest!=requested)
+		age=0.
+	if transfer.moving():
+		transfer.advance(actor,dt)
+		life.asleep=false
+	else:
+		age+=dt
+		actor.transform=Transfer.frame(current,yaw_for(current,age),origin)
+		life.asleep=current==25
+	bench.visible=transfer.seat>.001
+	if bench.visible:
+		var fixed:=Transfer.frame(10,.46,origin)
+		bench.transform=actor.transform.affine_inverse()*fixed
+		bench.position.y=.22*transfer.seat
+		bench.position.z-=.015
+		bench.scale.y=transfer.seat
 	actor.apply_pose(0,0.,0,dt)
-	return "%02d / 90   %s\nКурки  Листать    A  Группа    Y  Назад"%[index+1,TITLES[index/10].split("|")[k]]
+	if transfer.moving() and transfer.progress()>=1.: transfer.arrive()
+	if leaving and settled():
+		bench.queue_free()
+		index=-1
+		leaving=false
+		return ""
+	var title:String=TITLES[index/10].split("|")[index%10]
+	var prefix:="Переход  " if not settled() else ""
+	if leaving: return "Возвращаюсь"
+	return "%s%02d / %d   %s\nКурки  Листать    A  Группа    Y  Назад"%[prefix,index+1,TITLES.size()*10,title]
 
-func pose(r,_life):
-	var k:=index%10
-	if index>=70:
-		match index:
+func displayed()->int:
+	return transfer.next if transfer.moving() else transfer.current
+
+func on_floor()->bool:
+	return Transfer.low(transfer.current) or Transfer.low(transfer.next)
+
+func pose(r,life):
+	# Intermediate poses are stationary. Reuse their joint targets until
+	# the last frame, when the normal pose solver takes over again.
+	if transfer.moving() and not transfer.target.is_empty() and transfer.progress()<1.:
+		transfer.blend(r)
+		return
+	var id:=displayed()
+	if id==Transfer.ROOM:
+		life.posture.pose(r,life,0.)
+	elif id in [Transfer.TURN_MAT,Transfer.TURN_CHAIR]:
+		sample_pose(r,0)
+	elif id<0:
+		transfer.waypoint(r,id)
+	else:
+		sample_pose(r,id)
+		# Keep the head at the same end of the mat through a back-to-front roll.
+		if id in range(24,30) or id==88:
+			var flip:=Quaternion(Vector3.UP,PI)
+			var hips:Vector3=r.point("Hips")
+			var basis:Basis=r.skeleton.get_bone_global_pose(r.bones.Hips).basis
+			r.skeleton.set_bone_pose_position(r.bones.Hips,flip*hips)
+			r.world_rotation("Hips",flip*basis.get_rotation_quaternion())
+	if transfer.moving(): transfer.blend(r)
+
+func sample_pose(r,id:int):
+	var k:=id%10
+	if id>=70:
+		match id:
 			80: r.animate_extra(14,age/5.,0)
 			82: standing_quad(r)
 			89: r.animate_extra(84,age/5.,0)
-			_: mobility(r,index)
+			_: mobility(r,id)
 		return
-	if index>=60:
+	if id>=60:
 		squat(r,k)
 		return
-	if index>=50:
+	if id>=50:
 		jump(r,k)
 		return
 	var hips:Vector3=r.rest_point("Hips")
 	var q:=Quaternion.IDENTITY
 	var torso:=Vector3(.012*sin(age*1.6),0,0)
-	var run:=index>=40
-	var gait:=index>=30
+	var run:=id>=40
+	var gait:=id>=30
 	var speed:float=([8.,10.,11.,9.,10.,8.,8.,8.,7.,6.] if run else [4.,4.6,6.,5.,5.,4.,4.,3.6,4.,4.])[k]
 	var a:=age*speed
 	var lean:=0.
 	if gait:
 		lean=[.13,.5,.29,.23,.22,.14,.24,.1,.16,-.13][k] if run else .034
 		hips+=Vector3(-.047*sin(a),-.062-.032*cos(2*a),0)
-		if index in [41,49]: hips.y-=.115
-		torso+=Vector3(lean,.13*sin(a),.2*sin(age*2.) if index==46 else 0.)
-	elif index>=20:
+		if id in [41,49]: hips.y-=.115
+		torso+=Vector3(lean,.13*sin(a),.2*sin(age*2.) if id==46 else 0.)
+	elif id>=20:
 		q=Quaternion(Vector3.RIGHT,-PI/2 if k<4 else PI/2)*Quaternion(Vector3.UP,PI/2 if k in [4,5,6] else 0.)
 		hips=Vector3(0,.158 if k in [4,5,6] else .125,.14 if k<4 else -.14)
 		if k==9: torso.x=-.87
 		if k==4: torso.z=-.47
-	elif index>=10:
+	elif id>=10:
 		hips=Vector3(0,.535 if k<4 else (.27 if k==9 else .126),0)
 		torso.x+=[0.,-.08,.37,0.,-.39,.05,.24,.11,.08,0.][k]
 	elif k==7:
@@ -100,7 +171,7 @@ func pose(r,_life):
 	elif k==9: torso.z=-.43
 	var chest:=q*Quaternion.from_euler(torso)
 	var head:=chest*Quaternion(Vector3.UP,-.84 if gait and k==5 else 0.)
-	if index in [27,28]: head*=Quaternion(Vector3.UP,1.22)
+	if id in [27,28]: head*=Quaternion(Vector3.UP,1.22)
 	r.setup_body(hips,q,q.slerp(chest,.6),chest,head)
 	for side in ["L","R"]:
 		var s:=1. if side=="L" else -1.
@@ -114,19 +185,19 @@ func pose(r,_life):
 			var swing:=s*sin(a)
 			var lift:=maxf(0.,s*cos(a))
 			var stride:=.31 if run else .205
-			if index==49: stride*=.64
+			if id==49: stride*=.64
 			foot.z+=stride*swing
 			foot.y+=lift*(.32 if run else .082)
-			if index==47:
+			if id==47:
 				foot.y+=.16*maxf(swing,0.)
 				foot.z+=.09*maxf(swing,0.)
-			if index==48: foot.x-=s*.17*lift
-			if index==46: foot.x+=s*.125
+			if id==48: foot.x-=s*.17*lift
+			if id==46: foot.x+=s*.125
 			rot=Quaternion(Vector3.RIGHT,.58*lift-.19*swing)
 			wrist=Vector3(.25*s,1.18-.17*swing if run else .96+.05*swing*swing,.22-.32*swing if run else .07-.23*swing)
 			angle=-1.32 if run else -.41+.34*swing
-			if index==39 and s>0: wrist=Vector3(.119,1.59,.07)
-		elif index>=20:
+			if id==39 and s>0: wrist=Vector3(.119,1.59,.07)
+		elif id>=20:
 			foot=Vector3(.12*s,-.82,0)
 			wrist=Vector3(.235*s,.016,.04)
 			if k==1 or k==2 and s>0 or k==5:
@@ -153,7 +224,7 @@ func pose(r,_life):
 			knee=q*knee
 			pole=q*pole
 			rot=q
-		elif index>=10:
+		elif id>=10:
 			foot=Vector3(.13*s,.098,.43 if k<4 else .82)
 			knee=Vector3(.2*s,1,1)
 			wrist=hips+Vector3(.15*s,.116,.24)
@@ -199,7 +270,7 @@ func pose(r,_life):
 				9:
 					if s<0: wrist=Vector3(.37,1.84,.07)
 					else: wrist=Vector3(.37,.935,0)
-		if index in [4,13,36] and s>0:
+		if id in [4,13,36] and s>0:
 			wrist=hips+Vector3(.42+.087*sin(6*age),.665,.16)
 			angle=-2.96
 		r.ankle_ik(side,foot,rot,knee,false)

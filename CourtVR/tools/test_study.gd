@@ -12,6 +12,10 @@ func run():
 	var study=life.study
 	for i in 90:
 		study.select(rig,i)
+		for step in 450:
+			if study.settled(): break
+			study.tick(rig,.05)
+		assert(study.settled(),str(i))
 		var lowest:=2.
 		for frame in (130 if i>=70 else 94 if i>=60 else 45):
 			assert(study.tick(rig,.05)!="")
@@ -23,6 +27,10 @@ func run():
 				if not ("Pony" in key): lowest=minf(lowest,p.y)
 		assert(lowest>-.01, str(i)+" below ground "+str(lowest))
 	study.close(rig)
+	for step in 450:
+		if study.index<0: break
+		study.tick(rig,.05)
+	assert(study.index<0)
 	life.tired=true
 	life.sleep_clock=life.next_yawn+1.5
 	life.drowsiness(.01,false)

@@ -155,12 +155,13 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		near_time=9.
 	affection=maxf(0.,affection-dt*.35)
 	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
-	respond(dt,face_cues.strength<.08 and (home_pose<0 or (mood>-.15 and not occupied and not tired)) and not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	respond(dt,not study.transfer.moving() and face_cues.strength<.08 and (home_pose<0 or (mood>-.15 and not occupied and not tired)) and not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
 	var aim:=Vector2(atan2(target.x,target.z),atan2(target.y,target.z)) if present else Vector2.ZERO
 	aim=aim.clamp(Vector2(-.42,-.21),Vector2(.42,.21))
+	if study.transfer.moving(): aim=aim*.31+study.transfer.look_ahead()
 	if working: aim=aim.lerp(Vector2(0.,-.066),.24+.43*effort)
 	aim+=Vector2(glance_x if beat>=0. else 0.,-.024*fatigue)
 	var depth:=target.z if present else 4.
@@ -237,7 +238,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		var sign_x:=1. if i==0 else -1.
 		rings[i].transform=h*Transform3D(Basis.from_euler(Vector3(-sway.x,.49*sign_x,sway.y)),Vector3(sign_x*.068,.044,.009))
 	locks.transform=h*Transform3D(Basis.from_euler(Vector3(sway.x*.059,0.,sway.y*.067)),Vector3.ZERO)
-	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS and study.index not in range(20,30) and study.index<85
+	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS and not study.on_floor()
 	var strain:=clampf(.64*m.exertion+.62*fatigue,0.,1.)
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.54-.46*cos(TAU*(cycle-.19))),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
