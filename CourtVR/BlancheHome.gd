@@ -32,6 +32,11 @@ var restock:=""
 var invite_time:=0.
 var approach:=preload("res://BlancheApproach.gd").new()
 var reading:=0.
+var visitors:=preload("res://HomeVisitors.gd").new()
+var balls:=preload("res://HomeBallGame.gd").new()
+var house_menu:=false
+var house_item:=0
+var pending_ball:=-1
 var together:=preload("res://BlancheTogether.gd").new()
 var routine:=preload("res://BlancheRoutine.gd").new()
 var next_action:=0.
@@ -154,7 +159,11 @@ func advance_walk(c,dt:float):
 		shade.hide()
 		caption.text=""
 		if mode!=0: foley(c,3,actor.point("Hips"))
-		say(c,arrival)
+		if pending_ball>=0:
+			balls.start(self,pending_ball)
+			pending_ball=-1
+			wait=0.
+		else: say(c,arrival)
 
 func enter(c,index:int):
 	memory.enabled=DisplayServer.get_name()!="headless"
@@ -231,6 +240,7 @@ func switch(c,index:int):
 	memory.record("enter" if first else "place",PLACES[mode])
 	for n in room.get_children(): n.free()
 	build(c)
+	balls.arrange(self)
 	var life=actor.motion.life
 	life.touch.reset()
 	life.home_pose=mode
@@ -394,7 +404,72 @@ func pair_input(c,code:int):
 						routine.preview("book")
 						start_activity(c)
 
+func open_house(c):
+	c.voice.silence()
+	room_breath.stop()
+	routine.cancel()
+	browsing=false
+	house_menu=true
+	wait=0.
+	queued=""
+	together.panel=""
+
+func house_input(c,code:int):
+	if code==2:
+		c.close_home()
+		return
+	if code==3 or code==10:
+		house_menu=false
+		return
+	if code==7:
+		house_menu=false
+		together.open(memory)
+		return
+	if code in [4,5,8,9]:
+		house_item=posmod(house_item+(1 if code in [4,9] else -1),15)
+	if code!=0: return
+	if house_item>=13:
+		var key:="visits_on" if house_item==13 else "dark_on"
+		memory.moments[key]=not memory.moments.get(key,true)
+		memory.record("house_setting",key)
+		return
+	house_menu=false
+	if house_item<5:
+		if mode!=0:
+			pending_ball=house_item
+			move_to(c,0)
+		else: balls.start(self,house_item)
+	else: visitors.begin(self,c,house_item-5)
+
+func house_caption()->String:
+	var title:=""
+	if house_item<5: title="Мяч · "+balls.LABELS[house_item]
+	elif house_item<13: title=("Позвать · " if house_item<10 else "Погасить свет · ")+visitors.NAMES[house_item-5]
+	else:
+		var key:="visits_on" if house_item==13 else "dark_on"
+		title=("Гости" if house_item==13 else "Отключения света")+" · "+("Вкл" if memory.moments.get(key,true) else "Выкл")
+	return "Дом  %d / 15   ‹ %s ›\nКурки  Листать    A  Выбрать    Y  Закрыть"%[house_item+1,title]
+
 func input(c,code:int):
+	if house_menu:
+		house_input(c,code)
+		return
+	if visitors.id>=0:
+		visitors.input(self,c,code)
+		return
+	if balls.index>=0:
+		if code==2: c.close_home()
+		elif code==3: balls.finish(self)
+		elif code==0:
+			var eye:Camera3D=c.get_viewport().get_camera_3d()
+			balls.guided(actor.skeleton.to_local(eye.global_position))
+		return
+	if browsing and code==10 and not travel and mode!=4:
+		open_house(c)
+		return
+	if together.panel=="album" and code==7:
+		open_house(c)
+		return
 	if together.panel!="" or together.quiet>0.:
 		pair_input(c,code)
 		return
@@ -431,6 +506,7 @@ func input(c,code:int):
 				4,5: study.select(actor,study.index+(1 if code==4 else -1))
 				3,10: study.close(actor)
 			return
+		if code==10 and balls.left_near: return
 		if code==10 and phone.phase=="" and props.stage in ["","down"] and not actor.motion.life.touch.active:
 			c.voice.silence()
 			room_breath.stop()
@@ -608,6 +684,15 @@ func tick(c,dt:float):
 		return
 	var life=actor.motion.life
 	var cam:Camera3D=c.get_viewport().get_camera_3d()
+	if house_menu:
+		actor.apply_pose(0,0.,0,dt)
+		caption.text=house_caption()
+		return
+	if visitors.id>=0:
+		visitors.tick(self,c,dt,to_local(cam.global_position))
+		c.voice.follow(dt,actor,"",false,c.history.voice_on())
+		actor.apply_pose(0,0.,0,dt)
+		return
 	if together.panel!="":
 		life.occupied=false
 		life.reading=false
@@ -633,6 +718,18 @@ func tick(c,dt:float):
 			if c.player_hands.valid[i]:
 				points[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
 				closed[i]=c.player_hands.closed[i]
+	var available:bool=(mode<4 and not life.touch.active and not browsing and pending_line=="" and queued=="" and not life.asleep
+		and not c.voice.talking and wait<=0. and phone.phase=="" and props.stage=="" and proposal=="" and not sleepy
+		and conversation=="" and interrupted=="" and story_id<0 and cool<=0. and together.quiet<=0.
+		and invite_time<=0. and approach.phase==0. and approach.weight==0. and routine.action=="" and routine.after_walk=="")
+	if balls.index<0 and c.active:
+		balls.pickup(self,c,points,closed,available,-cam.global_basis.z)
+		if travel: return
+	if balls.index>=0:
+		balls.tick(self,c,points,closed,viewer,dt)
+		c.voice.follow(dt,actor,"",false,c.history.voice_on())
+		return
+	if c.active:
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
 		if life.touch.response!="" and together.quiet>0.:
 			memory.record(life.touch.response)
@@ -721,6 +818,10 @@ func tick(c,dt:float):
 			decay=0.
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
+	var visitor_id:=visitors.due(memory,mode,dt,available and not life.touch.active and senses.visible and not senses.close and not c.voice.talking and wait<=0. and phone.phase=="" and memory.due_line()=="" and together.due(memory)=="")
+	if visitor_id>=0:
+		visitors.begin(self,c,visitor_id)
+		return
 	update_routine(c,life,dt)
 	if travel or study.index>=0: return
 	if not c.voice.talking:
@@ -840,7 +941,7 @@ func tick(c,dt:float):
 	if phone.friend_id>=0:
 		prompt="Y  Отложить" if phone.phase in ["compose","inbox","record"] else ""
 	if phone.phase=="news": prompt="A  Расскажи    Y  Потом"
-	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›   A  Спросить   R3 / D  Вдвоём   Y  Закрыть"
+	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›   A  Спросить   R3 / D  Вдвоём   L хват / P  Дом   Y  Закрыть"
 	if interrupted!="": prompt="A  Продолжить"
 	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
@@ -855,6 +956,8 @@ func tick(c,dt:float):
 	if sleepy: caption.text=""
 
 func leave(c):
+	if visitors.id>=0: visitors.stop(self)
+	if balls.index>=0: balls.finish(self)
 	memory.record("exit")
 	c.voice.nearness=0.
 	c.voice.off_axis=0.

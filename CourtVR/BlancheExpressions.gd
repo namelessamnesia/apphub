@@ -269,6 +269,9 @@ func choose(event:String,life)->int:
 	var low:bool=life.mood<-.18 or life.tired
 	var close:bool=history!=null and history.affection>=3
 	var supported:bool=history!=null and ("comfort" in history.recent or "hug" in history.recent)
+	if event.begins_with("visitor_"):
+		return 33 if int(event.get_slice("_",1))>=5 else 14
+	if event.begins_with("ball_"): return 16 if event=="ball_miss" else 12
 	if event.begins_with("us_"):
 		if event in ["us_pause","us_quiet","us_night"]: return 15 if not low else 4
 		var part:=event.get_slice("_",1)
