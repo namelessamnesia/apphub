@@ -21,6 +21,44 @@ const DAYS = [
 	["Стабильность корпуса", [2,4,17,15,25,9,23,13]],
 	["Йога сидя", [89,90,91,92,93]]
 ]
+# Stable keys 0..14 are the original free plans. Course history uses 15..50.
+const COURSE_START=15
+const WEEKS=12
+const COURSE_COUNT=WEEKS*3
+const CALENDAR=WEEKS*7
+const THEMES=["Грудь и плечи","Спина и лопатки","Ноги и баланс"]
+# Bodyweight demonstrator variants. Every fourth week has a shorter sequence.
+const ROTATION=[
+	[[3,11,16,6,15,86],[3,18,61,25,85],[2,4,0,1,82,88]],
+	[[3,11,12,6,8,87],[2,18,61,62,15,84],[2,4,0,5,9,88]],
+	[[3,11,16,6,8,25,86],[3,17,18,61,25,62,85],[2,4,5,0,9,1,88]],
+	[[3,11,12,14],[3,18,25,84],[2,4,1,10]]
+]
+
+static func course_id(calendar_index:int)->int:
+	var slot:=[0,2,4].find(calendar_index%7)
+	return -1 if slot<0 else COURSE_START+3*int(calendar_index/7)+slot
+
+static func calendar_day(id:int)->int:
+	var slot:=id-COURSE_START
+	return int(slot/3)*7+2*(slot%3)
+
+static func plan_for(id:int)->Array:
+	if id<COURSE_START: return DAYS[id]
+	var slot:=id-COURSE_START
+	var week:=int(slot/3)
+	var focus:=slot%3
+	return [THEMES[focus],ROTATION[week%4][focus]]
+
+static func plan_name(id:int)->String:
+	if id<COURSE_START: return DAYS[id][0]
+	return "День %d · %s"%[calendar_day(id)+1,plan_for(id)[0]]
+
+static func next_training(index:int)->int:
+	for i in range(index+1,CALENDAR):
+		if course_id(i)>=0: return i
+	return -1
+
 const FLOOR_IDS = [6,7,8,9,12,13,15,16,17,18,23,24,25,28,42,62,81,87,19,20,21,22,26,27,32,38,39,40,41,43,44,45,46,47,57,59,61,84,86,88]
 static func seated(id: int) -> bool:
 	return id>=89 and id<=93
@@ -97,7 +135,7 @@ func begin_day(index: int):
 	day=index
 	program=true
 	standing=index in [0,7,8,9]
-	plan=DAYS[index][1].duplicate()
+	plan=plan_for(index)[1].duplicate()
 	position=0
 	exercise=plan[0]
 	total_finished=0

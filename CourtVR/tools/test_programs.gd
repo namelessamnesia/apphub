@@ -49,13 +49,15 @@ func run():
 	c.move_tab(1)
 	assert(c.menu_tab==7)
 	c.move_tab(1)
+	assert(c.menu_tab==10)
+	c.move_tab(1)
 	assert(c.menu_tab==5)
 	c.move_menu(-1)
-	assert(c.menu_index==6)
+	assert(c.menu_index==5)
 	c.move_tab(1)
 	assert(c.menu_tab==8)
 	c.move_tab(-1)
-	assert(c.menu_index==6)
+	assert(c.menu_index==5)
 	c.menu_tab=9
 	c.menu_index=0
 	c.select_menu()

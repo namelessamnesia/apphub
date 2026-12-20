@@ -18,7 +18,7 @@ func last_date(day: int) -> String:
 
 func checkpoint(day: int) -> int:
 	var value = _dates.get_value("progress", str(day), 0)
-	if value is int and value > 0 and value < Session.DAYS[day][1].size():
+	if value is int and value > 0 and value < Session.plan_for(day)[1].size():
 		return value
 	return 0
 
@@ -58,7 +58,7 @@ func log_exercise(session: Session, exercise: int, coach: String):
 	var sets := mini(2,int(item.sets)) if session.program else int(item.sets)
 	var sides := 2 if item.side else 1
 	var reps := int(item.lo)*sets*sides if item.metric=="REPS" else 0
-	var title: String = Session.DAYS[session.day][0] if session.day>=0 else ("Стоя" if session.standing else "Всё тело") if session.program else "Свободная"
+	var title: String = Session.plan_name(session.day) if session.day>=0 else ("Стоя" if session.standing else "Всё тело") if session.program else "Свободная"
 	rows.push_front([Time.get_datetime_string_from_system(false,true).left(16),coach,title,item.name,sets,sides,reps,roundi(session.last_work_seconds),session.finished and session.total_finished==session.plan.size() and session.program])
 	if rows.size()>500: rows.resize(500)
 	_dates.set_value("journal","rows",rows)
@@ -102,3 +102,16 @@ func last_day()->int:
 func remember_day(day:int):
 	_dates.set_value("menu","day",clampi(day,0,6))
 	save_failed=_dates.save(_file)!=OK
+
+func course_completed()->int:
+	var count:=0
+	for id in range(Session.COURSE_START,Session.COURSE_START+Session.COURSE_COUNT):
+		if not last_date(id).is_empty(): count+=1
+	return count
+
+func next_course_day()->int:
+	var first:=-1
+	for id in range(Session.COURSE_START,Session.COURSE_START+Session.COURSE_COUNT):
+		if checkpoint(id)>0: return Session.calendar_day(id)
+		if first<0 and last_date(id).is_empty(): first=Session.calendar_day(id)
+	return first if first>=0 else Session.CALENDAR-1

@@ -2,8 +2,8 @@ extends Control
 
 const Session=preload("res://WorkoutSession.gd")
 const CATALOG=Session.CATALOG
-const ORDER=[7,5,8,0,1,2,3,4,6,9]
-const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал"]
+const ORDER=[7,10,5,8,0,1,2,3,4,6,9]
+const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель"]
 const INK=Color("0b1921")
 const PAPER=Color("f2f8f7")
 const MUTED=Color("aac3cc")
@@ -61,7 +61,7 @@ func refresh(host):
 	coach=host.COACHES[host.coach]
 	venue=host.COURTS[host.place]
 	profile=host.graphics.profile()
-	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9] and items[index]>=0 else ""
+	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10] and items[index]>=0 else ""
 	var previous_tab:=7 if not sprite.visible else displayed_tab
 	displayed_tab=tab
 	sprite.visible=true
@@ -102,12 +102,14 @@ func _draw():
 	txt(coach if tab!=6 else "Йога",882,68,34,MINT,262,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	var t:=ORDER.find(tab)
 	box(48,104,1104,88,CARD)
-	txt("‹  "+TITLES[ORDER[posmod(t-1,10)]],78,160,32,MUTED,293)
+	txt("‹  "+TITLES[ORDER[posmod(t-1,ORDER.size())]],78,160,32,MUTED,293)
 	box(390,112,420,72,SOFT,14)
 	txt(TITLES[tab],390,162,38,PAPER,420,true,HORIZONTAL_ALIGNMENT_CENTER)
-	txt(TITLES[ORDER[(t+1)%10]]+"  ›",825,160,32,MUTED,297,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(TITLES[ORDER[(t+1)%ORDER.size()]]+"  ›",825,160,32,MUTED,297,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var action:="Выбрать"
-	if tab==5:
+	if tab==10:
+		action=course()
+	elif tab==5:
 		action=week()
 	elif tab==9:
 		journal()
@@ -200,3 +202,47 @@ func journal():
 		txt("%s   ·   %d подх.   ·   %d с   ·   %d повт."%[row[2],row[4],row[7],row[6]],48,570,33)
 	txt("Звуки движения    %s    ·    %s"%["вкл" if history.movement_on() else "выкл","Правый хват" if vr else "S"],48,683,32,MUTED)
 	txt("Ошибка записи" if history.save_failed else "По таймеру упражнения",48,741,28,SUN if history.save_failed else MUTED)
+
+func course()->String:
+	var week_index:=int(index/7)
+	var base:=week_index*7
+	var done:int=history.course_completed()
+	var day:=Session.course_id(index)
+	txt("Неделя %d / 12"%[week_index+1],48,251,36,PAPER,360,true)
+	txt(("Курки" if vr else "Q / R")+" меняют неделю",404,249,26,MUTED,409)
+	txt("%d / 36 занятий"%done,812,249,29,MINT,340,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	box(48,270,1104,7,SOFT,3)
+	if done>0: box(48,270,1104.*done/36.,7,MINT,3)
+	for i in range(7):
+		var x:=48+159*i
+		var key:=Session.course_id(base+i)
+		var chosen:=index==base+i
+		var badge:="Отдых" if key<0 else "Занятие"
+		if key>=0 and history.checkpoint(key)>0: badge="Пауза"
+		elif key>=0 and history.last_date(key)!="": badge="Готово"
+		box(x,301,150,101,MINT if chosen else CARD)
+		txt("%s  %02d"%[["Пн","Вт","Ср","Чт","Пт","Сб","Вс"][i],base+i+1],x,344,30,INK if chosen else PAPER,150,true,HORIZONTAL_ALIGNMENT_CENTER)
+		txt(badge,x,381,24,INK if chosen else MUTED if key<0 else MINT,150,false,HORIZONTAL_ALIGNMENT_CENTER)
+	if day<0:
+		txt("День отдыха",48,500,53,PAPER,1080,true)
+		var following:=Session.next_training(index)
+		if following<0:
+			txt("Курс пройден" if done==36 else "Конец расписания  ·  Осталось занятий %d"%(36-done),48,581,34,MINT)
+			return "К началу" if done==36 else "К пропущенному занятию"
+		txt("Дальше   ·   "+Session.plan_name(Session.course_id(following)),48,580,35,MINT)
+		txt("В этот день нет обязательной тренировки.",48,665,31,MUTED)
+		return "К дню %d"%(following+1)
+	var plan:Array=Session.plan_for(day)[1]
+	var pos:int=history.checkpoint(day)
+	txt(Session.plan_for(day)[0],48,466,44,PAPER,690,true)
+	txt(["Вводная","Основная","Полная","Облегчённая"][week_index%4]+"   /   %d упр."%plan.size(),740,460,27,MUTED,412,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in range(plan.size()):
+		var y:=484+40*i
+		var item:Dictionary=CATALOG[plan[i]]
+		if i==pos: box(48,y,1104,40,CARD,9)
+		txt("%02d"%(i+1),71,y+30,26,MINT if i==pos else MUTED,61)
+		txt(item.name,144,y+30,28,MUTED if i<pos else PAPER,754)
+		txt(dose(item,true),908,y+30,27,MINT if i==pos else MUTED,219,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	if pos: return "Продолжить %d/%d    ·    %s заново"%[pos+1,plan.size(),"Правый хват" if vr else "S"]
+	return ("Повторить" if history.last_date(day)!="" else "Выбрать")+" день %d"%(index+1)
+

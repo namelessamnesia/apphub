@@ -550,8 +550,8 @@ func _ready():
 	if "--photos" in OS.get_cmdline_user_args():
 		photos()
 	if workout_mode:
-		menu_tab=5
-		menu_index=history.last_day()
+		menu_tab=10
+		menu_index=history.next_course_day()
 		toggle_catalog()
 	if DisplayServer.get_name()=="headless":
 		if not test_workouts():
@@ -693,13 +693,14 @@ func command(code):
 		if menu_open:
 			if code==0: select_menu()
 			elif code==6 and menu_tab==9: history.toggle_movement()
-			elif code==6 and menu_tab in [5,6,8] and menu_items()[menu_index]<=-3 and history.checkpoint(-3-menu_items()[menu_index])>0: select_menu(true)
+			elif code==6 and menu_tab in [5,6,8,10] and menu_items()[menu_index]<=-3 and history.checkpoint(-3-menu_items()[menu_index])>0: select_menu(true)
 			elif code==2: toggle_catalog()
 			elif code==3:
 				place=[5,2,3,4,6,1,7,8,0][place]
 				court()
 			elif code in [4,5]:
 				if menu_tab==7: turn+=PI/4 if code==4 else -PI/4
+				elif menu_tab==10: move_menu(7 if code==4 else -7)
 				else: move_menu(1 if code==4 else -1)
 			return
 		match code:
@@ -1026,7 +1027,7 @@ func photos():
 	var encoded_week=Marshalls.raw_to_base64(week_image.save_jpg_to_buffer(.62))
 	for n in range(0,encoded_week.length(),3000): print("WEEK_VIEW "+encoded_week.substr(n,3000))
 	DirAccess.make_dir_recursive_absolute("/tmp/photos/menu")
-	for page in [8,4,9]:
+	for page in [10,8,4,9]:
 		menu_tab=page
 		menu_index=0
 		for frame in range(3): await get_tree().process_frame
@@ -1275,6 +1276,11 @@ func sync_workout():
 
 func menu_items() -> Array:
 	var items: Array=[]
+	if menu_tab==10:
+		for date in range(WorkoutSession.CALENDAR):
+			var id:=WorkoutSession.course_id(date)
+			items.append(-3-id if id>=0 else 0)
+		return items
 	if menu_tab==9: return range(maxi(1,history.results().size()))
 	if menu_tab==8: return [-10,-11,-12,-13,-14,-15,-16]
 	if menu_tab==6: items.append(-3-WorkoutSession.YOGA_PLAN)
@@ -1300,6 +1306,8 @@ func toggle_catalog():
 	menu_open=not menu_open
 	set_dashboard(menu_open)
 	if menu_open:
+		if menu_tab==10 and session.finished and session.day>=WorkoutSession.COURSE_START:
+			menu_index=history.next_course_day()
 		if menu_tab==7: menu_index=YOGA_COACH if WorkoutSession.seated(session.item().demo) else coach
 		session.paused=true
 		menu_ready=false
@@ -1322,7 +1330,8 @@ func move_tab(step: int):
 	var order=preload("res://TrainingMenu.gd").ORDER
 	remembered[menu_tab]=menu_index
 	menu_tab=order[posmod(order.find(menu_tab)+step,order.size())]
-	menu_index=coach if menu_tab==7 else clampi(remembered.get(menu_tab,0),0,menu_items().size()-1)
+	var initial:int=history.next_course_day() if menu_tab==10 else history.last_day() if menu_tab==5 else 0
+	menu_index=coach if menu_tab==7 else clampi(remembered.get(menu_tab,initial),0,menu_items().size()-1)
 	rig.visible=false
 
 func select_menu(restart: bool = false):
@@ -1331,12 +1340,16 @@ func select_menu(restart: bool = false):
 		return
 	if menu_tab==7:
 		if menu_index<YOGA_COACH: coach=menu_index
-		menu_tab=6 if menu_index==YOGA_COACH else 5
-		menu_index=0 if menu_tab==6 else remembered.get(5,history.last_day())
+		menu_tab=6 if menu_index==YOGA_COACH else 10
+		menu_index=0 if menu_tab==6 else remembered.get(10,history.next_course_day())
 		rig.visible=false
 		play_cue(660.)
 		return
 	var selected: int = menu_items()[menu_index]
+	if menu_tab==10 and selected==0:
+		menu_index=WorkoutSession.next_training(menu_index)
+		if menu_index<0: menu_index=0 if history.course_completed()==36 else history.next_course_day()
+		return
 	if menu_tab==5: history.remember_day(menu_index)
 	if selected<=-3: history.start_day(session,-3-selected,restart)
 	elif selected<0: session.begin_intro(selected==-2)
@@ -1452,7 +1465,7 @@ func workout_process(dt: float):
 	if session.day>=0:
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
 		if session.day>=7:
-			top_line="БЛАНШ • %s • %d/%d"%[WorkoutSession.DAYS[session.day][0],session.position+1,session.plan.size()]
+			top_line="БЛАНШ • %s • %d/%d"%[WorkoutSession.plan_name(session.day),session.position+1,session.plan.size()]
 		if session.finished:
 			state="Итог %d/%d • %s повторить • X меню"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
 		if history.save_failed:

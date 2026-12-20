@@ -43,6 +43,8 @@ jobs:
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
           grep -q COURT_OK /tmp/check
           grep -q PROFILES_OK /tmp/check
+          timeout 40s /tmp/godot --headless --xr-mode off --path . -s tools/test_course.gd > /tmp/course-check 2>&1
+          grep COURSE_OK /tmp/course-check
           grep -q BLANCHE_OK /tmp/check
           grep -q STADIUM_OK /tmp/check
           grep -q WORKOUT_OK /tmp/check
