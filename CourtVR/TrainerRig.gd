@@ -1,6 +1,8 @@
 extends Node3D
 ## Imported trainer: shared deforming mesh, planted feet and a two-segment ponytail.
 const MODEL = "res://assets/blanche.gltf"
+var blend_from:Array[Quaternion]=[]
+var blend_time:=0.
 var gear
 var skeleton: Skeleton3D
 var bones := {}
@@ -35,6 +37,9 @@ func setup(sport: bool=false, nika: bool=false) -> bool:
 			if not bones.has(side + part):
 				return false
 	if not motion.setup(model): return false
+	if not motion.sport:
+		motion.life=preload("res://BlancheLife.gd").new()
+		motion.life.setup(self)
 	gear=preload("res://TrainingGear.gd").new()
 	add_child(gear)
 	ready_model = true
@@ -87,11 +92,29 @@ func leg(side: String, target: Vector3, foot_rot: Quaternion, amount: float) -> 
 	targets[foot] = target
 	toe_targets[toe] = rest_point(toe)
 
+# Blend the upper body between compatible standing demonstrations only.
+# Foot IK and exercise-specific equipment constraints stay authoritative.
+func begin_change(next:int):
+	blend_from.clear()
+	const FREE=[0,1,2,3,4,5,10,11,14,82,83,94]
+	if not motion.last_id in FREE or not next in FREE or next==motion.last_id: return
+	for i in range(skeleton.get_bone_count()):
+		blend_from.append(skeleton.get_bone_pose_rotation(i))
+	blend_time=0.
+
 func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0.0) -> void:
 	if not ready_model: return
 	gear.begin()
 	primary_pose(exercise,phase,active_side)
 	gear.finish()
+	if not blend_from.is_empty():
+		blend_time+=clampf(dt,0.,.06)
+		var t:=smoothstep(0.,.42,blend_time)
+		for key in ["Spine","Chest","Neck","Head","LCollar","RCollar","LUpperArm","RUpperArm","LForearm","RForearm","LHand","RHand"]:
+			var i:int=bones[key]
+			skeleton.set_bone_pose_rotation(i,blend_from[i].slerp(skeleton.get_bone_pose_rotation(i),t))
+		skeleton.force_update_all_bone_transforms()
+		if t>=1.: blend_from.clear()
 	motion.update(self,exercise,active_side,phase,dt)
 
 func primary_pose(exercise: int, phase: float, active_side: int) -> void:
@@ -111,7 +134,10 @@ func primary_pose(exercise: int, phase: float, active_side: int) -> void:
 	var lift := t if exercise == 1 else 0.0
 	var foot_rot := Quaternion(Vector3.RIGHT, 0.43 * lift)
 	skeleton.reset_bone_poses()
-	var delta := Vector3(0, -0.275 * squat, -0.215 * squat)
+	var bias:=0.
+	if motion.life:
+		bias=.008*sin(motion.age*1.25)*squat
+	var delta := Vector3(bias, -0.275 * squat, -0.215 * squat)
 	if exercise == 1:
 		var ankle := rest_point("LFoot")
 		var toe := rest_point("LToe")
@@ -119,7 +145,7 @@ func primary_pose(exercise: int, phase: float, active_side: int) -> void:
 	skeleton.set_bone_pose_position(bones["Hips"], rest_point("Hips") + delta)
 	skeleton.force_update_all_bone_transforms()
 	world_rotation("Spine", Quaternion(Vector3.RIGHT, 0.36 * squat + .05 * squat * squat))
-	world_rotation("Chest", Quaternion(Vector3.RIGHT, 0.51 * squat))
+	world_rotation("Chest", Quaternion(Vector3.RIGHT, 0.51 * squat + .022*motion.life.fatigue*squat if motion.life else .51*squat))
 	world_rotation("Neck", Quaternion(Vector3.RIGHT, 0.10 * squat))
 	world_rotation("Head", Quaternion(Vector3.RIGHT, 0.04 * squat))
 	for side in ["L", "R"]:
@@ -746,13 +772,17 @@ func arm_pose(id:int,side:String,s:float,main:bool,t:float,p:float,q:Quaternion,
 func hardware(id:int,active:String):
 	var left:=point("LHand")
 	var right:=point("RHand")
+	if motion.life and id in [29,30,31,46,47,48,49,54,55,56,60,63,64,76,77,79,80]:
+		left+=skeleton.get_bone_global_pose(bones.LHand).basis*Vector3(-.012,-.069,.003)
+		right+=skeleton.get_bone_global_pose(bones.RHand).basis*Vector3(.012,-.069,.003)
 	var mid:=(left+right)*.5
 	var axis:=(left-right).normalized()
 	match id:
 		27,50,59,78: gear.weight(mid,Vector3.UP)
 		29,30,31,54,64:
 			var grip:=point(active+"Hand")
-			if id==64: grip+=skeleton.get_bone_global_pose(bones[active+"Hand"]).basis*Vector3.DOWN*.075
+			if motion.life: grip=left if active=="L" else right
+			elif id==64: grip+=skeleton.get_bone_global_pose(bones[active+"Hand"]).basis*Vector3.DOWN*.075
 			gear.weight(grip,Vector3.RIGHT if id in [31,64] else Vector3.BACK)
 		46,48,49,55,60,63,76,77,79:
 			for hand in [left,right]:

@@ -1,0 +1,27 @@
+extends SceneTree
+func _initialize():
+	call_deferred("run")
+func run():
+	var rig:=preload("res://TrainerRig.gd").new()
+	root.add_child(rig)
+	assert(rig.setup())
+	var cam:=Camera3D.new()
+	root.add_child(cam)
+	cam.position=Vector3(.54,1.61,1.7)
+	var life=rig.motion.life
+	var closed:=false
+	for frame in range(320):
+		rig.apply_pose(0,frame/320.,0,1./72.)
+		assert(rig.validate_pose())
+		assert(life.eyes.is_finite())
+		if life.blink>.98: closed=true
+	assert(closed and life.eyes.x<life.eyes.z and life.eyes.x>0.)
+	rig.motion.breath_phase=.66
+	for frame in range(320):
+		rig.apply_pose(29,.55,0,1./72.)
+	assert(life.curls[1]>.7 and life.curls[6]<.25)
+	assert(life.fatigue>0.)
+	for frame in range(90): rig.apply_pose(29,.55,1,1./72.)
+	assert(life.curls[6]>.7 and life.curls[1]<.25)
+	print("BLANCHE_LIFE_OK")
+	quit()

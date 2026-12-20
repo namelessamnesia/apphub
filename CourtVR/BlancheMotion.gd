@@ -5,6 +5,7 @@ const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
 var tissue:=preload("res://TissueDynamics.gd").new()
 var guides:=preload("res://GuideDynamics.gd").new()
+var life
 var sport:=false
 var face: ShaderMaterial
 var exertion := 0.0
@@ -61,6 +62,7 @@ func setup(model: Node) -> bool:
 			body=surface
 			face=surface
 			surface.set_shader_parameter("sport",true)
+			surface.set_shader_parameter("angelina",model.scene_file_path.ends_with("nika.gltf"))
 		elif part.name=="BodySurface":
 			var fmt: int=part.mesh.surface_get_format(0)
 			if (fmt & Mesh.ARRAY_FORMAT_COLOR)==0 or (fmt & Mesh.ARRAY_FORMAT_TEX_UV2)==0: return false
@@ -83,6 +85,9 @@ func tension(rig,side: String,ex: int) -> Vector3:
 	var quad:=smoothstep(.15,1.50,knee)*(1.0 if ex in [0,5,9,81,83] else .34)
 	var calf:=smoothstep(.002,.052,heel) if ex in [1,5] else .23*quad
 	var arm:=smoothstep(.18,1.86,elbow)*(.95 if ex in [6,7,12,42] else .48)
+	if ex in [27,29,30,31,46,47,48,49,50,52,53,54,55,56,57,58,59,60,63,64,68,69,72,73,76,77,78,79,80]:
+		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
+	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
 	return Vector3(quad,calf,arm)
 
 func update(rig,ex: int,side: int,phase: float,dt: float):
@@ -118,10 +123,13 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
 	var floor_pose:=ex in FLOOR_IDS
+	var reaction:=Quaternion.IDENTITY
+	if life:
+		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)
 	if not floor_pose:
 		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
 		var head_id: int=rig.bones["Head"]
-		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro)
+		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro*reaction)
 		rig.skeleton.force_update_all_bone_transforms()
 	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	var stride: float=rig.point("LShin").z-rig.point("RShin").z
@@ -170,6 +178,9 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	exertion=lerpf(exertion,clampf(load_level*.64+rate.length()*.33,0.,1.),1.-exp(-delta*5.))
 	var blink_time := fposmod(age,8.7)
 	var blink := 1.-smoothstep(.026,.122,minf(absf(blink_time-3.25),absf(blink_time-7.92)))
+	if life:
+		life.drive(rig,ex,side,delta,cycle,acceleration,reset)
+		blink=life.blink
 	var basis: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	face.set_shader_parameter("head_up",basis.y)
 	face.set_shader_parameter("head_out",basis.z)

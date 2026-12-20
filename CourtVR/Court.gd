@@ -134,14 +134,16 @@ func court():
 		sky.sky_curve=0.35
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("c6cbff" if night else "ffefdf")
+	env.ambient_light_color=Color("c6cbff" if night else "fff6ed")
 	env.ambient_light_energy=0.38 if night else 0.68
 	get_viewport().world_3d.environment=env
 	var sun=DirectionalLight3D.new()
 	world.add_child(sun)
 	sun.rotation_degrees=Vector3([-28,-48,-38,-23,-31,-48,-28,-38,-39][place],54,0)
 	sun.light_color=Color("ffc481" if night else "fff1d5")
-	sun.light_energy=0.92
+	sun.light_energy=.82
+	sun.shadow_bias=.045
+	sun.shadow_normal_bias=1.25
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=25
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -896,6 +898,25 @@ func photos():
 		yoga_image.resize(800,500)
 		var jpeg=Marshalls.raw_to_base64(yoga_image.save_jpg_to_buffer(.89))
 		for n in range(0,jpeg.length(),3000): print("YOGA%d "%demo+jpeg.substr(n,3000))
+	# Inspect actual facial control and grip in the same render path as VR.
+	turn=0.
+	for shot_index in range(4):
+		ex=29 if shot_index==3 else 0
+		phase=.44 if shot_index==3 else 0.
+		pose()
+		var target:Vector3=detailed_trainer.to_global(detailed_trainer.point("Head")+Vector3(0,.054,.045))
+		if shot_index==3: target=detailed_trainer.to_global(detailed_trainer.point("LHand"))
+		overview.position=target+Vector3([0.,.22,-.22,.24][shot_index],.012,.51)
+		overview.look_at(target)
+		overview.fov=34.
+		for n in range(32): pose(.016)
+		for frame in range(2): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var proof:Image=get_viewport().get_texture().get_image()
+		proof.save_png("/tmp/photos/life%d.png"%shot_index)
+		proof.resize(880,550)
+		var jpeg:=Marshalls.raw_to_base64(proof.save_jpg_to_buffer(.94))
+		for n in range(0,jpeg.length(),3000): print("LIFE%d "%shot_index+jpeg.substr(n,3000))
 	# Sample new exercise families in the same renderer used for the other previews.
 	live_coach=2
 	trainer()
@@ -1177,7 +1198,9 @@ func sync_workout():
 		trainer()
 	rig.visible=demo>=0 and not menu_open
 	if is_instance_valid(stadium): stadium.contact(detailed_trainer)
-	if demo>=0: pose()
+	if demo>=0:
+		if is_instance_valid(detailed_trainer): detailed_trainer.begin_change(demo)
+		pose()
 
 func menu_items() -> Array:
 	var items: Array=[]

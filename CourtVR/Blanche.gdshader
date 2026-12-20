@@ -4,6 +4,11 @@ uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D guides : filter_linear, repeat_enable;
+uniform vec4 focus;
+uniform vec3 mood; // jaw opening, exertion, greeting
+uniform mat3 hand_l;
+uniform mat3 hand_r;
+uniform float curl[10];
 uniform bool sport=false;
 uniform bool body = false;
 uniform vec3 left_load;
@@ -88,6 +93,18 @@ void vertex() {
         }
     } else if (body) {
         // Baked anatomical masks follow skinned vertices through every exercise.
+        if (COLOR.a>.98 && COLOR.b>.98) {
+            int digit=int(round(COLOR.r*5.));
+            bool left=UV2.x>.5;
+            float side=left?1.:-1.;
+            float amount=curl[digit+(left?0:5)];
+            float t=COLOR.g;
+            float angle=t*amount*(digit==0?.68:1.52);
+            vec3 bend=vec3(-side*sin(angle)*t*.063,(1.-cos(angle))*t*.061,0.);
+            if (digit==0) bend=vec3(side*.009, .006,-.021)*amount*t;
+            VERTEX+=(left?hand_l:hand_r)*bend;
+            VERTEX.y=max(.002,VERTEX.y);
+        } else {
         vec3 load = mix(right_load,left_load,UV2.x);
         float hem = max(0.,2.*UV2.y-1.);
         vec3 muscle = COLOR.rgb;
@@ -106,6 +123,8 @@ void vertex() {
             vec3 clear_l=clear_thigh(VERTEX,LThigh,LShin);
             vec3 clear_r=clear_thigh(VERTEX,RThigh,RShin);
             VERTEX+=hem*(clear_l+clear_r);
+            VERTEX.y=max(.004,VERTEX.y);
+        }
         }
     } else {
         if (COLOR.b>.001) {
@@ -117,7 +136,10 @@ void vertex() {
         float brow = 1.-smoothstep(.25,1.,length((socket+vec2(0.,89.))/vec2(126.,63.)));
         float jaw = 1.-smoothstep(.25,1.,length((f-vec2(0.,355.))/vec2(182.,137.)));
         float cheek = 1.-smoothstep(.2,1.,length((socket-vec2(0.,83.))/vec2(119.,88.)));
-        float motion = .00065*expression.z+.0011*expression.y;
+        float lip = 1.-smoothstep(.17,1.,length((f-vec2(0.,302.))/vec2(110.,62.)));
+        float corner=smoothstep(31.,85.,abs(f.x))*lip;
+        float motion = .00055*expression.z+.0038*mood.x;
+        VERTEX+=COLOR.r*head_up*(mood.z*(.0021*corner+.0013*cheek)-lip*.0022*mood.x*smoothstep(268.,294.,f.y));
         VERTEX += COLOR.r*(head_up*(-jaw*motion-brow*.0014*expression.y)+head_out*cheek*.00086*expression.y);
     }
 }
@@ -128,6 +150,7 @@ void fragment() {
     float grain = texture(detail, UV*(body ? 14. : 6.)).r-.5;
     float edge = 1.-clamp(dot(normalize(NORMAL),VIEW),0.,1.);
     float cloth = body ? (1.-smoothstep(.038,.16,base.r-base.b)) : 0.;
+    float lips=0.;
     float eyes = 0.;
     float hair = 0.;
     if (sport) {
@@ -146,27 +169,47 @@ void fragment() {
         eyes = (1.-smoothstep(.67,1.06,length(eye/vec2(62.,23.))))*face;
         vec3 skin = texture(portrait,UV2).rgb;
         // Move the upper lid down along the photographed lash line.
-        float lid = expression.x;
+        vec2 direction=p.x>0.?focus.xy:focus.zw;
+        vec2 xy=vec2(eye.x*sign(p.x),eye.y-2.);
+        vec2 shift=direction*vec2(108.,92.);
+        // Shift only the iris inside the socket. The canthi and lashes stay fixed.
+        vec2 iris=xy-shift;
+        float iris_mask=1.-smoothstep(23.,29.,length(iris));
+        float aperture=1.-smoothstep(.76,1.,length(vec2(eye.x,eye.y+.083*eye.x)/vec2(59.,21.)));
+        vec3 iris_rgb=texture(portrait,UV2-shift/1254.).rgb;
+        vec3 sclera=vec3(.46,.355,.309)*(.75+.24*smoothstep(-18.,12.,eye.y));
+        float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
+        skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
+        float lid = mix(.105*mood.y,1.,expression.x);
         float arc = max(0.,1.-pow(abs(eye.x)/65.,2.));
         float line_y = eye.y+eye.x*.083;
-        float lash = mix(-24.,14.,lid)*sqrt(arc);
+        float lash = mix(-24.,21.,lid)*sqrt(arc);
         float closed = smoothstep(0.,.19,lid)*smoothstep(.0,.23,arc)
                      *smoothstep(-39.,-23.,line_y)*(1.-smoothstep(lash,lash+4.,line_y));
         vec3 lid_skin = texture(portrait,UV2+vec2(0.,(-42.-eye.y*.22)/1254.)).rgb;
         skin = mix(skin,lid_skin,closed*.97);
         skin *= 1.-.68*exp(-.18*(line_y-lash)*(line_y-lash))*lid*smoothstep(.0,.28,arc);
         eyes *= 1.-lid;
+        vec2 mouth=p-vec2(3.,211.);
+        float seam=mouth.y-.00062*mouth.x*mouth.x;
+        lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));
+        float width=max(0.,1.-pow(abs(mouth.x)/86.,2.));
+        float opening=width*14.*mood.x;
+        float gap=(1.-smoothstep(opening,opening+2.,abs(seam-opening*.48)))*smoothstep(.0,.3,width);
+        skin=mix(skin,vec3(.055,.012,.011),gap*smoothstep(.0,.14,mood.x));
+        skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
     } else {
         float cover = smoothstep(.03,.38,duplicate);
         base = mix(base,vec3(.80,.79,.78),cover);
         cloth = max(cloth,cover);
-        base *= 1.-.18*cloth;
+        base *= 1.-.255*cloth;
+        base*=1.+cloth*.027*sin(UV.x*152.+grain*2.+sin(33.*UV.y));
     }
     ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
-    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes-.09*hair,.22,.95);
-    SPECULAR = mix(.29,.16,cloth)+.19*eyes;
+    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes-.09*hair-.14*lips,.22,.95);
+    SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips;
     RIM = (.045+.048*cloth+.09*hair)*edge;
     RIM_TINT = .78;
 }
