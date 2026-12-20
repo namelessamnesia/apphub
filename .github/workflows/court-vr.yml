@@ -25,7 +25,7 @@ jobs:
       - uses: actions/cache@v4
         id: voices
         with:
-          path: CourtVR/voice/home
+          path: CourtVR/voice/home/*.wav
           key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
       - name: Synthesize offline Russian dialogue
         if: steps.voices.outputs.cache-hit != 'true'
@@ -58,6 +58,7 @@ jobs:
           sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/platform-tools/adb" start-server
+          rm -f voice/home/*.wav.import
           mkdir -p .godot
           /tmp/godot --headless --editor --import --xr-mode off --path .
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
