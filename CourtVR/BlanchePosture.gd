@@ -1,0 +1,139 @@
+extends RefCounted
+# Independent settling times let the pelvis lead the shoulders and hands.
+# x = lateral support, y = forward lean, z = left hand, w = right hand.
+const POSES=[
+	Vector4(.72,.18,.08,.14),
+	Vector4(-.9,.06,.46,.04),
+	Vector4(.48,.93,.91,.34),
+	Vector4(-.34,-.83,.11,.82),
+	Vector4(.05,.43,.63,.68)
+]
+var mode:=-1
+var index:=0
+var remaining:=0.
+var target:=Vector4.ZERO
+var base:=Vector4.ZERO
+var torso:=Vector4.ZERO
+var hands:=Vector4.ZERO
+var beat:=0.
+var energy:=1.
+var still:=0.
+var gesture_kind:="open"
+var gesture_delay:=0.
+var gesture_age:=3.
+var gesture_side:=1.
+var gesture_size:=0.
+
+func advance(life,dt:float):
+	var d:=clampf(dt,0.,.08)
+	if mode!=life.home_pose:
+		mode=life.home_pose
+		index=0
+		remaining=2.4
+		target=POSES[0]
+		base=Vector4.ZERO
+		torso=base
+		hands=base
+		gesture_age=3.
+		beat=0.
+		still=0.
+	var night:bool=life.asleep or mode==4
+	var busy:bool=life.occupied or life.touch.active or life.reach_out>.05 or life.startle>.15
+	var quiet:bool=life.mood<-.22 or life.tired
+	var talking:bool=life.speaking or life.duration>0.
+	energy=lerpf(energy,.25 if night else (.64 if quiet else 1.),1.-exp(-d*2.))
+	still=lerpf(still,1. if busy else 0.,1.-exp(-d*5.))
+	remaining-=d if not busy else 0.
+	if remaining<=0.:
+		var next:=randi_range(0,POSES.size()-2)
+		if next>=index: next+=1
+		if quiet and index!=3: next=3
+		elif talking and not quiet and index!=2: next=2
+		index=next
+		target=POSES[index]
+		remaining=randf_range(12.,21.) if night else randf_range(4.,8.)/energy
+	var rate:=energy*(1.5 if talking else 1.)
+	base=base.lerp(target,1.-exp(-d*3.1*rate))
+	torso=torso.lerp(base,1.-exp(-d*4.7*rate))
+	hands=hands.lerp(torso,1.-exp(-d*5.2*rate))
+	gesture_delay-=d
+	gesture_age+=d
+	if talking and not night and not busy and gesture_delay<=0.:
+		gesture_delay=randf_range(2.3,4.8)
+		gesture_age=0.
+		gesture_side=1. if randf()<.75 else -1.
+		if life.style in ["sad","fear"] or quiet: gesture_kind="heart"
+		elif life.style=="think": gesture_kind="chin"
+		elif life.style=="fun": gesture_kind="wide"
+		else: gesture_kind="open"
+		gesture_size=(.55 if life.style in ["sad","fear"] else 1.)*energy
+	var pulse:=smoothstep(0.,.68,gesture_age)*(1.-smoothstep(.89,1.94,gesture_age))
+	beat=lerpf(beat,0. if busy or night else pulse*gesture_size*(.85+.15*life.accent),1.-exp(-d*10.))
+
+func pose(rig,life,dt:float):
+	advance(life,dt)
+	var amp:=energy*(1.-.76*still)
+	var support:=base.x*amp
+	var lean:=torso.y*amp
+	var turn:=torso.x*amp
+	var inhale:float=-cos(life.breath_phase*TAU)
+	var q:=Quaternion.IDENTITY
+	var sitting:=mode in [1,2]
+	var lying:=mode>=3
+	var hips:Vector3=rig.rest_point("Hips")
+	var pitch:=.012*inhale+.065*lean
+	var roll:=-.045*turn
+	if sitting:
+		hips=Vector3(.015*support,.535,-.013*absf(support))
+		pitch+=(.14 if mode==2 else -.075)+.09*lean
+	elif lying:
+		pitch*=.45
+		roll*=.42
+	else:
+		hips+=Vector3(.033*support,-.005-.003*absf(support),.007*lean)
+	if life.tired and not lying: pitch+=.046
+	var yaw:=turn*(.049 if lying else .104)+gesture_side*beat*.044
+	var spine:=Quaternion.from_euler(Vector3(pitch*.52,yaw*.38,roll*.42))
+	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
+	var neck:=Quaternion.from_euler(Vector3(pitch*.38,yaw*.42,-roll*.55))
+	rig.setup_body(hips,q,spine,chest,neck)
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var lift:float=(hands.z if side=="L" else hands.w)*amp
+		var accent:=beat if gesture_side==s else 0.
+		var wrist:Vector3
+		var angle:float
+		var pole:=Vector3(.56*s,-1,-.36)
+		if sitting:
+			var foot:=Vector3(.125*s,.105,.445+.036*s)
+			rig.ankle_ik(side,foot,q,Vector3(.12*s+.16*support,1,1),false)
+			wrist=Vector3(.165*s,.772,.34) if mode==2 else Vector3(.149*s,.649,.214)
+			wrist+=Vector3(-s*.077*lift+.024*turn,.115*lift+.014*inhale,.043*lean+.04*lift)
+			angle=-1.26-lift*.55
+		elif lying:
+			var ankle:Vector3=rig.rest_point(side+"Foot")+Vector3(0,.094+.045*s+.052*lift,.063+.028*lift)
+			rig.ankle_ik(side,ankle,q,Vector3(.14*s+.08*support,0,1),false)
+			wrist=Vector3(.084*s,1.21+.075*s+.115*lift,.232+.025*lift+.007*inhale)
+			angle=-1.92-.55*lift
+			pole=Vector3(.31*s,-.82,.24)
+			accent*=.38
+		else:
+			rig.ankle_ik(side,rig.rest_point(side+"Foot"),q,Vector3(.14*s,0,1))
+			wrist=Vector3(.251*s+.03*support,.942+.202*lift,.05+.213*lift)
+			wrist.x-=s*.142*lift
+			wrist.z+=.05*sin(PI*lift)
+			angle=-1.46*lift-.13
+		# Route the wrist in front of the body before folding the elbow.
+		if accent>.001 and not lying and gesture_kind in ["heart","chin"]:
+			var chin:=gesture_kind=="chin"
+			var goal:Vector3=rig.point("Head" if chin else "Chest")
+			goal+=Vector3(.079*s,-.087 if chin else .049,.147 if chin else .18)
+			var amount:=minf(1.,accent*(1.76 if not chin else 1.09))
+			wrist=wrist.lerp(goal,amount)
+			wrist.z+=.076*sin(PI*amount)
+			angle=lerpf(angle,-2.04,amount)
+		else:
+			var spread:=.118 if gesture_kind=="wide" and not lying else .045
+			wrist+=Vector3(spread*s*accent,.118*accent,.088*accent)
+		var rot:=Quaternion.from_euler(Vector3(angle-.58*accent,-s*(.23*lift+.31*accent),s*.14*lift))
+		rig.wrist_ik(side,wrist,pole,rot)

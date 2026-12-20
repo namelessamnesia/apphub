@@ -22,6 +22,7 @@ var last:={}
 # One outstanding decision per post. A new answer supersedes the old one.
 var followups:={}
 var recalled_visit:=-1
+var friends:=preload("res://BlancheFriends.gd").new()
 
 func remember_choice(id:int,suffix:String):
 	followups.erase(id)
@@ -48,6 +49,9 @@ func restore():
 	for field in fields():
 		var value=file.get_value("life",field,get(field))
 		if typeof(value)==typeof(get(field)): set(field,value)
+	var saved_friends=file.get_value("life","friends",{})
+	if saved_friends is Dictionary: friends.progress=saved_friends
+	friends.last_friend=int(file.get_value("life","last_friend",-1))
 	mood=lerpf(mood,.27,clampf(float(Time.get_unix_time_from_system()-last_time)/43200.,0.,1.))
 	house=clampi(house,0,1)
 	place=clampi(place,0,4)
@@ -69,6 +73,8 @@ func record(kind:String,detail:String=""):
 	if recent.size()>16: recent.pop_front()
 	if not enabled: return
 	for field in fields(): file.set_value("life",field,get(field))
+	file.set_value("life","friends",friends.progress)
+	file.set_value("life","last_friend",friends.last_friend)
 	if file.save(SAVE)!=OK: push_warning("Cannot save Blanche state")
 	var log:=FileAccess.open(EVENTS,FileAccess.READ_WRITE if FileAccess.file_exists(EVENTS) else FileAccess.WRITE)
 	if log:
@@ -96,3 +102,12 @@ func suggest(mode:int)->String:
 	last_proposal=best
 	return best
 
+
+func habit(date:Dictionary)->String:
+	if mood<-.25: return "habit_low"
+	if date.hour>=22 or date.hour<6: return "habit_late"
+	if date.hour<10: return "habit_morning"
+	if date.weekday==3: return "habit_midweek"
+	if date.weekday==5 and date.hour>=16: return "habit_friday"
+	if affection>=3 and mood>.58: return "habit_close"
+	return "habit_weekend" if date.weekday in [0,6] else "habit_work"

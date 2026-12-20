@@ -104,7 +104,66 @@ func _ready():
 	panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	device.hide()
 
+var friend_id:=-1
+var news_key:=""
+var incoming:=""
+var reply:=""
+var method:=""
+var saved_draft:=false
+
+func open_chat(friends,index:int):
+	var row:Array=friends.row(index)
+	friend_id=index
+	news_key=""
+	incoming=row[0]
+	reply=row[1]
+	method=row[2]
+	saved_draft=friends.progress.get(index,{}).get("draft",false)
+	id=-1
+	age=0.
+	reading_age=0.
+	share=0.
+	lift=0.
+	tap=0.
+	header.text=friends.NAMES[index]
+	body.text="Личное сообщение" if method=="private" else incoming
+	body.position.y=184
+	foot.text="Только для Бланш" if method=="private" else "Входящее"
+	read_seconds=clampf(2.6+incoming.length()*.021,3.25,5.)
+	change("inbox")
+	device.show()
+	display.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func compose():
+	change("compose")
+	body.text=reply if saved_draft else ""
+	foot.text="Черновик" if method=="text" else "Голосовое · подготовка"
+	display.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func receipt():
+	change("receipt")
+	body.text=reply
+	foot.text="Голосовое отправлено" if method=="voice" else "Доставлено"
+	display.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func chat_tick(busy:bool)->String:
+	if phase=="inbox" and elapsed>=read_seconds and not busy: return "private" if method=="private" else "draft"
+	if phase=="compose":
+		var duration:=1.7 if saved_draft else (2.1 if method=="voice" else 4.3)
+		var count:=int(reply.length()*smoothstep(.1,duration-.4,elapsed))
+		if not saved_draft and method=="text" and count!=body.text.length():
+			body.text=reply.left(count)
+			display.render_target_update_mode=SubViewport.UPDATE_ONCE
+		if elapsed>=duration and not busy: return "record" if method=="voice" else "send"
+	if phase=="record" and not busy and elapsed>=maxf(3.,reply.length()*.076): return "send"
+	if phase=="receipt" and elapsed>1.8 and not busy:
+		change("news")
+		return "news"
+	if phase=="news" and elapsed>11. and not busy: change("lower")
+	return ""
+
 func start(index:int,automatic:bool):
+	friend_id=-1
 	id=index
 	age=0.
 	reading_age=0.
@@ -128,6 +187,7 @@ func change(state:String):
 	elapsed=0.
 
 func close():
+	friend_id=-1
 	change("")
 	device.hide()
 	gaze=Vector3.INF
@@ -160,6 +220,9 @@ func update(dt:float,busy:bool)->String:
 	tap=0.
 	for moment in [1.14,2.32,2.66]:
 		tap=maxf(tap,smoothstep(moment-.14,moment,reading_age)*(1.-smoothstep(moment+.055+(.43 if moment<2. else 0.),moment+.24+(.43 if moment<2. else 0.),reading_age)))
+	if friend_id>=0:
+		if phase=="compose" and method=="text": tap=.5+.5*sin(elapsed*23.)
+		return chat_tick(busy)
 	var y:=184.-floorf(swipe*8.)*3.
 	if body.position.y!=y or (reading_age>2.68 and foot.text!="Прочитано" and CARDS[id][0]!="Тредс"):
 		body.position.y=y
@@ -178,23 +241,29 @@ func animate(rig,viewer:Vector3):
 	var angle:=Basis.from_euler(Vector3(.43,.12,-.083+.017*sin(age*2.)))
 	var toward:Vector3=viewer-center
 	if toward.length()>.04 and absf(toward.normalized().y)<.98:
+		if phase=="record":
+			center.y+=.105*smoothstep(0.,.65,elapsed)*(1.-smoothstep(reply.length()*.076-.8,reply.length()*.076,elapsed))
 		angle=angle.slerp(Basis.looking_at(toward.normalized(),Vector3.UP),look)
 	var wrist:Vector3=rig.point("RHand")
 	var offset:=Vector3(-.063,-.078,-.006)
 	var base:Vector3=wrist-offset
 	center=base.lerp(center,lift)
 	var rot:=Quaternion(Vector3.DOWN,Vector3(.37,.78,.51).normalized())
-	rig.wrist_ik("R",center+offset,Vector3(-.83,-.83,-.34),Quaternion.IDENTITY.slerp(rot,lift))
+	rig.wrist_ik("R",center+offset,Vector3(-.83,-.83,-.34),sk.get_bone_global_pose(rig.bones.RHand).basis.get_rotation_quaternion().slerp(rot,lift))
 	center=rig.point("RHand")-offset
 	device.global_transform=sk.global_transform*Transform3D(angle,center)
 	var press:=center+angle*Vector3(.009,-.026+.049*smoothstep(1.24,1.66,reading_age),-.012-.052*(1.-tap))
+	var typing:=0.
+	if phase=="compose" and method=="text":
+		typing=smoothstep(0.,.45,elapsed)*(1.-smoothstep(1.15 if saved_draft else 3.7,1.7 if saved_draft else 4.3,elapsed))
+		press=center+angle*Vector3(.019*sin(elapsed*8.),-.043+.007*sin(elapsed*13.),-.012-.016*(1.-tap))
 	var finger:=Vector3(.019,-.144,.029)
 	var point_rot:=Quaternion(finger.normalized(),Vector3(-.67,.18,.72).normalized())
 	var left:Vector3=rig.point("LHand")
-	var influence:=smoothstep(.63,1.04,reading_age)*(1.-smoothstep(2.89,3.65,reading_age))*lift
+	var influence:=maxf(typing,smoothstep(.63,1.04,reading_age)*(1.-smoothstep(2.89,3.65,reading_age)))*lift
 	if influence>.001:
-		rig.wrist_ik("L",left.lerp(press-point_rot*finger,influence),Vector3(.79,-.74,-.3),Quaternion.IDENTITY.slerp(point_rot,influence))
-	gaze=center if lift>.62 and phase=="read" else Vector3.INF
+		rig.wrist_ik("L",left.lerp(press-point_rot*finger,influence),Vector3(.79,-.74,-.3),sk.get_bone_global_pose(rig.bones.LHand).basis.get_rotation_quaternion().slerp(point_rot,influence))
+	gaze=center if lift>.62 and phase in ["read","inbox","compose","record","receipt"] else Vector3.INF
 	var life=rig.motion.life
 	for i in range(2):
 		var k:String="LHand" if i==0 else "RHand"

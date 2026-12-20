@@ -61,7 +61,7 @@ func test():
 			assert(index not in drawn)
 			drawn.append(index)
 			for tail in ["a","b"]: assert(deck.LINES.has("memo_%d_%s"%[index,tail]))
-	assert(drawn.size()==148)
+	assert(drawn.size()==164)
 	var sense:=preload("res://BlanchePresence.gd").new()
 	var missing:=[Vector3.INF,Vector3.INF]
 	var event:=""
@@ -82,6 +82,8 @@ func test():
 	await process_frame
 	c.select_menu()
 	var h=c.home
+	check_friends(c,h,deck)
+	check_motion(h)
 	h.switch(c,1)
 	h.topic=16
 	h.answer(c,0)
@@ -92,6 +94,8 @@ func test():
 	assert(h.phone.phase=="show" and h.last_event=="memo_%d_a"%h.story_id)
 	h.switch(c,0)
 	h.phone_delay=0.
+	h.fatigue_check=15.
+	h.late=false
 	h.wait=-1.
 	h.tick(c,.04)
 	assert(h.phone.phase=="read")
@@ -215,3 +219,103 @@ func test():
 	c.free()
 	print("HOME_OK ",count)
 	quit()
+
+func check_friends(c,h,deck):
+	var m=preload("res://BlancheMemory.gd").new()
+	m.enabled=false
+	var friends=m.friends
+	var date={"year":2026,"month":12,"day":30,"weekday":3,"hour":8}
+	assert(friends.choose(date,.35)==0)
+	assert(m.habit(date)=="habit_morning")
+	date.hour=23
+	assert(friends.choose(date,.35)==-1 and m.habit(date)=="habit_late")
+	date.hour=15
+	assert(m.habit(date)=="habit_midweek")
+	for day in [30,31,1,2,3]:
+		date.day=day
+		if day==1:
+			date.year=2027
+			date.month=1
+		for i in range(3):
+			var who:int=friends.choose(date,.3)
+			if who<0: break
+			var key:="news_%d_%d"%[who,friends.progress.get(who,{}).get("step",0)]
+			assert(deck.LINES.has(key)==(friends.row(who)[2]!="private"))
+			if friends.row(who)[2]=="voice":
+				assert(friends.row(who)[1]==deck.LINES["friend_voice_%d"%who][0])
+			friends.finish(m,who,date)
+			assert(friends.choose(date,.3)!=who)
+		assert(friends.choose(date,.3)==-1)
+	for i in range(3): assert(friends.progress[i].step==4)
+	h.switch(c,0)
+	h.phone.open_chat(h.memory.friends,0)
+	assert(h.phone.body.text=="Личное сообщение")
+	h.input(c,0)
+	assert(h.phone.phase=="inbox")
+	for i in range(125): h.tick(c,.05)
+	assert(h.memory.friends.progress[0].step==1 and h.phone.phase=="")
+	h.phone.open_chat(h.memory.friends,1)
+	for i in range(100): h.tick(c,.05)
+	assert(h.phone.phase=="compose" and h.memory.friends.progress[1].draft)
+	h.input(c,3)
+	for i in range(20): h.tick(c,.05)
+	assert(h.memory.friends.progress[1].get("step",0)==0)
+	h.phone.open_chat(h.memory.friends,1)
+	assert(h.phone.saved_draft)
+	for i in range(175): h.tick(c,.05)
+	assert(h.memory.friends.progress[1].step==1 and not h.memory.friends.progress[1].draft)
+	assert(h.phone.phase=="news")
+	h.input(c,0)
+	assert(h.last_event=="news_1_0")
+	for i in range(20): h.tick(c,.05)
+	h.memory.friends.progress[2]={"step":2}
+	h.phone.open_chat(h.memory.friends,2)
+	for i in range(140): h.tick(c,.05)
+	assert(h.phone.phase=="record" and h.last_event=="friend_voice_2")
+	h.input(c,3)
+	assert(h.memory.friends.progress[2].draft)
+	for i in range(20): h.tick(c,.05)
+	h.phone.open_chat(h.memory.friends,2)
+	for i in range(330): h.tick(c,.05)
+	assert(h.memory.friends.progress[2].step==3)
+	assert(h.phone.phase=="news")
+	h.input(c,3)
+	assert(h.last_event=="friend_ask")
+	for i in range(20): h.tick(c,.05)
+	h.chat_delay=1000.
+	h.habit_delay=1000.
+	h.phone_delay=1000.
+	print("FRIENDS_OK")
+
+func check_motion(h):
+	var rig=h.actor
+	var life=rig.motion.life
+	var pose=life.posture
+	var peak:=0.
+	for mode in range(5):
+		life.home_pose=mode
+		life.asleep=mode==4
+		life.occupied=false
+		life.tired=false
+		life.mood=.5
+		rig.apply_pose(0,0.,0,.02)
+		var start:Vector3=rig.point("LHand")
+		var travel:=0.
+		for k in range(5):
+			pose.remaining=8.
+			pose.target=pose.POSES[k]
+			if mode!=4:
+				pose.gesture_delay=0.
+				life.feel(["story","laugh","habit_low","habit_work","listen"][k])
+			for step in range(50):
+				var prev:Vector3=rig.point("LHand")
+				rig.apply_pose(0,0.,0,.04)
+				peak=maxf(peak,prev.distance_to(rig.point("LHand")))
+				travel=maxf(travel,start.distance_to(rig.point("LHand")))
+				assert(rig.validate_pose())
+				if mode==0:
+					for foot in ["LFoot","RFoot"]:
+						assert(rig.point(foot).distance_to(rig.rest_point(foot))<.001)
+		assert(travel>.04 or mode==4)
+	assert(peak<.05)
+	print("POSTURE_OK peak wrist displacement per 40ms ",peak)

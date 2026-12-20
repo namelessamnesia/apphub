@@ -3,6 +3,8 @@ const PLACES=["Встретиться","Сесть на диван","Чай за
 const OPEN=["welcome","sofa","tea","rest","night"]
 var phone:=preload("res://BlanchePhone.gd").new()
 var phone_delay:=12.
+var chat_delay:=8.
+var habit_delay:=32.
 var mode:=-1
 var saved:=Transform3D.IDENTITY
 var caption:=Label3D.new()
@@ -194,6 +196,17 @@ func say(c,event:String):
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
 func input(c,code:int):
+	if phone.friend_id>=0 and code in [0,3,6,7,8,9]:
+		if phone.phase=="news" and code in [0,3]:
+			c.voice.silence()
+			phone.change("lower")
+			if code==0: say(c,phone.news_key)
+			else: memory.record("news_deferred")
+		elif code==3 and phone.phase in ["inbox","compose","record"]:
+			if phone.phase=="record": c.voice.silence()
+			phone.change("lower")
+			memory.record("friend_defer")
+		return
 	if code in [6,7] and phone.phase!="": phone.close()
 	if code==2:
 		c.close_home()
@@ -332,14 +345,34 @@ func tick(c,dt:float):
 			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
 	signals(c,dt,cam,viewer,points)
-	if life.touch.active and phone.phase!="":
+	if (life.touch.active or (phone.friend_id>=0 and senses.close)) and phone.phase!="":
+		if phone.phase=="record" and last_event.begins_with("friend_voice_"): c.voice.silence()
 		if phone.phase=="read": story_id=-1
 		phone.close()
 	match phone.update(dt,c.voice.talking):
+		"draft":
+			memory.friends.draft(memory,phone.friend_id)
+			phone.compose()
+		"record":
+			phone.change("record")
+			phone.foot.text="Запись голосового"
+			phone.display.render_target_update_mode=SubViewport.UPDATE_ONCE
+			say(c,"friend_voice_%d"%phone.friend_id)
+		"news": say(c,"friend_ask")
+		"private","send":
+			var step:int=memory.friends.progress.get(phone.friend_id,{}).get("step",0)
+			phone.news_key="news_%d_%d"%[phone.friend_id,step] if phone.method!="private" else ""
+			memory.friends.finish(memory,phone.friend_id,Time.get_datetime_dict_from_system())
+			life.mood=memory.mood
+			if phone.method=="private": phone.change("lower")
+			else: phone.receipt()
 		"ask": say(c,"phone_ask")
 		"tell": say(c,"memo_%d_a"%phone.id)
 	if phone.gaze.is_finite(): life.attention=phone.gaze
-	if mode!=4 and not c.voice.talking and phone.phase=="": phone_delay-=dt
+	if mode!=4 and not c.voice.talking and phone.phase=="":
+		phone_delay-=dt
+		chat_delay-=dt
+		habit_delay-=dt
 	if cool>0.:
 		cool-=dt
 		if cool<=0.:
@@ -350,7 +383,7 @@ func tick(c,dt:float):
 		if line_delay<=0. and not c.voice.talking:
 			say(c,pending_line)
 			pending_line=""
-	if mode==0 and cool<=0. and jump(cam.global_position.y,dt) and not life.touch.hugging:
+	if mode==0 and cool<=0. and phone.friend_id<0 and jump(cam.global_position.y,dt) and not life.touch.hugging:
 		say(c,"jump" if memory.jumps==0 or randf()<.54 else "again")
 	if proposal!="" and pending<0.:
 		proposal=""
@@ -380,7 +413,19 @@ func tick(c,dt:float):
 			elif restock!="" and props.stage=="":
 				props.soda(restock,false)
 				restock=""
-			elif phone_delay<=0. and props.stage=="" and invite_time<=0. and interrupted=="":
+			elif chat_delay<=0. and props.stage=="" and invite_time<=0. and interrupted=="" and not senses.close:
+				chat_delay=randf_range(82.,115.)
+				var friend:=memory.friends.choose(Time.get_datetime_dict_from_system(),memory.mood)
+				if friend>=0 and memory.mood>=-.25:
+					phone.open_chat(memory.friends,friend)
+					phone_delay=maxf(phone_delay,40.)
+					next_action=maxf(next_action,18.)
+				elif memory.mood<-.25 and "habit_low" not in memory.recent: say(c,"habit_low")
+			elif habit_delay<=0. and senses.visible and props.stage=="" and interrupted=="" and invite_time<=0.:
+				habit_delay=randf_range(135.,195.)
+				var habit:=memory.habit(Time.get_datetime_dict_from_system())
+				if not habit in memory.recent: say(c,habit)
+			elif phone_delay<=0. and memory.mood>=-.25 and not late and props.stage=="" and invite_time<=0. and interrupted=="":
 				phone_delay=randf_range(55.,95.)
 				next_action=randf_range(20.,32.)
 				phone.start(Album.pick(memory,[14,16].pick_random()),true)
@@ -397,13 +442,15 @@ func tick(c,dt:float):
 					say(c,proposal)
 					pending=15.
 			elif silence<=0. and senses.visible and props.stage=="":
-				if mode==3: say(c,"quiet")
+				if mode==3 or late or memory.mood<-.25: say(c,"quiet")
 				else:
 					topic=randi_range(0,Album.TOPICS.size()-1)
 					answer(c,0)
 	c.voice.follow(dt,actor,"",false,c.history.voice_on())
 	if c.voice.talking and room_breath.playing: room_breath.stop()
 	life.reading=props.stage=="book"
+	life.occupied=phone.phase!="" or props.stage not in ["","down"]
+	life.tired=late or memory.mood<-.34
 	life.reach_out=lerpf(life.reach_out,1. if invite_time>0. and not life.touch.active else 0.,1.-exp(-dt*5.))
 	actor.apply_pose(0,0.,0,dt)
 	phone.animate(actor,viewer)
@@ -433,6 +480,9 @@ func tick(c,dt:float):
 	if story_id>=0: prompt="A  А дальше?    Y  Да ладно?"
 	if story_id in phone.CHOICES: prompt="A  %s    Y  %s"%phone.CHOICES[story_id]
 	if phone.phase in ["read","ask"]: prompt="A  Покажи    Y  Потом"
+	if phone.friend_id>=0:
+		prompt="Y  Отложить" if phone.phase in ["compose","inbox","record"] else ""
+	if phone.phase=="news": prompt="A  Расскажи    Y  Потом"
 	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›    A  Спросить    Y  Закрыть"
 	if interrupted!="": prompt="A  Продолжить"
 	if cool>0.: prompt="Пауза"
@@ -480,7 +530,7 @@ func plan(key:String,delay:float):
 	line_delay=delay
 
 func browse(step:int):
-	if mode==4 or cool>0.: return
+	if mode==4 or cool>0. or phone.friend_id>=0: return
 	if browsing: topic=posmod(topic+step,Album.TOPICS.size())
 	phone.close()
 	browsing=true
@@ -545,7 +595,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 		life.startle=maxf(life.startle,.36)
 	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
 	if mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (phone.phase=="" and story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
-		if alert=="space" and c.voice.talking:
+		if alert=="space" and c.voice.talking and phone.friend_id<0:
 			interrupted=last_event
 			c.voice.silence()
 		if not c.voice.talking and pending_line=="":
@@ -572,6 +622,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	c.voice.off_axis=1.-smoothstep(-.4,.75,face.z.dot(head.direction_to(viewer)))
 	var period:=6. if life.asleep else 3.55 if life.startle>.04 or cool>0. else 4.86
 	breath_time=fposmod(breath_time+dt/period,1.)
+	life.breath_phase=breath_time
 	var half:=int(breath_time>=.5)
 	room_breath.global_position=sk.to_global(head)
 	if not c.voice.talking and c.history.sound_on():

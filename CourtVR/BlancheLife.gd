@@ -139,7 +139,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	time+=dt
 	duration=maxf(0.,duration-dt)
 	affect=affect.lerp(FACES[feeling] if duration>0. else Vector4.ZERO,1.-exp(-dt*5.))
-	fatigue=lerpf(fatigue,.3+.7*effort if working else 0.,1.-exp(-dt/(32. if working else 12.)))
+	fatigue=lerpf(fatigue,.3+.7*effort if working else (.44 if tired and home_pose>=0 else 0.),1.-exp(-dt/(32. if working else 12.)))
 	var head:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
 	var cam:Camera3D=rig.get_viewport().get_camera_3d() if rig.is_inside_tree() else null
 	var target:=Vector3(0.,0.,3.)
@@ -151,7 +151,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		near_time=9.
 	affection=maxf(0.,affection-dt*.35)
 	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
-	respond(dt,not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	respond(dt,(home_pose<0 or (mood>-.15 and not occupied and not tired)) and not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -264,6 +264,10 @@ var duration:=0.
 var affect:=Vector4.ZERO
 var asleep:=false
 var home_pose:=-1
+var posture:=preload("res://BlanchePosture.gd").new()
+var occupied:=false
+var breath_phase:=0.
+var tired:=false
 var attention:=Vector3.INF
 var startle:=0.
 var style:="soft"
