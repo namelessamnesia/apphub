@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Run from CourtVR. Retry only a Maven Central rate limit, never a project error.
 set -euo pipefail
-apk="$GITHUB_WORKSPACE/CourtVR.apk"
+apk="${COURTVR_EXPORT:-$GITHUB_WORKSPACE/CourtVR.apk}"
 log="$(mktemp)"
 init=""
 trap 'rm -f "$log" "${init:-}"' EXIT
-if /tmp/godot --headless --install-android-build-template --export-release "Meta Quest" "$apk" 2>&1 | tee "$log"; then
+template=()
+if [[ -z "${COURTVR_EXPORT:-}" ]]; then template+=(--install-android-build-template); fi
+if /tmp/godot --headless "${template[@]}" --export-release "Meta Quest" "$apk" 2>&1 | tee "$log"; then
     exit 0
 else
     status=$?

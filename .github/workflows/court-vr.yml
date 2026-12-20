@@ -121,12 +121,13 @@ jobs:
           "$bt/zipalign" -c -P 16 4 CourtVR-aligned.apk
           "$bt/aapt" dump badging CourtVR-aligned.apk > /tmp/badging
           grep -F "package: name='com.namelessamnesia.courtvr.performance' versionCode='$GITHUB_RUN_NUMBER'" /tmp/badging
+          cp CourtVR-aligned.apk CourtVR-FPS.unsigned
           sed "s/@VERSION@/$GITHUB_RUN_NUMBER/g;s/$/\r/" CourtVR/tools/Sign-CourtVR.cmd > Sign-CourtVR.cmd
       - uses: actions/upload-artifact@v4
         with:
-          name: CourtVR-unsigned-release
+          name: CourtVR-FPS-local-signing-only
           path: |
-            CourtVR-aligned.apk
+            CourtVR-FPS.unsigned
             Sign-CourtVR.cmd
           if-no-files-found: error
       - name: Sign only with the permanent FPS certificate
@@ -137,7 +138,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$KEY_B64" && -z "$KEY_PASS" ]]; then
-            echo "::warning::Unsigned only. Use Sign-CourtVR.cmd with the original FPS key."
+            echo "::warning::For an FPS update use Sign-CourtVR.cmd with the original FPS key."
             exit 0
           fi
           test -n "$KEY_B64" && test -n "$KEY_PASS" || exit 1
@@ -158,6 +159,16 @@ jobs:
           name: CourtVR-Quest2-release
           path: CourtVR-FPS.apk
           if-no-files-found: error
+      - name: Build signed standalone SideQuest preview when FPS signing is unavailable
+        if: steps.release.outputs.signed != 'true'
+        run: bash CourtVR/tools/sidequest_preview.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.release.outputs.signed != 'true'
+        with:
+          name: CourtVR-SideQuest-Install-${{ github.run_number }}
+          path: CourtVR-SideQuest-${{ github.run_number }}.apk
+          if-no-files-found: error
+          compression-level: 0
       - name: Render desktop views
         working-directory: CourtVR
         run: |

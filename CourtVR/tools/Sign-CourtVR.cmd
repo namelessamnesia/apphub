@@ -5,7 +5,7 @@ chcp 65001 >nul
 title Court VR - @VERSION@
 echo Court VR   /   Обновление @VERSION@
 echo.
-if not exist CourtVR-aligned.apk (
+if not exist CourtVR-FPS.unsigned (
  echo Сначала распакуйте весь архив. Затем запустите этот файл из распакованной папки.
  goto fail
 )
@@ -54,10 +54,10 @@ if not defined JAVA_HOME (
 if not exist "%JAVA_HOME%\bin\java.exe" goto fail
 if defined PASSFILE (
  echo Пробую подписать обновление с сохранённым паролем...
- "%JAVA_HOME%\bin\java.exe" -jar "%BT%\lib\apksigner.jar" sign --ks "%KEY%" --ks-key-alias courtvr --ks-pass "file:%PASSFILE%" --out "%TEMPAPK%" CourtVR-aligned.apk
+ "%JAVA_HOME%\bin\java.exe" -jar "%BT%\lib\apksigner.jar" sign --ks "%KEY%" --ks-key-alias courtvr --ks-pass "file:%PASSFILE%" --out "%TEMPAPK%" CourtVR-FPS.unsigned
 ) else (
  echo Введите пароль от CourtVR-FPS. Во время ввода символы не видны.
- "%JAVA_HOME%\bin\java.exe" -jar "%BT%\lib\apksigner.jar" sign --ks "%KEY%" --ks-key-alias courtvr --out "%TEMPAPK%" CourtVR-aligned.apk
+ "%JAVA_HOME%\bin\java.exe" -jar "%BT%\lib\apksigner.jar" sign --ks "%KEY%" --ks-key-alias courtvr --out "%TEMPAPK%" CourtVR-FPS.unsigned
 )
 if errorlevel 1 goto cleanup
 "%JAVA_HOME%\bin\java.exe" -jar "%BT%\lib\apksigner.jar" verify --verbose --print-certs "%TEMPAPK%" > "%TEMPAPK%.txt"
