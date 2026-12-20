@@ -27,6 +27,11 @@ jobs:
         with:
           path: CourtVR/voice/home/*.wav
           key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
+      - uses: actions/cache@v4
+        if: steps.voices.outputs.cache-hit != 'true'
+        with:
+          path: /tmp/ru.pt
+          key: silero-ru-5-4-cpu
       - name: Synthesize offline Russian dialogue
         if: steps.voices.outputs.cache-hit != 'true'
         working-directory: CourtVR
@@ -37,7 +42,10 @@ jobs:
           source /tmp/tts/bin/activate
           pip install --quiet torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet numpy omegaconf num2words
-          curl --retry 3 -fsSL https://models.silero.ai/models/tts/ru/v5_4_ru.pt -o /tmp/ru.pt
+          if [ ! -s /tmp/ru.pt ]; then
+            curl --connect-timeout 12 --max-time 90 --retry 2 --retry-all-errors -fsSL https://models.silero.ai/models/tts/ru/v5_4_ru.pt -o /tmp/ru.partial
+            mv /tmp/ru.partial /tmp/ru.pt
+          fi
           python tools/voice_bank.py /tmp/ru.pt
       - working-directory: CourtVR
         run: |
