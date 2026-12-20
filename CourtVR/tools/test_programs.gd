@@ -22,8 +22,7 @@ func run():
 		c.menu_tab=5 if d<7 else 8 if d<14 else 6
 		c.menu_index=d%7
 		c.menu_open=true
-		c.show_catalog()
-		assert(c.label.text.contains(c.WorkoutSession.DAYS[d][0]))
+		assert(preload("res://TrainingMenu.gd").plan_title(c.menu_items()[c.menu_index])==c.WorkoutSession.DAYS[d][0])
 		c.select_menu()
 		assert(c.session.day==d)
 		for j in range(c.session.plan.size()):
@@ -46,8 +45,19 @@ func run():
 		assert(c.history.checkpoint(d)==0)
 	c.menu_tab=9
 	c.menu_index=0
-	c.show_catalog()
-	print(c.label.text)
+	assert(c.history.last_day()==6 and c.menu_items().size()==total)
+	c.move_tab(1)
+	assert(c.menu_tab==7)
+	c.move_tab(1)
+	assert(c.menu_tab==5)
+	c.move_menu(-1)
+	assert(c.menu_index==6)
+	c.move_tab(1)
+	assert(c.menu_tab==8)
+	c.move_tab(-1)
+	assert(c.menu_index==6)
+	c.menu_tab=9
+	c.menu_index=0
 	c.select_menu()
 	assert(not History.new(file).sound_on())
 	c.session.choose(0)

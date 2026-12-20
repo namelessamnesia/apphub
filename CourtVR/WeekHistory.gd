@@ -95,3 +95,10 @@ func _store(day: int, position: int, complete: bool) -> bool:
 		_dates.set_value("days", key, date)
 		_dates.set_value("progress", key, previous)
 	return not save_failed
+
+func last_day()->int:
+	return clampi(int(_dates.get_value("menu","day",0)),0,6)
+
+func remember_day(day:int):
+	_dates.set_value("menu","day",clampi(day,0,6))
+	save_failed=_dates.save(_file)!=OK

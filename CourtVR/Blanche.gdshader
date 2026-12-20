@@ -194,17 +194,21 @@ void fragment() {
         float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
         skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
         float wink=max(0.,gesture.x*sign(p.x));
-        float lid=max(max(expression.x,gesture.w),wink);
+        float closure=max(max(expression.x,gesture.w),wink);
+        float lid=smoothstep(.0,.86,closure);
         float squeeze=max(0.,squint*sign(p.x));
         float arc=max(0.,1.-pow(abs(eye.x)/67.,2.));
         float lid_edge=smoothstep(0.,.28,arc);
         float line_y=eye.y+eye.x*.083;
         float arch=sqrt(arc);
         // Both rims meet on one curved lash line. Keep the corners fixed.
-        float meet=(14.-5.*squeeze)*arc;
+        float meet=(12.-4.*squeeze)*arc-1.4*arch*smoothstep(5.,55.,eye.x);
         float upper=mix((-24.+2.6*mood.y)*arch,meet,lid);
         float lower=mix((23.-4.*mood.z-6.*squeeze)*arch,meet,lid);
         float cover=smoothstep(.0,.24,lid);
+        float seal=smoothstep(.57,.94,lid);
+        upper+=seal*2.;
+        lower-=seal*3.;
         float top=cover*smoothstep(-43.,-28.,line_y)*(1.-smoothstep(upper-2.,upper+2.,line_y));
         float bottom=smoothstep(lower-2.,lower+2.,line_y)*(1.-smoothstep(25.,39.,line_y))
                     *max(cover,.7*squeeze+.28*mood.z);
@@ -213,10 +217,20 @@ void fragment() {
         vec3 rim=texture(portrait,UV2+vec2(0.,(34.-eye.y*.79)/1254.)).rgb;
         skin=mix(skin,rim,lid_edge*bottom);
         skin=mix(skin,lid_skin,lid_edge*top);
-        float dist=abs(line_y-upper);
-        float lash=(1.-smoothstep(.7,3.7+1.3*smoothstep(0.,55.,eye.x),dist));
-        skin=mix(skin,vec3(.036,.014,.009),.91*lid_edge*lash*cover);
-        eyes*=1.-lid_edge*max(top,bottom);
+        // Reuse photographed lash colour and vary density toward the temples.
+        float outer=smoothstep(-46.,49.,eye.x);
+        float d=line_y-upper+seal*2.;
+        float feather=1.1+1.6*outer;
+        float edge_aa=clamp(fwidth(line_y)*.56,.8,3.);
+        float lash=1.-smoothstep(.0,feather+edge_aa,abs(d));
+        float fold=exp(-.016*(d+6.)*(d+6.));
+        float density=lid_edge*cover*(.35+.55*outer);
+        float source_y=-24.*arch-.083*eye.x;
+        vec3 root=texture(portrait,UV2+vec2(0.,(source_y-eye.y)/1254.)).rgb;
+        vec3 lashes=mix(vec3(.055,.026,.019),min(root,vec3(.17,.085,.062)),.48);
+        skin*=1.-density*(.21*fold+.22*exp(-.05*d*d));
+        skin=mix(skin,lashes,density*lash);
+        eyes*=1.-lid_edge*max(seal,max(top,bottom));
         vec2 mouth=p-vec2(3.,211.);
         float seam=mouth.y-.00062*mouth.x*mouth.x;
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));
