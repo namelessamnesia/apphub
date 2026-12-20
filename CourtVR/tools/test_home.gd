@@ -1,0 +1,85 @@
+extends SceneTree
+
+class TestCourt extends "res://Court.gd":
+	func _ready():
+		origin=XROrigin3D.new()
+		add_child(origin)
+		var cam:=Camera3D.new()
+		add_child(cam)
+		cam.current=true
+		voice=BlancheSpeech.new()
+		add_child(voice)
+		add_child(motion_audio)
+		add_child(breath_player)
+		world=group(self)
+		rig=group(self)
+		board_node=group(self)
+		label=Label3D.new()
+		add_child(label)
+		dashboard=preload("res://TrainingMenu.gd").new()
+		dashboard.attach(self)
+		menu_open=true
+		history._dates.set_value("settings","sound",false)
+		history._dates.set_value("settings","voice",false)
+	func _process(_delta): pass
+
+func _initialize():
+	call_deferred("test")
+
+func test():
+	var c:=TestCourt.new()
+	root.add_child(c)
+	var deck:=preload("res://BlancheDialogue.gd").new()
+	var count:=0
+	for key in deck.LINES:
+		var seen:=[]
+		for i in range(deck.LINES[key].size()):
+			var value:=deck.draw(key)
+			assert(value not in seen)
+			seen.append(value)
+			count+=1
+			if "--bank" in OS.get_cmdline_user_args():
+				var clip:AudioStreamWAV=load("res://voice/home/"+key+str(value)+".wav")
+				assert(clip and absf(c.voice.envelope(clip).size()/150.-clip.get_length())<.03)
+		assert(deck.draw(key)!=seen.back())
+	c.menu_tab=11
+	c.menu_index=3
+	c.dashboard.refresh(c)
+	await process_frame
+	c.menu_tab=12
+	c.menu_index=0
+	c.dashboard.refresh(c)
+	await process_frame
+	c.select_menu()
+	var h=c.home
+	for m in range(5):
+		h.switch(c,m)
+		c.voice.silence()
+		for i in range(100):
+			h.tick(c,.045)
+			assert(h.actor.validate_pose())
+		assert(h.actor.motion.life.asleep==(m==4))
+		var sk:Skeleton3D=h.actor.skeleton
+		var head:=sk.to_global(h.actor.point("Head"))
+		assert(head.y>.55)
+		print("HOME_POSE ",m," ",head," ",sk.to_global(h.actor.point("LHand")))
+	h.input(c,0)
+	assert(h.mode==3)
+	c.voice.silence()
+	h.input(c,3)
+	assert(h.conversation=="hard")
+	c.voice.silence()
+	h.input(c,0)
+	assert(h.conversation=="")
+	var touch=h.actor.motion.life.touch
+	touch.reset()
+	var face:Transform3D=h.actor.skeleton.get_bone_global_pose(h.actor.bones.Head)
+	for i in range(12):
+		touch.update(h.actor,.014,[face*Vector3(.062,.02+i*.005,.082),Vector3.INF],[false,false],Vector3(0,1.5,.45))
+	assert(touch.caress>.8)
+	c.close_home()
+	assert(not c.home and c.world.visible and c.menu_open)
+	await process_frame
+	c.free()
+	print("HOME_OK ",count)
+	quit()

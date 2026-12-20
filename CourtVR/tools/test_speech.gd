@@ -27,7 +27,7 @@ func test():
 	v.react("hug",life,false)
 	assert(not v.talking)
 	v.react("hug",life,true)
-	assert(v.talking and v.current=="idle1" and not v.kiss_after)
+	assert(v.talking and (v.current=="idle1" or v.current.begins_with("hug")) and not v.kiss_after)
 	v.silence()
 	var session=preload("res://WorkoutSession.gd").new()
 	session.choose(0)

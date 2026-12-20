@@ -2,8 +2,8 @@ extends Control
 
 const Session=preload("res://WorkoutSession.gd")
 const CATALOG=Session.CATALOG
-const ORDER=[7,11,10,5,8,0,1,2,3,4,6,9]
-const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель","Звук и руки"]
+const ORDER=[12,7,11,10,5,8,0,1,2,3,4,6,9]
+const TITLES=["Быстрый старт","Разминка","Силовые","Заминка","Все упражнения","Неделя","Йога сидя","Тренеры","Комплексы","Журнал","Курс · 12 недель","Звук и руки","Свободный режим"]
 const INK=Color("0b1921")
 const PAPER=Color("f2f8f7")
 const MUTED=Color("aac3cc")
@@ -59,10 +59,10 @@ func refresh(host):
 	items=host.menu_items()
 	vr=host.active or "--photos" in OS.get_cmdline_user_args()
 	history=host.history
-	coach=host.COACHES[host.coach]
-	venue=host.COURTS[host.place]
+	coach="Бланш" if tab==12 else host.COACHES[host.coach]
+	venue="Дома" if tab==12 else host.COURTS[host.place]
 	profile=host.graphics.profile()
-	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10,11] and items[index]>=0 else ""
+	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10,11,12] and items[index]>=0 else ""
 	var previous_tab:=7 if not sprite.visible else displayed_tab
 	displayed_tab=tab
 	sprite.visible=true
@@ -108,7 +108,16 @@ func _draw():
 	txt(TITLES[tab],390,162,38,PAPER,420,true,HORIZONTAL_ALIGNMENT_CENTER)
 	txt(TITLES[ORDER[(t+1)%ORDER.size()]]+"  ›",825,160,32,MUTED,297,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var action:="Выбрать"
-	if tab==11:
+	if tab==12:
+		txt("Вечер с Бланш",48,257,42,PAPER,1000,true)
+		for i in range(5):
+			var y:=280+i*77
+			box(48,y,1104,68,SOFT if i==index else CARD,16)
+			txt(preload("res://BlancheHome.gd").PLACES[i],82,y+46,34,MINT if i==index else PAPER,1030,i==index)
+		txt("Курки меняют место  ·  A / Y — разговор  ·  B — выйти",52,702,28,MUTED)
+		txt("Руки включены" if history.hands_on() else "Для касаний включи руки в разделе «Звук и руки»",52,748,28,MINT)
+		action="К Бланш"
+	elif tab==11:
 		var flags:=[history.voice_on(),history.sound_on(),history.movement_on(),history.hands_on()]
 		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш"]
 		txt("Звук и руки",48,273,44,PAPER,1030,true)

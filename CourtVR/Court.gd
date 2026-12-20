@@ -646,6 +646,11 @@ func toggle_graphics():
 	court()
 
 func button(key,side):
+	if home:
+		if key=="ax_button": home.input(self,0 if side=="right_hand" else 2)
+		elif key=="by_button": home.input(self,2 if side=="right_hand" else 3)
+		elif key=="trigger_click": home.input(self,4 if side=="right_hand" else 5)
+		return
 	var right=side=="right_hand"
 	match key:
 		"primary_click":
@@ -667,6 +672,10 @@ func button(key,side):
 
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
+		if home:
+			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6}
+			if keys.has(e.keycode): home.input(self,keys[e.keycode])
+			return
 		if workout_mode:
 			if e.keycode==KEY_F3:
 				toggle_graphics()
@@ -1112,6 +1121,8 @@ func photos():
 			print("COURT_VIEW%d "%i+encoded.substr(j,3000))
 	get_tree().quit()
 
+var home
+var coaching_clock:=0.
 var player_hands
 var before_preview:=Transform3D.IDENTITY
 var left_hand
@@ -1317,6 +1328,7 @@ func sync_workout():
 		pose()
 
 func menu_items() -> Array:
+	if menu_tab==12: return range(5)
 	var items: Array=[]
 	if menu_tab==10:
 		for date in range(WorkoutSession.CALENDAR):
@@ -1403,7 +1415,20 @@ func move_tab(step: int):
 	menu_index=coach if menu_tab==7 else clampi(remembered.get(menu_tab,initial),0,menu_items().size()-1)
 	rig.visible=false
 
+func close_home():
+	home.leave(self)
+	home.queue_free()
+	home=null
+	menu_ready=false
+	set_dashboard(true)
+
 func select_menu(restart: bool = false):
+	if menu_tab==12:
+		leave_preview()
+		home=preload("res://BlancheHome.gd").new()
+		add_child(home)
+		if not home.enter(self,menu_index): close_home()
+		return
 	if menu_tab==11:
 		match menu_index:
 			0:
@@ -1472,6 +1497,9 @@ func leave_preview():
 		if is_instance_valid(voice): voice.silence()
 
 func workout_process(dt: float):
+	if home:
+		home.tick(self,minf(dt,.05))
+		return
 	leave_preview()
 	if graphics.panel: graphics.sample()
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
@@ -1522,6 +1550,11 @@ func workout_process(dt: float):
 		if blanche:
 			var event:=BlancheSpeech.completion(old_sets,old_total,session)
 			if event=="" and old_countdown>=3.85 and session.countdown<3.85: event="go"
+			if moving: coaching_clock+=dt
+			else: coaching_clock=0.
+			if event=="" and coaching_clock>17. and not voice.talking and history.voice_on() and ResourceLoader.exists("res://voice/home/train_mid0.wav"):
+				voice.line("train_mid",detailed_trainer.motion.life,true)
+				coaching_clock=-10.
 			voice.follow(dt,detailed_trainer,event,idle and session.rest<=0.,history.voice_on())
 		else: voice.silence()
 	if voice and voice.talking:

@@ -106,6 +106,7 @@ func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0
 	if not ready_model: return
 	gear.begin()
 	primary_pose(exercise,phase,active_side)
+	if motion.life and motion.life.home_pose>=0: at_home(motion.life.home_pose)
 	gear.finish()
 	if not blend_from.is_empty():
 		blend_time+=clampf(dt,0.,.06)
@@ -795,3 +796,29 @@ func hardware(id:int,active:String):
 			gear.rod(l,r,.009,2)
 			gear.rod(r,right,.009,2)
 		58: gear.rod(left,right,.009,2)
+
+func at_home(mode:int):
+	var t:float=motion.age
+	var lean:=sin(t*.64)
+	var q:=Quaternion.IDENTITY
+	targets.clear()
+	toe_targets.clear()
+	if mode in [1,2]:
+		setup_body(Vector3(0,.535,0),q,q,Quaternion(Vector3.RIGHT,.14 if mode==2 else -.09),q)
+		for side in ["L","R"]:
+			var s:=1. if side=="L" else -1.
+			ankle_ik(side,Vector3(.125*s,.105,.445+.036*s),q,Vector3(.12*s,1,1),false)
+			var target:=Vector3(.176*s,.78,.385) if mode==2 else Vector3(.135*s,.63,.202)
+			wrist_ik(side,target+Vector3(0,.009*lean,0),Vector3(.48*s,-1,-.32),Quaternion(Vector3.RIGHT,-1.34))
+	elif mode>=3:
+		for side in ["L","R"]:
+			var s:=1. if side=="L" else -1.
+			ankle_ik(side,rest_point(side+"Foot")+Vector3(0,.094+.045*s,.063),q,Vector3(.14*s,0,1),false)
+			wrist_ik(side,Vector3(.09*s,1.21+.075*s,.24),Vector3(.31*s,-.82,.24),Quaternion(Vector3.RIGHT,-1.92))
+	else:
+		world_rotation("Chest",Quaternion.from_euler(Vector3(.012*lean,.055*sin(t*.41),.035*lean)))
+		for side in ["L","R"]:
+			var s:=1. if side=="L" else -1.
+			var offer:=smoothstep(.35,.96,sin(t*.48+s*1.6))
+			var wrist:=point(side+"Hand")
+			wrist_ik(side,wrist.lerp(Vector3(s*.194,1.12,.30),offer),Vector3(s*.62,-1,-.5),Quaternion(Vector3.RIGHT,-offer*1.28))

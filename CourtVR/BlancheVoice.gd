@@ -22,6 +22,9 @@ func react(kind:String,life,enabled:bool):
 	if not enabled or talking: return
 	life.affection=1.
 	# Keep exercise praise and countdown cues exclusive to training.
+	if ResourceLoader.exists("res://voice/home/hug0.wav"):
+		line(kind,life,true)
+		return
 	speak("idle",life,true,1 if kind=="hug" else -1)
 	kiss_after=false
 	greeted=true
@@ -72,6 +75,15 @@ func speak(group:String,life,enabled:bool,preferred:int=-1):
 	if not enabled or not life or not is_inside_tree(): return
 	if talking and group in ["go","idle","hello"]: return
 	if talking: silence()
+	softness=0.
+	var bank:String={"go":"train_start","set":"train_set","next":"train_next","done":"train_done","idle":"train_pause"}.get(group,"")
+	if bank!="" and ResourceLoader.exists("res://voice/home/"+bank+"0.wav"):
+		alternator[group]=int(alternator.get(group,0))+1
+		if alternator[group]%3!=0:
+			if group=="go": greeted=true
+			line(bank,life,true)
+			return
+	life.feel(group)
 	var size:int=SIZES[group]
 	var pick:=randi_range(0,size-1)
 	if pick==last.get(group,-1): pick=(pick+1)%size
@@ -132,6 +144,62 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 		energy=lerpf(energy,life.speech.x,1.-exp(-dt*11.))
 		var inflection:=.021*sin(PI*t)+.012*sin(TAU*t+contour)-.028*smoothstep(.68,.98,t)
 		pitch_scale=lerpf(pitch_scale,base_pitch+inflection+.026*(energy-.3),1.-exp(-dt*12.))
-		volume_db=-3.35+1.5*energy-.65*smoothstep(.8,1.,t)
+		volume_db=-3.35-softness*3.+1.5*energy-.65*smoothstep(.8,1.,t)
 	else:
 		life.speech=life.speech.lerp(Vector3.ZERO,1.-exp(-dt*30.))
+
+const Dialogue=preload("res://BlancheDialogue.gd")
+var dialogue:=Dialogue.new()
+var alternator:={}
+var softness:=0.
+
+func line(group:String,life,enabled:bool)->String:
+	var i:=dialogue.draw(group)
+	var text:String=Dialogue.LINES[group][i]
+	life.feel(group)
+	var path:="res://voice/home/"+group+str(i)+".wav"
+	if not enabled or not ResourceLoader.exists(path): return text
+	if talking: silence()
+	var clip:AudioStreamWAV=load(path)
+	track=envelope(clip)
+	stream=clip
+	target=life
+	life.speaking=true
+	life.beat=-1.
+	life.cooldown=5.
+	current=group+str(i)
+	talking=true
+	reward=group in ["train_done","train_set"]
+	kiss_after=false
+	softness=1. if group in ["cheek","night","rest","comfort","quiet","linger","hard"] else 0.
+	base_pitch=randf_range(.985,1.014)-softness*.046+(.028 if group in ["pat","laugh","train_done"] else 0.)
+	contour=randf_range(-.36,.36)
+	pitch_scale=base_pitch
+	volume_db=-3.-softness*3.
+	energy=0.
+	elapsed=0.
+	waiting=0.
+	idle_limit=randf_range(27.,44.)
+	play()
+	return text
+
+static func envelope(clip:AudioStreamWAV)->PackedByteArray:
+	# Sample the actual PCM in 20 ms windows. This bank uses mono 16-bit WAV.
+	var data:=clip.data
+	var step:=maxi(2,int(clip.mix_rate/50)*2)
+	var out:=PackedByteArray()
+	for start in range(0,data.size()-1,step):
+		var peak:=0
+		var diff:=0
+		var prev:=0
+		for j in range(start,mini(start+step,data.size()-1),16):
+			var sample:=data.decode_s16(j)
+			diff+=absi(prev-sample)
+			peak=maxi(peak,absi(sample))
+			prev=sample
+		var level:=clampf(peak/19500.,0.,1.)
+		var bright:=clampf(diff/maxf(1.,peak*36.),0.,1.)
+		out.append(int(225.*sqrt(level)))
+		out.append(int(115.*level*(1.-bright)))
+		out.append(int(135.*level*bright))
+	return out

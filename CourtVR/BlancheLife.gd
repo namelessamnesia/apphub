@@ -137,6 +137,8 @@ func setup(rig):
 
 func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	time+=dt
+	duration=maxf(0.,duration-dt)
+	affect=affect.lerp(FACES[feeling] if duration>0. else Vector4.ZERO,1.-exp(-dt*5.))
 	fatigue=lerpf(fatigue,.3+.7*effort if working else 0.,1.-exp(-dt/(32. if working else 12.)))
 	var head:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
 	var cam:Camera3D=rig.get_viewport().get_camera_3d() if rig.is_inside_tree() else null
@@ -149,7 +151,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		near_time=9.
 	affection=maxf(0.,affection-dt*.35)
 	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
-	respond(dt,not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	respond(dt,not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -162,6 +164,8 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
+	if asleep: aim=Vector2.ZERO
+	elif feeling==10 and duration>0.: aim.y-=.09
 	look=look.lerp(aim,1.-exp(-dt*34.))
 	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
 	var offset:=(look-nod).clamp(Vector2(-.18,-.092),Vector2(.18,.092))
@@ -175,10 +179,13 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
-	blink=maxf(blink,touch.embrace*.84)
+	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y,touch.caress*.69)))
+	if asleep: blink=1.
+	var attitude:=.13*touch.caress*touch.side+.12*affect.w
+	if feeling==3 and duration>0.: attitude+=.13*sin(time*3.)*affect.x
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
-	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
+	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -206,7 +213,11 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
 	var desired:float=(.86+.043*sin(time*1.72)+.035*sin(time*.71))*(1.-strain)*relaxed
-	if touch.active: desired=1.
+	if duration>0.: desired=maxf(0.,affect.x)
+	if touch.active: desired=.45 if touch.hugging else .89
+	if feeling==12 and duration>0.: desired=0.
+	if asleep: desired=.06
+	m.face.set_shader_parameter("affect",affect)
 	if speaking: desired*=.04
 	joy=lerpf(joy,desired*(1.-gesture.y),1.-exp(-dt*(25. if speaking else 6.)))
 	m.face.set_shader_parameter("joy",joy)
@@ -227,3 +238,27 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 			elif ex in [6,7,8,12,16,17,18,25,42]: value=0.
 			curls[index]=lerpf(curls[index],value,1.-exp(-dt*(15.+j)))
 	m.body.set_shader_parameter("curl",curls)
+
+# Mouth corners, eyelids, inner brow lift and tear sheen.
+const FACES=[
+	Vector4(.23,.0,.0,0), Vector4(.97,.11,.05,0), Vector4(.32,.03,.06,0),
+	Vector4(1.,.34,.15,0), Vector4(0.,0.,0.,0.), Vector4(.38,.09,.13,0),
+	Vector4(.08,0.,.17,0.), Vector4(.26,.22,.04,0.), Vector4(.48,.08,.13,0.),
+	Vector4(.84,.2,-.15,0.), Vector4(.0,.36,.06,0.), Vector4(-.2,.04,.63,0.),
+	Vector4(-.38,.13,1.,1.), Vector4(-.09,.02,.44,.0)]
+var feeling:=0
+var duration:=0.
+var affect:=Vector4.ZERO
+var asleep:=false
+var home_pose:=-1
+func feel(event:String):
+	var options:Array={
+		"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
+		"pat":[6,8],"hold":[2,5,7],"both":[3,9],"cheek":[7,9],"hug":[0,7],
+		"linger":[7],"comfort":[2,7],"listen":[0,5],"night":[10],"wake":[10],
+		"quiet":[4,7],"rest":[7,10],"tea":[5,8],"sofa":[1,2],"release":[0,2],
+		"train_pause":[4,6,10],"train_mid":[4,6,8],"train_set":[1,5,9],"train_done":[1,3,9],
+		"train_start":[1,2],"train_next":[0,6,8],"go":[6],"done":[3],"set":[9],"next":[5]
+	}.get(event,[0,2])
+	feeling=options.pick_random()
+	duration=5. if event=="hard" else randf_range(2.2,3.6)

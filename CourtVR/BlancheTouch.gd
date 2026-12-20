@@ -12,6 +12,10 @@ var pat:=0.
 var side:=0.
 var pause:=0.
 var active:=false
+var caress:=0.
+var stroke:=[0.,0.]
+var together:=0.
+var long_hug:=false
 var response:=""
 
 func reset():
@@ -24,6 +28,11 @@ func reset():
 	hugging=false
 	pat=0.
 	active=false
+	caress=0.
+	stroke=[0.,0.]
+	together=0.
+	long_hug=false
+	pause=0.
 	response=""
 
 func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
@@ -35,6 +44,10 @@ func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
 	var center:=(left+right)*.5
 	var both:=viewer.z>0. and viewer.z<.57 and absf(viewer.x)<.36
 	var hit:=0.
+	var last_hug:=hugging
+	var held:=owner.count(-1)
+	var face:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
+	caress=maxf(0.,caress-dt*.72)
 	for i in range(2):
 		var p:Vector3=points[i]
 		var d:=p-center
@@ -43,6 +56,18 @@ func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
 		if dist<.136 and not near[i] and previous[i].is_finite() and previous[i].distance_to(p)>.09*dt:
 			hit=signf(d.x)
 		near[i]=dist<(.19 if near[i] else .136)
+		if p.is_finite() and previous[i].is_finite():
+			var local:=face.affine_inverse()*p
+			var travel:float=previous[i].distance_to(p)
+			if Vector3(absf(local.x),local.y,local.z).distance_to(Vector3(.063,.052,.079))<.097 and travel<.085:
+				if travel>.04*dt: stroke[i]+=travel
+				if stroke[i]>.047 and caress<.2:
+					response="cheek"
+					caress=1.
+					side=signf(local.x)
+					stroke[i]=0.
+			else: stroke[i]=0.
+		else: stroke[i]=0.
 		previous[i]=p
 	both=both and (points[0].x-center.x)*(points[1].x-center.x)<0.
 	dwell=dwell+dt if both else 0.
@@ -80,7 +105,17 @@ func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
 		if weights[j]<.001: goals[j]=wrist
 		if reaching: goals[j]=goals[j].lerp(goal,1.-exp(-dt*19.))
 		weights[j]=lerpf(weights[j],1. if reaching else 0.,1.-exp(-dt*10.))
-	active=hugging or pat>0. or owner!=[-1,-1]
+	if held>0 and owner.count(-1)==0: response="both"
+	if not hugging:
+		if last_hug and together>2.: response="release"
+		together=0.
+		long_hug=false
+	else:
+		together+=dt
+		if together>6. and not long_hug:
+			long_hug=true
+			response="linger"
+	active=hugging or pat>0. or caress>0. or owner!=[-1,-1]
 	if pause>0.: response=""
 	if response!="": pause=4.
 

@@ -9,6 +9,7 @@ uniform float squint;
 uniform vec3 articulation; // jaw, rounding, spread
 uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform float joy;
+uniform vec4 affect;
 uniform vec3 mood; // jaw opening, exertion, greeting
 uniform mat3 hand_l;
 uniform mat3 hand_r;
@@ -148,6 +149,8 @@ void vertex() {
         float corner=1.-smoothstep(.1,1.,length(vec2(abs(f.x)-83.,f.y-279.)/vec2(79.,68.)));
         float squeeze=max(0.,squint*sign(f.x));
         VERTEX+=COLOR.r*squeeze*(head_up*(.0017*cheek-.0012*brow)+head_out*.00065*cheek);
+        float inner=1.-smoothstep(25.,150.,abs(f.x));
+        VERTEX+=COLOR.r*head_up*(.007*brow*inner*affect.z+.004*corner*min(0.,affect.x));
         float grin=mood.z*(1.+.17*gesture.x*sign(f.x));
         vec3 lateral=cross(head_up,head_out);
         VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000117*f.x*(1.-smoothstep(.45,1.,length((f-vec2(0.,273.))/vec2(153.,86.))))*gesture.y)
@@ -244,7 +247,7 @@ void fragment() {
         float mx=mouth.x/spread;
         float curve=min(1.,mx*mx/9025.);
         float seam=mouth.y-.00062*mx*mx+grin*(20.*curve+3.);
-        float part=grin*18.5*max(0.,1.-curve);
+        float part=grin*smoothstep(.32,.73,grin)*18.5*max(0.,1.-curve);
         float region=1.-smoothstep(.64,1.,length(mouth/vec2(201.,107.)));
         vec2 remap=vec2(mx,sign(seam)*max(0.,abs(seam)-part)+.00062*mx*mx);
         skin=mix(skin,texture(portrait,UV2+(remap-mouth)/1254.).rgb,region*smoothstep(.0,.14,grin));
@@ -268,6 +271,9 @@ void fragment() {
             inside=mix(inside,vec3(.76,.65,.54)*ridge,.91*enamel);
             skin=mix(skin,inside,gap*smoothstep(.0,.14,max(grin,max(mood.x,puff))));
         }
+        float wet=affect.w*exp(-.014*pow(abs(eye.x+23.+.1*eye.y),2.))*smoothstep(16.,34.,eye.y)*(1.-smoothstep(48.,110.,eye.y));
+        skin+=vec3(.064,.047,.039)*wet;
+        eyes=max(eyes,wet*.74);
         skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
