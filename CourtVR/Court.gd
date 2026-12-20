@@ -12,7 +12,8 @@ var session := WorkoutSession.new()
 var history := preload("res://WeekHistory.gd").new()
 var workout_mode := true
 var menu_open := false
-const COACHES = ["Бланш","Мира","Йога"]
+const COACHES = ["Бланш","Мира","Ника","Йога"]
+const YOGA_COACH = 3
 var coach := 0
 var live_coach := 0
 var menu_tab := 5
@@ -306,7 +307,7 @@ func trainer():
 	if idx==6:
 		var candidate=TrainerRig.new()
 		rig.add_child(candidate)
-		if candidate.setup(live_coach==1):
+		if candidate.setup(live_coach==1,live_coach==2):
 			detailed_trainer=candidate
 			return
 		candidate.free()
@@ -848,7 +849,7 @@ func photos():
 		shot.resize(760,475)
 		var data=Marshalls.raw_to_base64(shot.save_jpg_to_buffer(0.78))
 		for n in range(0,data.length(),3000): print("WORKOUT%02d "%id+data.substr(n,3000))
-	for trainer_id in range(2):
+	for trainer_id in range(YOGA_COACH):
 		live_coach=trainer_id
 		trainer()
 		for view in range(3):
@@ -861,7 +862,16 @@ func photos():
 			for frame in range(4): await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			var snap=get_viewport().get_texture().get_image()
-			snap.save_png("/tmp/photos/coach%d_%d.png"%[trainer_id,view])
+			var output_path := "/tmp/photos/coach%d_%d.png"%[mini(trainer_id,1),view]
+			if trainer_id==2:
+				var comparison := Image.load_from_file(output_path)
+				comparison.convert(snap.get_format())
+				var size: Vector2i = snap.get_size()
+				comparison.crop(size.x*2,size.y)
+				comparison.blit_rect(snap,Rect2i(Vector2i.ZERO,size),Vector2i(size.x,0))
+				comparison.save_png(output_path)
+			else:
+				snap.save_png(output_path)
 			snap.resize(880,550)
 			var encoded_pose=Marshalls.raw_to_base64(snap.save_jpg_to_buffer(.92))
 			for n in range(0,encoded_pose.length(),3000): print("COACH%d%d "%[trainer_id,view]+encoded_pose.substr(n,3000))
@@ -1141,7 +1151,7 @@ func sync_workout():
 
 func menu_items() -> Array:
 	var items: Array=[]
-	if menu_tab==7: return [0,1,2]
+	if menu_tab==7: return range(COACHES.size())
 	if menu_tab==5:
 		for d in range(WorkoutSession.DAYS.size()): items.append(-3-d)
 		return items
@@ -1155,26 +1165,26 @@ func menu_items() -> Array:
 func toggle_catalog():
 	menu_open=not menu_open
 	if menu_open:
-		if menu_tab==7: menu_index=2 if session.item().demo>=89 else coach
+		if menu_tab==7: menu_index=YOGA_COACH if session.item().demo>=89 else coach
 		session.paused=true
 		menu_ready=false
 		walk_speed=Vector3.ZERO
 	sync_workout()
 
 func coach_view(dt: float):
-	label.font_size=42
+	label.font_size=37
 	if live_coach!=menu_index:
 		live_coach=menu_index
 		trainer()
 	rig.visible=true
-	ex=89 if live_coach==2 else 0
+	ex=89 if live_coach==YOGA_COACH else 0
 	phase=fposmod(ui_clock/6.,1.) if ex==89 else 0.
 	pose(dt)
 	var options: Array[String]=[]
-	for i in range(3):
+	for i in range(COACHES.size()):
 		options.append(("▶   " if i==menu_index else "     ")+COACHES[i])
 	var hint := "↑↓ выбор    A выбрать    Y зал" if active else "↑↓ выбор    Enter выбрать    C зал"
-	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==2 else "7 дней • 29 движений",hint]
+	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==YOGA_COACH else "7 дней • 29 движений",hint]
 
 func move_menu(step: int):
 	menu_index=posmod(menu_index+step,menu_items().size())
@@ -1186,8 +1196,8 @@ func move_tab(step: int):
 
 func select_menu(restart: bool = false):
 	if menu_tab==7:
-		if menu_index<2: coach=menu_index
-		menu_tab=6 if menu_index==2 else 5
+		if menu_index<YOGA_COACH: coach=menu_index
+		menu_tab=6 if menu_index==YOGA_COACH else 5
 		menu_index=0
 		rig.visible=false
 		play_cue(660.)
@@ -1315,7 +1325,10 @@ func workout_process(dt: float):
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
-	if coach==1 and data.demo<89:
+	if coach==2 and data.demo<89:
+		top_line=top_line.replace("БЛАНШ","НИКА")
+		state=state.replace("С БЛАНШ","С НИКОЙ")
+	elif coach==1 and data.demo<89:
 		top_line=top_line.replace("БЛАНШ","МИРА")
 		state=state.replace("С БЛАНШ","С МИРОЙ")
 	var current_side: String=("  ("+("левая" if session.active_side==0 else "правая")+")") if data.side else ""
@@ -1383,18 +1396,22 @@ func test_workouts() -> bool:
 	if imported.motion.lag.length()>.04 or imported.motion.follow.length()>.00001: return false
 	print("MOTION_OK")
 	imported.free()
-	var second=TrainerRig.new()
-	add_child(second)
-	if not second.setup(true) or not second.motion.sport: return false
-	for entry in LIBRARY:
-		var demo: int=entry.demo
-		if demo<0 or demo>=89: continue
-		for side in range(2):
-			for frame in range(37):
-				second.apply_pose(demo,frame/36.,side,1./36.)
-				if not second.validate_pose(): return false
-	second.free()
-	print("SPORT_OK")
+	for model_id in [1,2]:
+		var athlete=TrainerRig.new()
+		add_child(athlete)
+		if not athlete.setup(model_id==1,model_id==2) or not athlete.motion.sport: return false
+		var demos := 0
+		for entry in LIBRARY:
+			var demo: int=entry.demo
+			if demo<0 or demo>=89: continue
+			demos+=1
+			for side in range(2):
+				for frame in range(37):
+					athlete.apply_pose(demo,frame/36.,side,1./36.)
+					if not athlete.validate_pose(): return false
+		athlete.free()
+		if demos!=29: return false
+		print("SPORT_OK" if model_id==1 else "NIKA_OK")
 	var seated := Yoga.new()
 	add_child(seated)
 	menu_tab=6

@@ -9,8 +9,8 @@ var motion := preload("res://BlancheMotion.gd").new()
 var targets := {}
 var toe_targets := {}
 
-func setup(sport: bool=false) -> bool:
-	var source := "res://assets/sport.gltf" if sport else MODEL
+func setup(sport: bool=false, nika: bool=false) -> bool:
+	var source := "res://assets/nika.gltf" if nika else ("res://assets/sport.gltf" if sport else MODEL)
 	if not ResourceLoader.exists(source):
 		return false
 	var scene := load(source) as PackedScene
