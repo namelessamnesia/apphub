@@ -89,6 +89,7 @@ func tension(rig,side: String,ex: int) -> Vector3:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
 	if life and life.study.index>=0:
+		if life.study.index>=60: return Vector3(quad,.27*quad,.32*arm)
 		if life.study.index<30: return Vector3(quad,calf,arm)*.28
 		var planted:=1.-smoothstep(.008,.09,heel)
 		quad=.19+.52*planted+.25*smoothstep(.4,1.6,knee)

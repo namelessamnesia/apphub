@@ -4,6 +4,7 @@ var touch:=preload("res://BlancheTouch.gd").new()
 var accent:=0.
 var joy:=.9
 var eyes:=Vector4.ZERO
+var gaze:=preload("res://BlancheGaze.gd").new()
 var look:=Vector2.ZERO
 var nod:=Vector2.ZERO
 var fatigue:=0.
@@ -158,12 +159,11 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
-	var glance:=fposmod(time,11.4)
-	var side:=1. if int(time/11.4)%2==0 else -1.
-	var scan:=side*(.088*(smoothstep(3.4,3.51,glance)-smoothstep(4.04,4.15,glance))-.108*(smoothstep(7.9,8.01,glance)-smoothstep(8.45,8.56,glance)))
 	var aim:=Vector2(atan2(target.x,target.z),atan2(target.y,target.z)) if present else Vector2.ZERO
 	aim=aim.clamp(Vector2(-.42,-.21),Vector2(.42,.21))
-	aim+=Vector2(glance_x if beat>=0. else scan*(.08 if speaking else 1.),.007*sin(time*3.2)-.024*fatigue)
+	if working: aim=aim.lerp(Vector2(0.,-.066),.24+.43*effort)
+	aim+=Vector2(glance_x if beat>=0. else 0.,-.024*fatigue)
+	var depth:=target.z if present else 4.
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
@@ -171,33 +171,41 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		aim=Vector2(travel.head_lead*.73,-.09-.19*absf(travel.incline) if not travel.direct else -.04)
 	if attention.is_finite() and home_pose>=0:
 		var hand_target:Vector3=head.affine_inverse()*attention
+		depth=maxf(.28,hand_target.length())
 		aim=aim.lerp(Vector2(atan2(hand_target.x,maxf(hand_target.z,.05)),atan2(hand_target.y,maxf(hand_target.z,.05))).limit_length(.46),.72)
 	if duration>0. and speaking:
 		var thoughtful:=smoothstep(.32,.91,sin(time*1.8))
 		if style=="sad": aim.y-=.127*thoughtful*(1.-face_cues.strength)
 		elif style=="think": aim+=Vector2(-.145,.071)*thoughtful
 		elif style=="fear": aim.x+=.075*sin(time*5.)
-	if reading: aim=Vector2(.082*sin(time*3.),-.32)
+	if reading:
+		aim=gaze.read_line(dt)
+		depth=.43
 	elif asleep: aim=Vector2.ZERO
 	elif feeling==10 and duration>0.: aim.y-=.09
-	look=look.lerp(aim,1.-exp(-dt*34.))
-	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
+	var free_look:bool=present and not (reading or attention.is_finite() or travel or touch.active or beat>=0. or face_cues.strength>.32)
+	look=gaze.sample(aim,depth,dt,free_look,working,speaking,asleep)
+	if gaze.blink_due and time<next_blink-.28 and beat<0.: next_blink=time+.018
+	if gaze.head_delay<=0.:
+		nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
 	var offset:=(look-nod).clamp(Vector2(-.18,-.092),Vector2(.18,.092))
-	var vergence:=clampf(.027/target.z-.009,0.,.044) if present else 0.
+	var vergence:=gaze.convergence
 	eyes=Vector4(offset.x-vergence,-offset.y,offset.x+vergence,-offset.y)
 	var cue:=face_cues.gaze
 	if not reading and not attention.is_finite() and not asleep:
 		var cue_look:=Vector2(cue.x,cue.y)
 		if face_cues.current==38: cue_look.x+=.095*sin(time*8.)*face_cues.strength
 		eyes=eyes*(1.-.74*face_cues.strength)+Vector4(cue_look.x,cue_look.y,cue_look.x,cue_look.y)
+	eyes=eyes.clamp(Vector4(-.215,-.112,-.215,-.112),Vector4(.215,.112,.215,.112))
 	# Avoid a spontaneous blink closing the other eye during a wink.
 	if beat>=0. and beat<1.05:
 		next_blink=maxf(next_blink,time+.32)
 	if gesture.w>.9: next_blink=time+3.1
 	if duration>0. and style=="fear": next_blink=minf(next_blink,time+1.4)
 	var elapsed:=time-next_blink
-	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
-	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
+	var reopen:=.202+.059*fatigue+(.054 if tired else 0.)
+	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,reopen,elapsed))
+	if elapsed>reopen: next_blink=time+gaze.rng.randf_range(2.5,4.65)-.5*fatigue
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
 	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y*(1.-face_cues.strength),touch.caress*.69)))
 	blink=maxf(blink,startle*.89)

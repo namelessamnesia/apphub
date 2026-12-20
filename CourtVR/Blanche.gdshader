@@ -234,9 +234,10 @@ void fragment() {
         float arch=sqrt(arc);
         // Both rims meet on one curved lash line. Keep the corners fixed.
         float meet=(12.-4.*squeeze)*arc-1.4*arch*smoothstep(5.,55.,eye.x);
-        float upper=mix((-24.+2.6*mood.y)*arch,meet,lid);
+        float follow_y=clamp(shift.y,-8.,10.);
+        float upper=mix((-24.+2.6*mood.y+.57*follow_y)*arch,meet,lid);
         float tighten=nuance.x*(1.-lid)*(.89+.11*sign(p.x));
-        float lower=mix((23.-4.*mood.z-6.*squeeze-12.*tighten)*arch,meet,lid);
+        float lower=mix((23.+.16*follow_y-4.*mood.z-6.*squeeze-12.*tighten)*arch,meet,lid);
         float cover=smoothstep(.0,.24,lid);
         float seal=smoothstep(.57,.94,lid);
         upper+=seal*2.;

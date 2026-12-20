@@ -7,7 +7,8 @@ const TITLES=[
 	"На спине|Колени согнуты|Колено к груди|Потянуться|На локте|Сон|Растяжка бедра|На животе|Стопы вверх|Кобра",
 	"С пятки|Перенос веса|Бодрый шаг|Навстречу|Отход|Оглядка|Привет на ходу|Прогулка|Поворот|Поправить волосы",
 	"Трусцой|Старт|Спринт|Набегание|Ускорение от меня|Оглядка на бегу|Смена направления|Высокое колено|Скрестный шаг|Торможение",
-	"Отталкивание|Вверх|Звезда|Группировка|Победный прыжок|Вбок|С поворотом|Колено вверх|В длину|Приземление"]
+	"Отталкивание|Вверх|Звезда|Группировка|Победный прыжок|Вбок|С поворотом|Колено вверх|В длину|Приземление",
+	"Четверть приседа|До параллели|Глубокий присед|Сумо|Казачий присед|Пистолет|Разножка|Руки вверх|Узкая стойка|Перед прыжком"]
 var index:=-1
 var age:=0.
 var origin:=Transform3D.IDENTITY
@@ -22,7 +23,7 @@ func select(actor,id:int):
 		bench.mesh=box
 		bench.position=Vector3(0,.22,-.015)
 		actor.add_child(bench)
-	index=posmod(id,60)
+	index=posmod(id,70)
 	bench.visible=index in range(10,14)
 	age=0.
 	actor.motion.life.touch.reset()
@@ -38,7 +39,9 @@ func tick(actor,dt:float)->String:
 	age+=dt
 	var k:=index%10
 	var yaw:=0.
-	if index>=50:
+	if index>=60:
+		yaw=[.58,-1.38,.37,0.,0.,1.33,-1.13,.35,-.67,1.37][k]
+	elif index>=50:
 		yaw=[1.25,0.,0.,-.65,0.,.14,0.,-1.2,1.23,.52][k]
 		if k==6: yaw+=PI*smoothstep(.46,.98,fposmod(age,2.2))+PI*smoothstep(1.43,2.19,fposmod(age,2.2))
 	elif index>=30:
@@ -48,10 +51,13 @@ func tick(actor,dt:float)->String:
 	elif index>=10: yaw=.46
 	actor.transform=Transform3D(Basis(Vector3.UP,yaw),Vector3(0,0,-1.15))
 	actor.apply_pose(0,0.,0,dt)
-	return "%02d / 60   %s\nКурки  Листать    A  Группа    Y  Назад"%[index+1,TITLES[index/10].split("|")[k]]
+	return "%02d / 70   %s\nКурки  Листать    A  Группа    Y  Назад"%[index+1,TITLES[index/10].split("|")[k]]
 
 func pose(r,_life):
 	var k:=index%10
+	if index>=60:
+		squat(r,k)
+		return
 	if index>=50:
 		jump(r,k)
 		return
@@ -235,3 +241,44 @@ func jump(r,k:int):
 		var dir:=rest.slerp(arm,reach)
 		r.ankle_ik(side,ankle+foot*peak,Quaternion(Vector3.RIGHT,.5*peak),Vector3(.11*s,0,1),false)
 		r.arm_directions(side,dir,dir+Vector3(-.08*s,.12,.16))
+
+func squat(r,k:int):
+	var t:=fposmod(age,4.6)
+	var u:=smoothstep(0.,1.8,t)*(1.-smoothstep(2.55,4.32,t))
+	var width:float=[.139,.15,.166,.362,.44,.09,.125,.23,.071,.171][k]
+	var depth:float=[.148,.359,.529,.373,.454,.486,.381,.37,.312,.268][k]
+	var pitch:float=[.23,.44,.61,.19,.32,.77,.13,.32,.53,.72][k]
+	var back:float=[.075,.198,.143,.092,.122,.153,.0,.18,.187,.196][k]
+	var hips:Vector3=r.rest_point("Hips")+Vector3(0,-depth*u,-back*u)
+	if k==4: hips.x=.329*u
+	if k==5: hips.x=.084*smoothstep(0.,.33,u)
+	if k in [3,4,6,7]:
+		hips.y-=[.059,.103,0.,.083,.018][k-3]*(1.-u)
+	var chest:=Quaternion(Vector3.RIGHT,pitch*u)
+	r.setup_body(hips,Quaternion.IDENTITY,Quaternion.IDENTITY.slerp(chest,.74),chest,Quaternion(Vector3.RIGHT,.16*u))
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var foot:Vector3=r.rest_point(side+"Foot")
+		foot.x=s*width
+		var out:=.64 if k in [3,4] else .16
+		var rot:=Quaternion(Vector3.UP,s*out)
+		if k==5 and s<0:
+			foot.z+=.61*u
+			foot.y+=.26*u
+			rot=Quaternion(Vector3.RIGHT,-.82*u)
+		if k==6:
+			foot.z+=s*.34
+			if s<0:
+				rot=Quaternion(Vector3.RIGHT,1.03)
+				var toe:Vector3=r.rest_point(side+"Toe")-r.rest_point(side+"Foot")
+				foot+=toe-rot*toe
+		r.ankle_ik(side,foot,rot,Vector3(s*out,0,1),false)
+		var wrist:=hips+Vector3(.19*s,.42,.58)
+		match k:
+			0: wrist=hips+Vector3(.173*s,.112,.079)
+			2: wrist=hips+Vector3(.119*s,.196,.42)
+			3,6: wrist=hips+Vector3(.044*s,.345,.255)
+			7: wrist=hips+Vector3(.474*s,.94,.17)
+			8: wrist=hips+Vector3(-.134*s,.398,.23)
+			9: wrist=hips+Vector3(.264*s,.183,-.297*u)
+		r.wrist_ik(side,wrist,Vector3(s,-1,-.25),Quaternion(Vector3.RIGHT,-2.78 if k==7 else -1.46))

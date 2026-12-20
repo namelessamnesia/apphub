@@ -10,14 +10,16 @@ func run():
 	var life=rig.motion.life
 	life.home_pose=0
 	var study=life.study
-	for i in 60:
+	for i in 70:
 		study.select(rig,i)
 		var lowest:=2.
-		for frame in 45:
+		for frame in (94 if i>=60 else 45):
 			assert(study.tick(rig,.05)!="")
 			for key in rig.bones:
 				var p:Vector3=rig.point(key)
 				assert(p.is_finite())
+				if i>=60 and key in ["LToe","RToe"] and not (i==65 and key=="RToe"):
+					assert(absf(p.y-rig.rest_point(key).y)<.002)
 				if not ("Pony" in key): lowest=minf(lowest,p.y)
 		assert(lowest>-.01, str(i)+" below ground "+str(lowest))
 	study.close(rig)
@@ -28,6 +30,7 @@ func run():
 	life.speaking=true
 	life.drowsiness(.5,false)
 	assert(life.yawn==0. and life.stretch==0.)
+	test_gaze()
 	test_lessons(life)
 	print("STUDY_OK")
 	quit()
@@ -54,3 +57,22 @@ func test_lessons(life):
 	assert(count==281)
 	voice.free()
 	print("LESSONS_OK ",count)
+
+func test_gaze():
+	for hz in [36,72,90,120]:
+		var gaze=preload("res://BlancheGaze.gd").new()
+		var dt:=1./float(hz)
+		var target:=Vector2(.27,.07)
+		var first:Vector2=gaze.sample(target,1.,dt,false,false,false,false)
+		assert(first.x>0. and first.x<target.x and gaze.head_delay>0.)
+		for frame in hz:
+			gaze.sample(target,1.,dt,false,false,false,false)
+		assert(gaze.focus.distance_to(target)<.001 and gaze.head_delay==0.)
+		var far:float=gaze.convergence
+		for frame in hz:
+			gaze.sample(Vector2.ZERO,.45,dt,true,false,false,false)
+		assert(gaze.convergence>far and gaze.convergence<=.044)
+		for frame in hz:
+			gaze.sample(target,3.,dt,false,false,false,true)
+		assert(gaze.focus.length()<.001)
+	print("GAZE_OK")

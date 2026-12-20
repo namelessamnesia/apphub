@@ -147,7 +147,8 @@ func primary_pose(exercise: int, phase: float, active_side: int) -> void:
 	var bias:=0.
 	if motion.life:
 		bias=.008*sin(motion.age*1.25)*squat
-	var delta := Vector3(bias, -0.275 * squat, -0.215 * squat)
+	var depth:=.353 if motion.life and motion.life.home_pose<0 else .275
+	var delta := Vector3(bias, -depth * squat, -.201 * squat)
 	if exercise == 1:
 		var ankle := rest_point("LFoot")
 		var toe := rest_point("LToe")
