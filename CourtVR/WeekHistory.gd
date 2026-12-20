@@ -16,12 +16,43 @@ func last_date(day: int) -> String:
 		return value
 	return ""
 
+func checkpoint(day: int) -> int:
+	var value = _dates.get_value("progress", str(day), 0)
+	if value is int and value > 0 and value < Session.DAYS[day][1].size():
+		return value
+	return 0
+
+func start_day(session: Session, day: int, restart: bool = false):
+	session.begin_day(day)
+	var position := checkpoint(day)
+	if position == 0: return
+	if restart:
+		_store(day, 0, false)
+		return
+	session.position = position
+	session.total_finished = position
+	session.exercise = session.plan[position]
+	session.reset_exercise()
+
 func record(session: Session) -> bool:
-	if session.day < 0 or not session.finished or session.total_finished != session.plan.size():
+	if session.day < 0 or session.total_finished == 0:
 		return false
-	var previous := last_date(session.day)
-	_dates.set_value("days", str(session.day), Time.get_date_string_from_system())
+	if session.finished:
+		if session.total_finished != session.plan.size(): return false
+		return _store(session.day, 0, true)
+	# Only credit an unbroken sequence. After a skip, keep the first missed exercise.
+	if session.position != session.total_finished: return false
+	return _store(session.day, session.position, false)
+
+func _store(day: int, position: int, complete: bool) -> bool:
+	var key := str(day)
+	var previous := checkpoint(day)
+	var date := last_date(day)
+	_dates.set_value("progress", key, position)
+	if complete:
+		_dates.set_value("days", key, Time.get_date_string_from_system())
 	save_failed = _dates.save(_file) != OK
 	if save_failed:
-		_dates.set_value("days", str(session.day), previous)
+		_dates.set_value("days", key, date)
+		_dates.set_value("progress", key, previous)
 	return not save_failed

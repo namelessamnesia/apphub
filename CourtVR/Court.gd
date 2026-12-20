@@ -629,6 +629,7 @@ func _unhandled_key_input(e):
 					KEY_LEFT: move_tab(-1)
 					KEY_RIGHT: move_tab(1)
 					KEY_ENTER,KEY_SPACE: select_menu()
+					KEY_S: command(6)
 					KEY_ESCAPE,KEY_E: toggle_catalog()
 					KEY_C: command(3)
 					KEY_Q: command(5)
@@ -648,6 +649,7 @@ func command(code):
 	if workout_mode:
 		if menu_open:
 			if code==0: select_menu()
+			elif code==6 and menu_tab==5 and history.checkpoint(menu_index)>0: select_menu(true)
 			elif code==2: toggle_catalog()
 			elif code==3:
 				place=[5,2,3,4,6,1,7,8,0][place]
@@ -1182,7 +1184,7 @@ func move_tab(step: int):
 	menu_index=coach if menu_tab==7 else 0
 	rig.visible=false
 
-func select_menu():
+func select_menu(restart: bool = false):
 	if menu_tab==7:
 		if menu_index<2: coach=menu_index
 		menu_tab=6 if menu_index==2 else 5
@@ -1191,7 +1193,7 @@ func select_menu():
 		play_cue(660.)
 		return
 	var selected: int = menu_items()[menu_index]
-	if selected<=-3: session.begin_day(-3-selected)
+	if selected<=-3: history.start_day(session,-3-selected,restart)
 	elif selected<0: session.begin_intro(selected==-2)
 	else: session.choose(selected)
 	menu_open=false
@@ -1219,9 +1221,13 @@ func show_catalog():
 		if i<=-3:
 			var date := history.last_date(-3-i)
 			if not date.is_empty(): badge="  •  "+date
+			if history.checkpoint(-3-i)>0: badge+="  +"
 		lines.append(("▶ " if j==menu_index else "   ")+name+badge)
 	var selected: int=items[menu_index]
 	var info: String=("%d упр. • все с 3D • %s"%[WorkoutSession.DAYS[-3-selected][1].size(),"стоя" if selected==-3 else "есть на полу"]) if selected<=-3 else "10 упражнений • разминка, сила, заминка" if selected==-1 else ("7 упражнений • без пола и инвентаря" if selected==-2 else equipment_text(LIBRARY[selected]))
+	if selected<=-3 and history.checkpoint(-3-selected)>0:
+		var pos := history.checkpoint(-3-selected)
+		info="Продолжить с %d/%d • %s заново"%[pos+1,WorkoutSession.DAYS[-3-selected][1].size(),"Правый хват" if active else "S"]
 	label.text="КАТАЛОГ   │   %s\n%d / %d\n\n%s\n\n%s\n\n%s"%[MENU_TABS[menu_tab],menu_index+1,items.size(),"\n".join(lines),info,"Стик ↑↓ выбор  ←→ раздел\nA  выбрать     B/X  назад" if active else "Стрелки — выбор / раздел\nEnter — выбрать   X — назад"]
 
 func play_cue(freq: float):
@@ -1262,8 +1268,9 @@ func workout_process(dt: float):
 	var old_rest:=session.rest
 	var old_countdown:=session.countdown
 	var old_finished:=session.finished
+	var old_total:=session.total_finished
 	session.tick(minf(dt,0.15))
-	if not old_finished and session.finished:
+	if old_total!=session.total_finished and session.day>=0:
 		history.record(session)
 	if old_ex!=session.exercise or old_finished!=session.finished:
 		sync_workout()
@@ -1303,8 +1310,8 @@ func workout_process(dt: float):
 		top_line="БЛАНШ • ДЕНЬ %d/7   │   %d/%d"%[session.day+1,session.position+1,session.plan.size()]
 		if session.finished:
 			state="За день %d/%d • %s повторить • X неделя"%[session.total_finished,session.plan.size(),"A" if active else "Пробел"]
-			if history.save_failed and session.total_finished==session.plan.size():
-				state="Дата не сохранена • X неделя"
+			if history.save_failed:
+			state+=" • Ошибка сохранения"
 	if data.demo>=89:
 		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
