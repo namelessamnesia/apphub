@@ -50,7 +50,7 @@ func attach(host:Node3D):
 	sprite.render_priority=3
 
 func refresh(host):
-	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on(),history.hands_on()]
+	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
 	token+=str(host.history.voice_on())+str(host.history.hands_on())
 	if state==token and sprite.visible: return
 	state=token
@@ -109,7 +109,7 @@ func _draw():
 	txt(TITLES[ORDER[(t+1)%ORDER.size()]]+"  ›",825,160,32,MUTED,297,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var action:="Выбрать"
 	if tab==11:
-		var flags:=[history.voice_on(),history.sound_on(),history.movement_on()]
+		var flags:=[history.voice_on(),history.sound_on(),history.movement_on(),history.hands_on()]
 		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш"]
 		txt("Звук и руки",48,273,44,PAPER,1030,true)
 		for i in range(4):
