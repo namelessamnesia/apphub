@@ -548,4 +548,27 @@ func check_routes():
 					prev=walk.frame.origin
 				assert(max_d<.105,"jump %d %d %d %f"%[house,a,b,max_d])
 				assert((walk.view(b,house==1)*walk.frame).is_equal_approx(walk.rest(b)))
-	print("ROUTES_OK 40")
+	# A stationary player on the long studio corridor must not trap Blanche.
+	for reverse in [false,true]:
+		for z in [-5.05,-3.9,-2.32]:
+			for x in [.48,.91,1.22]:
+				var player:=Vector3(x,0,z)
+				var trip=Travel.new(1 if reverse else 0,0 if reverse else 1,1,player)
+				var eye:=player+Vector3.UP*1.6
+				for i in range(ceili(trip.duration*72.)*2):
+					trip.sample()
+					assert(trip.frame.origin.distance_to(player)>Travel.STOP_RADIUS)
+					if trip.elapsed>=trip.duration: break
+					trip.elapsed=minf(trip.duration,trip.elapsed+trip.speed_for(eye)/72.)
+				assert(trip.elapsed==trip.duration,"Blocked detour "+str(player))
+	var crossing=Travel.new(0,1,1)
+	crossing.last_step=0
+	crossing.frame=Transform3D.IDENTITY
+	crossing.steps.assign([crossing.frame,crossing.frame.translated(Vector3(.3,0,0))])
+	var close:=Vector3(.36,1.6,0)
+	assert(crossing.speed_for(close)==0.)
+	assert(crossing.speed_for(Vector3(-.36,1.6,0))==1.)
+	for at in [crossing.cut,crossing.landing_time]:
+		crossing.elapsed=at
+		assert(crossing.speed_for(close)==1.)
+	print("ROUTES_OK 40 DETOURS_OK 18")

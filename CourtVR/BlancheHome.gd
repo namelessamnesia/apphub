@@ -147,14 +147,13 @@ func advance_walk(c,dt:float):
 		pace=travel.speed_for(house.to_local(c.get_viewport().get_camera_3d().global_position))
 		caption.text=("Пропусти меня, пожалуйста.    " if pace<.05 else "")+"A  Пропустить переход    B / X  Выход"
 	travel.elapsed=minf(travel.duration,travel.elapsed+dt*pace)
-	var distance:=absf(travel.elapsed-travel.cut)
+	var distance:=travel.station_distance()
 	if travel.landing_time>0.:
-		distance=minf(distance,absf(travel.elapsed-travel.landing_time))
 		if not travel.at_landing and travel.elapsed>=travel.landing_time and travel.elapsed<travel.cut:
 			travel.at_landing=true
 			var station:Transform3D=house.transform*travel.spectator()
 			place_view(c,station.origin,station.basis.get_euler().y)
-	var fade:=1.-smoothstep(.06,.34,distance)
+	var fade:=1.-smoothstep(.06,Travel.FADE_TIME,distance)
 	shade.visible=fade>.001 and not travel.direct
 	curtain.set_shader_parameter("fade",fade)
 	if travel.elapsed>=travel.cut and not travel.changed:

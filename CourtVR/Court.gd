@@ -808,6 +808,10 @@ func pose(dt: float = 0.0):
 		feet[i].rotation.x=rise
 		arms[i].rotation=Vector3(-2.12*squat,0,(2*i-1)*0.17)
 
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_RESUMED and graphics:
+		graphics.restart_window()
+
 func _process(dt):
 	if workout_mode:
 		workout_process(dt)

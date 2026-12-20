@@ -198,16 +198,28 @@ func rise(m:int,t:float):
 	sway=0.
 	swing=0.
 
+const STOP_RADIUS:=.45
+const DETOUR:=.56
+const FADE_TIME:=.34
+
+func station_distance()->float:
+	var distance:=absf(elapsed-cut)
+	if landing_time>0.: distance=minf(distance,absf(elapsed-landing_time))
+	return distance
+
 # Use the next footstep to detect a player crossing an already planned route.
 func speed_for(eye:Vector3)->float:
 	if direct or last_step<0 or last_step+1>=steps.size() or duration-elapsed<=rise_time(end): return 1.
+	# Camera placement changes the eye in house coordinates. Never stop in blackout.
+	if station_distance()<=FADE_TIME: return 1.
 	var ahead:=steps[last_step+1].origin-frame.origin
 	var offset:=eye-frame.origin
 	if absf(ahead.y)>.04 or offset.y<.4 or offset.y>2.3: return 1.
 	ahead.y=0.
 	offset.y=0.
 	if ahead.length()<.035 or ahead.normalized().dot(offset)<.07: return 1.
-	return smoothstep(.45,.88,offset.length())
+	if absf(ahead.normalized().cross(offset).y)>=STOP_RADIUS: return 1.
+	return smoothstep(STOP_RADIUS,.88,offset.length())
 
 func walk(seconds:float):
 	pressure=0.
@@ -313,6 +325,6 @@ static func around(a:Vector3,b:Vector3,blocker:Vector3)->Array:
 	if along<.52 or span-along<.52: return []
 	var normal:=axis.cross(Vector3.UP)
 	var offset:=normal.dot(blocker-a)
-	if absf(offset)>.4: return []
-	var shift:=normal*(-.43 if offset>0. else .43)
+	if absf(offset)>=STOP_RADIUS: return []
+	var shift:=normal*(-DETOUR if offset>0. else DETOUR)
 	return [a.lerp(b,(along-.32)/span)+shift,a.lerp(b,(along+.32)/span)+shift]

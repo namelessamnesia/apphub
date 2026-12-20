@@ -4,6 +4,8 @@ const Store=preload("res://SafeConfig.gd")
 const PATH := "user://graphics.cfg"
 var balanced := false
 var panel: Label3D
+const WARMUP_US := 3000000
+var ready_at := 0
 var started := 0
 var frames := 0
 var last_frame := 0
@@ -48,7 +50,7 @@ func apply():
 	if xr:
 		panel.get_viewport().msaa_3d=Viewport.MSAA_2X if balanced else Viewport.MSAA_4X
 		if xr.get_session_state()>=3: apply_xr()
-	started=0
+	restart_window()
 	panel.text=profile()+"   ·   … FPS"
 
 func profile()->String:
@@ -94,14 +96,31 @@ func summary(house:int)->String:
 	var key:=str(house)+profile()
 	if not stats.has(key): return ""
 	var row:Dictionary=stats[key]
-	return "Дом %d · %.0f с · ср. %.1f · мин. %.1f FPS · >21 мс %d"%[house+1,row.seconds,row.frames/row.seconds,row.min_fps,row.slow]
+	return "Дом %d · %.0f с · ср. %.1f · мин. %.1f FPS · >20,83 мс %d"%[house+1,row.seconds,row.frames/row.seconds,row.min_fps,row.slow]
+
+func restart_window():
+	started=0
+	ready_at=0
+	pressure=0
+	recovery=0
 
 func sample(house:int=-1):
+	# XR_SESSION_STATE_FOCUSED. Overlay and standby frames are not gameplay.
+	measure(house,Time.get_ticks_usec(),not xr or xr.get_session_state()==OpenXRInterface.SESSION_STATE_FOCUSED)
+
+func measure(house:int,now:int,focused:bool):
 	if location!=house:
+		if location>=0 and summary(location)!="":
+			print("COURT_FPS ",profile()," ",summary(location))
 		location=house
-		started=0
-		panel.text=profile()+"   ·   … FPS"
-	var now:=Time.get_ticks_usec()
+		restart_window()
+	if not focused:
+		restart_window()
+		return
+	if ready_at==0:
+		ready_at=now+(WARMUP_US if house>=0 else 0)
+		panel.text=profile()+("   ·   Прогрев…" if house>=0 else "   ·   … FPS")
+	if now<ready_at: return
 	if started==0:
 		started=now
 		last_frame=now
@@ -119,7 +138,7 @@ func sample(house:int=-1):
 	var refresh:="   ·   %.0f Hz"%hz if hz>0. else ""
 	if xr and xr.get_session_state()>=3 and xr.is_foveation_supported() and adapt(rate,slow_frames):
 		xr.foveation_level=3 if boosted else 2
-	panel.text="%s   %.1f FPS   %.1f ms%s   >21ms: %d"%[profile()+("+" if boosted else ""),rate,1000./rate,refresh,slow_frames]
+	panel.text="%s   %.1f FPS   %.1f ms%s   >20.83ms: %d"%[profile()+("+" if boosted else ""),rate,1000./rate,refresh,slow_frames]
 	if house>=0: panel.text+="\n"+summary(house)
 	slow_frames=0
 	started=now
