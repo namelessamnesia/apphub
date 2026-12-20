@@ -12,6 +12,7 @@ uniform float joy;
 uniform vec4 affect;
 uniform vec4 brow_cue;
 uniform vec4 lid_cue;
+uniform vec4 nuance; // lower lids, lip compression, chin, tear travel
 uniform vec4 lip_cue;
 uniform vec4 skin_cue;
 uniform vec3 mood; // jaw opening, exertion, greeting
@@ -160,6 +161,9 @@ void vertex() {
         VERTEX+=COLOR.r*(head_up*(.005*brow*brow_side+.0026*nose_fold*skin_cue.y
               +.003*corner*lip_cue.z*sign(f.x)-.012*jaw*lip_cue.y)
               +head_out*(.004*lip*lip_cue.w-.003*jaw*lip_cue.y));
+        float chin=1.-smoothstep(.15,1.,length((f-vec2(0.,352.))/vec2(101.,56.)));
+        VERTEX+=COLOR.r*(head_up*(.0035*chin*nuance.z+.0018*cheek*nuance.x)
+                 +head_out*(.003*chin*nuance.z-.0016*lip*nuance.y));
         float grin=mood.z*(1.+.17*gesture.x*sign(f.x));
         vec3 lateral=cross(head_up,head_out);
         VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000117*f.x*(1.-smoothstep(.45,1.,length((f-vec2(0.,273.))/vec2(153.,86.))))*gesture.y)
@@ -199,10 +203,14 @@ void fragment() {
         vec2 eye = vec2(abs(p.x)-134.,p.y+63.);
         eyes = (1.-smoothstep(.67,1.06,length(eye/vec2(62.,23.))))*face;
         float eyebrow=1.-smoothstep(.35,1.,length((eye+vec2(0.,86.))/vec2(132.,62.)));
-        float lift=eyebrow*(17.*brow_cue.x+12.*brow_cue.z*sign(p.x)-.24*eye.x*brow_cue.y);
+        float lift=eyebrow*(17.*brow_cue.x+14.*brow_cue.z*sign(p.x)-.28*eye.x*brow_cue.y);
+        float knit=eyebrow*abs(brow_cue.y)*(1.-smoothstep(-47.,20.,eye.x));
         float wrinkle=skin_cue.y*(1.-smoothstep(.2,1.,length((p-vec2(0.,89.))/vec2(83.,64.))));
-        vec3 skin=texture(portrait,UV2+vec2(-4.*wrinkle*sign(p.x),lift+11.*wrinkle)/1254.).rgb;
-        skin+=vec3(.081,-.019,-.009)*skin_cue.x*exp(-dot(eye-vec2(20.,99.),eye-vec2(20.,99.))*.00019);
+        vec3 skin=texture(portrait,UV2+vec2((9.*knit-4.*wrinkle)*sign(p.x),lift+11.*wrinkle)/1254.).rgb;
+        vec2 flush=(eye-vec2(17.,96.))/vec2(95.,68.);
+        skin+=vec3(.11,-.037,-.021)*skin_cue.x*exp(-dot(flush,flush));
+        float crease=abs(abs(p.x)-15.-.09*(eye.y+70.));
+        skin*=1.-.12*abs(brow_cue.y)*exp(-.029*crease*crease-.0009*pow(abs(eye.y+75.),2.));
         eye.y/=1.+.22*brow_cue.w;
         // Move the upper lid down along the photographed lash line.
         vec2 direction=p.x>0.?focus.xy:focus.zw;
@@ -227,14 +235,15 @@ void fragment() {
         // Both rims meet on one curved lash line. Keep the corners fixed.
         float meet=(12.-4.*squeeze)*arc-1.4*arch*smoothstep(5.,55.,eye.x);
         float upper=mix((-24.+2.6*mood.y)*arch,meet,lid);
-        float lower=mix((23.-4.*mood.z-6.*squeeze)*arch,meet,lid);
+        float tighten=nuance.x*(1.-lid)*(.89+.11*sign(p.x));
+        float lower=mix((23.-4.*mood.z-6.*squeeze-12.*tighten)*arch,meet,lid);
         float cover=smoothstep(.0,.24,lid);
         float seal=smoothstep(.57,.94,lid);
         upper+=seal*2.;
         lower-=seal*3.;
         float top=cover*smoothstep(-43.,-28.,line_y)*(1.-smoothstep(upper-2.,upper+2.,line_y));
         float bottom=smoothstep(lower-2.,lower+2.,line_y)*(1.-smoothstep(25.,39.,line_y))
-                    *max(cover,.7*squeeze+.28*mood.z);
+                    *max(cover,max(tighten,.7*squeeze+.28*mood.z));
         vec3 lid_skin=texture(portrait,UV2+vec2(0.,(-42.-eye.y*.83)/1254.)).rgb;
         lid_skin*=1.+.10*arch-.13*smoothstep(-14.,0.,line_y-upper);
         vec3 rim=texture(portrait,UV2+vec2(0.,(34.-eye.y*.79)/1254.)).rgb;
@@ -259,13 +268,15 @@ void fragment() {
         float grin=joy*(1.-gesture.y)*(1.-smoothstep(.01,.20,articulation.x));
         float speaking=smoothstep(.04,.38,articulation.x);
         float emotional_gap=lip_cue.y*(1.-.82*speaking);
-        float spread=1.+.275*grin-.17*max(0.,lip_cue.w)+.064*skin_cue.z;
+        float spread=1.+.10*nuance.y+.275*grin-.17*max(0.,lip_cue.w)+.064*skin_cue.z;
         float mx=mouth.x/spread;
         float curve=min(1.,mx*mx/9025.);
         float seam=mouth.y-.00062*mx*mx+grin*(20.*curve+3.);
         seam+=curve*(16.*min(0.,lip_cue.x)+11.*lip_cue.z*sign(mx)+6.*max(0.,lip_cue.x)*speaking);
-        seam*=1.+.34*max(0.,-lip_cue.w);
-        float part=grin*smoothstep(.32,.73,grin)*18.5*max(0.,1.-curve);
+        seam+=nuance.z*(3.-10.*curve)+.00068*nuance.y*mx*mx;
+        seam*=1.+.61*max(0.,-lip_cue.w)+.52*nuance.y+.35*nuance.z*step(0.,seam);
+        float part=grin*smoothstep(.57,.92,grin)*18.5*max(0.,1.-curve);
+        part+=skin_cue.z*6.*max(0.,1.-curve)*(1.-speaking);
         part+=emotional_gap*(11.+25.*emotional_gap)*max(0.,1.-curve);
         float region=1.-smoothstep(.64,1.,length(mouth/vec2(201.,107.)));
         vec2 remap=vec2(mx,sign(seam)*max(0.,abs(seam)-part)+.00062*mx*mx);
@@ -279,7 +290,7 @@ void fragment() {
         if (gap>.001) {
             float depth=clamp((seam+.52*opening+.48*part)/max(2.*opening,.1),0.,1.);
             float vowel=max(smoothstep(.09,.48,articulation.x),smoothstep(.1,.62,grin));
-            vowel=max(vowel,smoothstep(.06,.46,emotional_gap));
+            vowel=max(vowel,max(skin_cue.z,smoothstep(.06,.46,emotional_gap)));
             float tongue=smoothstep(.44,.91,depth)*width*vowel;
             vec3 inside=mix(vec3(.073,.019,.017),vec3(.30,.075,.069),tongue);
             float reveal=(.27+.14*articulation.z-.11*articulation.y)*width;
@@ -293,7 +304,15 @@ void fragment() {
             inside=mix(inside,vec3(.76,.65,.54)*ridge,.91*enamel);
             skin=mix(skin,inside,gap*smoothstep(.0,.14,max(emotional_gap,max(grin,max(mood.x,puff)))));
         }
-        float wet=affect.w*exp(-.014*pow(abs(eye.x+23.+.1*eye.y),2.))*smoothstep(16.,34.,eye.y)*(1.-smoothstep(48.,110.,eye.y));
+        // A film on both lower rims precedes the first cheek trail.
+        float film=affect.w*exp(-.081*pow(abs(line_y-lower-1.),2.))*lid_edge;
+        float tear_end=22.+nuance.w*(p.x<0.?142.:86.);
+        float tx=eye.x+21.+.096*eye.y+2.4*sin(eye.y*.039);
+        float trail=exp(-.034*tx*tx)*smoothstep(16.,32.,eye.y)*(1.-smoothstep(tear_end-7.,tear_end+3.,eye.y));
+        float drop=exp(-.035*tx*tx-.016*pow(abs(eye.y-tear_end),2.))*smoothstep(.16,.48,nuance.w);
+        float wet=clamp(film+affect.w*(trail+.9*drop),0.,1.);
+        skin+=vec3(.26,.24,.23)*(.46*film+.67*drop+.26*trail*affect.w);
+        skin*=1.-.13*nuance.x*exp(-.023*pow(abs(line_y-lower-11.),2.))*lid_edge;
         skin+=vec3(.064,.047,.039)*wet;
         eyes=max(eyes,wet*.74);
         skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);

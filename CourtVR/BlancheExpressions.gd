@@ -153,6 +153,16 @@ const KEYS=[
 	"214352406850", # 147 Скрытая зависть
 	"465658315670", # 148 Горечь
 	"325352617750", # 149 Решимость
+	"546455405560", # 150 Едва заметная досада
+	"575467305750", # 151 Погасшее предвкушение
+	"778235525570", # 152 Не верит услышанному
+	"575456706672", # 153 Вежливая улыбка после отказа
+	"465578405870", # 154 Прощается с надеждой
+	"47533520556p", # 155 Разочарование в близком
+	"43545940585b", # 156 Недовольство собой
+	"557424617670", # 157 Горькая усмешка
+	"485454305768", # 158 Слёзы после долгого ожидания
+	"565657505671", # 159 Тихое принятие
 ]
 
 var current:=-1
@@ -169,12 +179,99 @@ var story:=-1
 var doubts:=0
 var accent:=1.
 
+# Yaw in degrees, lower lid tension, pressed lips, chin, shoulder lift, flushing.
+# Signed yaw is independent of the pupil target so a glance can lead a turn.
+const ACTING={
+	100:[-5,.05,.0,.06,.04,.10], 101:[7,.38,.51,.35,.08,.26],
+	102:[12,.18,.15,.8,.06,.12], 103:[-12,.24,.84,.36,.16,.13],
+	104:[10,.19,.56,.45,0.,.08], 105:[-6,.34,.38,.19,.01,.1],
+	106:[6,.58,.19,.49,.1,.26], 107:[-2,.48,.86,.75,.14,.31],
+	108:[-4,.63,.36,.77,.29,.46], 109:[5,.44,.08,.51,.14,.32],
+	110:[0,.02,.02,.09,.09,.13], 111:[-4,.14,.88,.3,.13,.23],
+	112:[6,.27,.22,.12,.34,.32], 113:[-10,.25,.61,.14,.13,.21],
+	114:[0,.17,.09,.07,.12,.19], 115:[-4,.81,.05,.59,.31,.39],
+	116:[-5,.24,.05,.18,.07,.22], 117:[-13,.31,.68,.41,.09,.16],
+	118:[1,.52,.38,.86,.14,.39], 119:[3,.32,.26,.19,.03,.16],
+	120:[-2,.04,.43,.21,.34,.38], 121:[6,.28,.19,.32,.32,.92],
+	122:[-25,.13,.42,.25,.55,.63], 123:[-4,.17,.91,.58,.27,.67],
+	124:[0,.17,.59,.41,1.,.82], 125:[3,.72,.08,.62,.36,.96],
+	126:[31,.39,.03,.26,.37,.87], 127:[-8,.43,.39,.59,.38,.77],
+	128:[1,.23,.39,.43,.48,.59], 129:[-6,.15,.0,.0,.03,.35],
+	150:[-3,.22,.54,.29,.04,.06], 151:[7,.18,.39,.51,.08,.07],
+	152:[-13,.08,.04,.07,.08,.1], 153:[4,.19,.48,.17,.12,.29],
+	154:[-7,.12,.24,.32,.06,.1], 155:[9,.4,.36,.73,.15,.23],
+	156:[-4,.34,.77,.38,.21,.41], 157:[-10,.37,.31,.23,.12,.22],
+	158:[5,.54,.62,.72,.18,.28], 159:[-3,.12,.18,.12,0.,.11]
+}
+var nuance:=Vector4.ZERO # lower lid, lip press, chin lift, wet trail
+var pose:=Vector4.ZERO # turn, pitch, shoulder elevation, roll
+var eye_target:=Vector4.ZERO
+var return_look:=0.
+var release:=0.
+
+func direct(dt:float,a:float,life):
+	var row:Array=ACTING.get(current,[])
+	var face:=Vector4.ZERO
+	var body:=Vector4.ZERO
+	eye_target=wanted[3]*a
+	release=0.
+	if row.is_empty() or a<=0.:
+		nuance=nuance.lerp(face,1.-exp(-dt*6.))
+		pose=pose.lerp(body,1.-exp(-dt*5.))
+		return
+	var lead:=smoothstep(.09,.54,age)
+	var after:=smoothstep(.72,1.47,age)
+	var late:=smoothstep(1.72,2.75,age)
+	var pivot:=smoothstep(.48,.86,age)
+	face=Vector4(row[1],row[2],row[3],0.)
+	body=Vector4(deg_to_rad(row[0]),0.,row[4],0.)
+	# Catch the listener's eye before looking away, or look back after an admission.
+	if current<110:
+		eye_target.x*=pivot
+		body.x*=pivot
+		if current in [100,105,106,109]: eye_target.x*=.36
+		if current==104: body.y=-.12
+		if current in [107,108]:
+			body.y=.14*lead if current==108 else -.065
+			face.z+=.11*sin(26.*age)*after
+	elif current<120:
+		var glance_back:=smoothstep(return_look,return_look+.38,age)
+		if current in [111,113,116,117,119]:
+			eye_target.x+=(-.13 if current!=111 else .04)*(1.-pivot)
+			eye_target.y+=.106*(1.-pivot)
+			eye_target.x*=1.-.88*glance_back
+			body.x*=1.-.62*glance_back
+			body.y=.08*(1.-glance_back)
+		if current==114: body.y=.18
+		if current==116 or current==119: eye_target.y=-.115*after
+		if current==112: body.z*=1.-.74*late
+	elif current<130:
+		body.y=.065
+		if current in [122,126]: body.x*=lead
+		if current in [124,128]: body.y=.22
+		if current==124: eye_target.y=-.166*after
+		if current==129: body.y=.17*after
+		if current==120: eye_target.x+=.28*smoothstep(1.05,1.25,age)
+		if current==126: body.y=-.07
+	else:
+		# The initial expectation drops before the shoulders settle.
+		release=(1.-pivot)*a
+		body.y=.082*after
+		body.z*=1.-.64*after
+		if current in [151,154,156,159]: eye_target.y+=.056*after
+		if current==159: body.y-=.18*late
+	face.w=smoothstep(.44,2.45,age)*wanted[4].z
+	if life.speaking: face.y*=1.-.89*smoothstep(.015,.28,life.speech.x)
+	nuance=nuance.lerp(face*a,1.-exp(-dt*9.))
+	pose=pose.lerp(body*a*lead,1.-exp(-dt*6.))
+
 func choose(event:String,life)->int:
 	var low:bool=life.mood<-.18 or life.tired
 	var close:bool=history!=null and history.affection>=3
 	var supported:bool=history!=null and ("comfort" in history.recent or "hug" in history.recent)
 	if event.begins_with("reply_"):
 		var group:=int(event.get_slice("_",1))
+		if group==15: return 154 if supported else 155
 		if group==9: return 93 if close else 98
 		if group==10: return 101 if supported else 105
 		if group==8: return 81 if close else 70
@@ -185,6 +282,7 @@ func choose(event:String,life)->int:
 		if id>=FIRST: return 2*(id-FIRST)+int(second)
 		if id==135: return 46 if event.ends_with("_return") else (12 if second else 16)
 		if id==140: return 4 if second else 2
+		if id==147 and not second and low: return 156
 		if id==150: return 117 if second else 114
 		if id==149: return 18 if second else 0
 		if id==147: return 149 if second else 140
@@ -211,6 +309,7 @@ func choose(event:String,life)->int:
 		"stare": return 78 if low else (85 if close else 71)
 		"space","drop": return 20 if low else 33
 		"doubt","guard","perspective","pause":
+			if story in range(239,244): return 158 if doubts>1 and low else 154
 			if story in [150,115] or story in range(214,229): return 107 if doubts>=2 else 100
 			if event=="guard": return 101 if supported else 103
 			if event=="pause": return 106 if low else 105
@@ -228,6 +327,7 @@ func begin(event:String,life):
 	current=choose(event,life)
 	age=0.
 	accent=1.
+	return_look=1.18 if history!=null and ("comfort" in history.recent or history.affection>=3) else 1.92
 	if current<0 or current>=KEYS.size():
 		current=-1
 		return
@@ -255,13 +355,33 @@ func tick(dt:float,life):
 	var active:bool=current>=0 and not life.asleep and (life.duration>0. or life.speaking)
 	var fast:=current in [33,39,40,41,45,49,54,71,90,100,110]
 	var a:=accent if active else 0.
+	direct(dt,a,life)
 	var rate:=1.-exp(-dt*((19. if fast else 9.) if active else 5.))
 	strength=lerpf(strength,a,rate)
-	brow=brow.lerp(wanted[0]*a,rate)
-	gaze=gaze.lerp(wanted[3]*a,1.-exp(-dt*(16. if active else 5.)))
-	detail=detail.lerp(wanted[2]*a,rate*.62)
+	var arch:Vector4=wanted[0]*a
+	arch.x+=release*.43
+	if current in [101,107,108,116,118,119,127,158]: arch.y=maxf(arch.y,.89*a)
+	brow=brow.lerp(arch,rate)
+	gaze=gaze.lerp(eye_target,1.-exp(-dt*(16. if active else 5.)))
+	var skin:Vector4=wanted[2]*a
+	if ACTING.has(current):
+		skin.x=ACTING[current][5]*a*smoothstep(.08,1.22,age)
+	detail=detail.lerp(skin,rate*.62)
 	var mouth:Vector4=wanted[1]*a
 	var lid:Vector4=wanted[4]*a
+	if current in [101,112,119,121,153,157]:
+		mouth.y=0.
+		mouth.x=maxf(mouth.x,.47*a)
+	if current==102: mouth.w=.78*a
+	if current==115 or current==125:
+		mouth.y=.29*a
+		detail.z=a
+	if current in [103,114,128]: lid.x=minf(lid.x,.58*a)
+	if current in [107,108,118,127,158]: mouth.z+=.085*sin(age*25.)*nuance.w
+	if current>=150:
+		mouth.x=lerpf(mouth.x,.31*a,release)
+		lid.x*=1.-release
+		if current==159: mouth.x+=.24*smoothstep(1.92,2.65,age)*a
 	lid.y*=smoothstep(.08,.24,age)*(1.-smoothstep(.38,.64,age)) if current in [12,85] else 1.
 	lid.z*=smoothstep(.22,1.5,age)
 	if current in [9,19,79]: mouth.y*=.79+.21*sin(age*17.)

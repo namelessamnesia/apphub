@@ -16,6 +16,12 @@ var last_step:=-1
 var frame:=Transform3D.IDENTITY
 var feet:=[Vector3.ZERO,Vector3.ZERO]
 var rotations:=[Quaternion.IDENTITY,Quaternion.IDENTITY]
+var beats:=PackedFloat64Array([0.])
+var head_lead:=0.
+var incline:=0.
+var weight:=0.
+var roll:=0.
+var stride:=0.
 var sway:=0.
 var swing:=0.
 var sit:=0.
@@ -80,6 +86,7 @@ func turn_to(yaw:float):
 	var prev:=steps.back() as Transform3D
 	var from:=prev.basis.get_euler().y
 	var delta:=angle_difference(from,yaw)
+	if absf(delta)<.002: return
 	var n:=ceili(absf(delta)/.7)
 	for i in range(n):
 		steps.append(Transform3D(Basis(Vector3.UP,from+delta*(i+1)/n),prev.origin))
@@ -106,8 +113,16 @@ func _init(a:int,b:int,house:int):
 			steps.append(Transform3D(steps.back().basis,here.lerp(dest,float(k+1)/n)))
 	turn_to(standing(b).basis.get_euler().y)
 	steps.append(standing(b))
-	duration=rise_time(a)+.388*(steps.size()-1)+rise_time(b)
-	cut=rise_time(a)+.194*(steps.size()-1)
+	# A stair tread needs more swing time than a short pivot. Ease in and out.
+	for k in range(steps.size()-1):
+		var delta:=steps[k+1].origin-steps[maxi(k-1,0)].origin
+		var interval:=.39 if delta.length()>.24 else .325
+		if absf(delta.y)>.10: interval=.49 if delta.y>0. else .515
+		var margin:=mini(k,steps.size()-2-k)
+		interval+=.093*(1.-smoothstep(0.,3.,margin))
+		beats.append(beats[k]+interval)
+	duration=rise_time(a)+beats[-1]+rise_time(b)
+	cut=rise_time(a)+beats[-1]*.5
 	# Fixed spectator station beside the stairs. No head motion along the route.
 	if zone(a)==2 or zone(b)==2:
 		var first:=-1
@@ -117,11 +132,11 @@ func _init(a:int,b:int,house:int):
 			if y>.12 and y<(3.4 if studio else 2.68):
 				if first<0: first=k
 				last=k
-		landing_time=rise_time(a)+.388*maxi(0,first-2)
-		cut=rise_time(a)+.388*mini(steps.size()-1,last+2)
+		landing_time=rise_time(a)+beats[maxi(0,first-2)]
+		cut=rise_time(a)+beats[mini(steps.size()-1,last+2)]
 	elif studio:
-		landing_time=rise_time(a)+.388*(steps.size()-1)*.29
-		cut=rise_time(a)+.388*(steps.size()-1)*.73
+		landing_time=rise_time(a)+beats[-1]*.29
+		cut=rise_time(a)+beats[-1]*.73
 
 func spectator()->Transform3D:
 	var eye:=Vector3(-1.83,1.54,-.52)
@@ -138,13 +153,20 @@ func rise_time(m:int)->float:
 	return [0.54,1.83,3.58][zone(m)]
 
 func rise(m:int,t:float):
-	var u:=smoothstep(0.,1.58,t-(1.74 if m>=3 else 0.))
+	var local:=t-(1.74 if m>=3 else 0.)
+	var u:=smoothstep(.24,1.64,local)
+	head_lead=0.
+	incline=0.
+	weight=0.
+	stride=0.
+	roll=0.
 	var r:=smoothstep(0.,1.74,t) if m>=3 else 1.
 	var seated:=edge(m)
 	var flat:=view(m,studio).affine_inverse()*rest(m)
 	sit=(1.-u)*r if m!=0 else 0.
 	lie=1.-r
-	brace=sin(PI*u) if m!=0 else 0.
+	# Lead with the chest, load the hands, then extend the knees.
+	brace=smoothstep(0.,.61,local)*(1.-smoothstep(.66,1.52,local)) if m!=0 else 0.
 	frame=seated.interpolate_with(standing(m),u)
 	if r<1.:
 		# Rotate about the pelvis instead of swinging the head around the feet.
@@ -158,35 +180,58 @@ func rise(m:int,t:float):
 		var s:=1. if i==0 else -1.
 		var planted:=standing(m)*Vector3(.123*s,.124,-.036)
 		var seat_foot:=seated*Vector3(.125*s,.105,.445+.036*s)
-		var goal:=seat_foot.lerp(planted,smoothstep(0.,.45,u)) if m!=0 else planted
+		var plant:=smoothstep(.0 if i==0 else .15,.41 if i==0 else .56,local)
+		var goal:=seat_foot.lerp(planted,plant) if m!=0 else planted
+		if m!=0: goal.y+=.028*sin(PI*plant)
 		var tucked:=Vector3(.123*s,.215+.045*s,.027)
-		feet[i]=tucked.lerp(frame.affine_inverse()*goal,r)+Vector3(0,.115,.131)*sin(PI*r)
+		var fold:=r+s*.067*sin(PI*r)
+		feet[i]=tucked.lerp(frame.affine_inverse()*goal,fold)+Vector3(.037*s,.16,.17)*sin(PI*fold)
 		rotations[i]=Quaternion.IDENTITY
 	sway=0.
 	swing=0.
 
-func walk(t:float):
+func walk(seconds:float):
 	pressure=0.
-	var k:=clampi(floori(t),0,steps.size()-2)
-	var f:=clampf(t-k,0.,1.)
-	var w:=smoothstep(.04,.96,f)
+	var k:=clampi(beats.bsearch(seconds,false)-1,0,steps.size()-2)
+	var f:=clampf((seconds-beats[k])/(beats[k+1]-beats[k]),0.,1.)
+	var t:=k+f
+	var w:=smoothstep(.015,.985,f)
 	var side:=k%2
 	if k!=last_step:
 		if k>0: footfall=1-side
 		last_step=k
 	var support:=steps[k]
-	var moving:=steps[maxi(0,k-1)].interpolate_with(steps[k+1],w)
-	frame=support.interpolate_with(moving,.5)
+	var prev:=steps[maxi(0,k-1)]
+	var next:=steps[k+1]
+	var moving:=prev.interpolate_with(next,w)
+	# Quadratic spline through contact midpoints. The body keeps moving while
+	# the planted foot stays in house coordinates and the free foot rolls over.
+	var left:=prev.interpolate_with(support,.5)
+	var right:=support.interpolate_with(next,.5)
+	frame=left.interpolate_with(support,f).interpolate_with(support.interpolate_with(right,f),f)
 	var arc:=sin(PI*f)
-	var up:=steps[k+1].origin.y-steps[maxi(0,k-1)].origin.y
-	moving.origin.y+=arc*(.072+absf(up)*.37)
+	var up:=next.origin.y-prev.origin.y
+	var length:=next.origin.distance_to(prev.origin)
+	var step_size:=clampf(length/.65,.18,1.)
+	var ahead:=steps[mini(k+2,steps.size()-1)]
+	var target:=next.basis.slerp(ahead.basis,f)
+	head_lead=clampf(angle_difference(frame.basis.get_euler().y,target.get_euler().y),-.76,.76)
+	var rise:=lerpf(support.origin.y-prev.origin.y,next.origin.y-support.origin.y,f)
+	incline=clampf(rise*5.,-1.,1.)
+	stride=smoothstep(0.,1.4,t)*smoothstep(0.,1.4,steps.size()-1-t)
+	weight=arc*arc
+	roll=arc*(.26-.42*f)*step_size
+	# Raise the toes before the next riser, delay lowering on descent.
+	var vertical:=smoothstep(.015,.80,f) if up>0. else smoothstep(.20,.985,f)
+	moving.origin.y=lerpf(prev.origin.y,next.origin.y,vertical)+weight*(.028+.041*step_size+.095*absf(up))
 	for i in range(2):
 		var foot:=moving if i==side else support
 		var rel:=frame.affine_inverse()*foot
 		feet[i]=rel*Vector3(.123 if i==0 else -.123,.124,-.036)
-		rotations[i]=rel.basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,.19*arc if i==side else 0.)
+		rotations[i]=rel.basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,roll if i==side else 0.)
 	sway=(1. if side==1 else -1.)*arc
-	swing=(1. if side==1 else -1.)*cos(PI*f)*smoothstep(0.,1.,t)*smoothstep(0.,1.,steps.size()-1-t)
+	var amplitude:=lerpf(prev.origin.distance_to(support.origin),support.origin.distance_to(next.origin),f)
+	swing=(1. if side==0 else -1.)*cos(PI*f)*stride*clampf(amplitude/.355,.14,1.)
 	sit=0.
 	lie=0.
 	brace=0.
@@ -200,7 +245,7 @@ func sample():
 		return
 	if elapsed<rise_time(start): rise(start,elapsed)
 	elif duration-elapsed<rise_time(end): rise(end,duration-elapsed)
-	else: walk((elapsed-rise_time(start))/.388)
+	else: walk(elapsed-rise_time(start))
 
 func pose(rig):
 	if direct or blend<=0.: return
@@ -208,17 +253,20 @@ func pose(rig):
 	var lower:=0.
 	for i in range(2):
 		var delta:Vector3=feet[i]-rig.rest_point("LFoot" if i==0 else "RFoot")
-		lower=maxf(lower,-delta.y+delta.z*delta.z*.72)
+		lower=maxf(lower,-delta.y+Vector2(delta.x,delta.z).length_squared()*.72)
+	# Keep knees flexed during the transfer to the next tread.
+	lower=maxf(lower,absf(incline)*stride*(.124-.085*weight))
+	lower+=stride*(.011+.009*(1.-weight))
 	var h:=Vector3(sway*.034,.934-.399*sit-.016*brace-minf(.265,lower)*(1.-sit-lie),-.016)
-	var pitch:=.51*brace+.08*sit+.21*sin(PI*lie)
-	var chest:=Quaternion.from_euler(Vector3(pitch,-.092*swing,-.042*sway))
+	var pitch:=.45*brace+.08*sit+.21*sin(PI*lie)+stride*(.055+.11*maxf(0.,incline))
+	var chest:=Quaternion.from_euler(Vector3(pitch,-.105*swing,-.042*sway))
 	var original:Vector3=rig.point("Hips")
 	var points:={}
 	for bone in ["LHand","RHand","LFoot","RFoot"]: points[bone]=rig.point(bone)
 	var sk:Skeleton3D=rig.skeleton
 	var spine:=sk.get_bone_global_pose(rig.bones.Spine).basis.get_rotation_quaternion()
 	var upper:=sk.get_bone_global_pose(rig.bones.Chest).basis.get_rotation_quaternion()
-	rig.setup_body(original.lerp(h,blend),q,spine.slerp(q.slerp(chest,.65),blend),upper.slerp(chest,blend),q.slerp(chest,.23*blend))
+	rig.setup_body(original.lerp(h,blend),Quaternion.from_euler(Vector3(0.,.056*swing,.019*sway)*blend),spine.slerp(q.slerp(chest,.65),blend),upper.slerp(chest,blend),q.slerp(chest,.23*blend))
 	rig.targets.clear()
 	rig.toe_targets.clear()
 	for i in range(2):
@@ -226,10 +274,11 @@ func pose(rig):
 		var side:="L" if i==0 else "R"
 		var pole:=Vector3(.12*s,sit,1)
 		rig.ankle_ik(side,points[side+"Foot"].lerp(feet[i],blend),rotations[i],pole,false)
-		var hand:=Vector3(.245*s,.952+.035*absf(swing),.058+.155*swing*s)
+		var hand:=Vector3(.245*s,.952+.036*swing*swing+.025*stride,.058+.143*swing*s)
+		hand.z+=.026*stride+.035*maxf(0.,incline)
 		hand=hand.lerp(Vector3(.198*s,.636,.174),sit)
 		hand=hand.lerp(Vector3(.09*s,1.21+.075*s,.24),lie)
 		hand+=Vector3(.033*s,-.093,.059)*brace
 		hand=hand.lerp(seat_relative*Vector3(.237*s,.577,.093),pressure)
 		var current:=sk.get_bone_global_pose(rig.bones[side+"Hand"]).basis.get_rotation_quaternion()
-		rig.wrist_ik(side,points[side+"Hand"].lerp(hand,blend),Vector3(.54*s,-1,-.33),current.slerp(Quaternion(Vector3.RIGHT,-.13-1.2*sit-1.79*lie-.19*pressure),blend))
+		rig.wrist_ik(side,points[side+"Hand"].lerp(hand,blend),Vector3(.54*s,-1,-.33),current.slerp(Quaternion(Vector3.RIGHT,-.13-.27*stride-.23*swing*s-1.2*sit-1.79*lie-.19*pressure),blend))

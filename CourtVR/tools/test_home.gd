@@ -61,7 +61,7 @@ func test():
 			assert(index not in drawn)
 			drawn.append(index)
 			for tail in ["a","b"]: assert(deck.LINES.has("memo_%d_%s"%[index,tail]))
-	assert(drawn.size()==239)
+	assert(drawn.size()==244)
 	var sense:=preload("res://BlanchePresence.gd").new()
 	var missing:=[Vector3.INF,Vector3.INF]
 	var event:=""
@@ -340,20 +340,22 @@ func finish_walk(c,h):
 func check_cues(h,deck):
 	var life=h.actor.motion.life
 	var cues=life.face_cues
+	var was_asleep:bool=life.asleep
+	life.asleep=false
 	var seen:={}
-	for i in range(150):
+	for i in range(160):
 		var event:="memo_%d_%s"%[164+floori(i/2.),"a" if i%2==0 else "b"]
 		assert(deck.LINES.has(event))
 		life.feel(event)
 		assert(cues.current==i)
 		for frame in range(18): cues.tick(.02,life)
-		var state:=[cues.brow,cues.lids,cues.lips,cues.gaze,cues.detail]
+		var state:=[cues.brow,cues.lids,cues.lips,cues.gaze,cues.detail,cues.nuance,cues.pose]
 		for v in state: assert(v.is_finite())
 		assert(not seen.has(cues.KEYS[i]))
 		seen[cues.KEYS[i]]=true
 		h.actor.apply_pose(0,0.,0,.02)
 		assert(h.actor.validate_pose())
-	for category in range(15):
+	for category in range(16):
 		var reply:="reply_%d"%category
 		assert(deck.LINES.has(reply) and cues.choose(reply,life)>=0)
 	var original:float=life.mood
@@ -371,6 +373,26 @@ func check_cues(h,deck):
 	life.duration=0.
 	for frame in range(90): cues.tick(.02,life)
 	assert(cues.strength<.001)
+	assert(cues.nuance.length()<.002 and cues.pose.length()<.002)
+	var glance:=[]
+	for recent in [[],["comfort"]]:
+		var cue=preload("res://BlancheExpressions.gd").new()
+		cue.history={"seen":{},"affection":0,"recent":recent}
+		life.duration=4.
+		cue.begin("memo_222_b",life)
+		for frame in range(84): cue.tick(.02,life)
+		glance.append(absf(cue.pose.x))
+		cue.begin("memo_226_a",life)
+		for frame in range(84): cue.tick(.02,life)
+		assert(cue.pose.z>.72)
+		cue.begin("memo_218_a",life)
+		for frame in range(16): cue.tick(.02,life)
+		assert(cue.nuance.w<.01)
+		for frame in range(110): cue.tick(.02,life)
+		assert(cue.nuance.w>.5)
+	assert(glance[1]<glance[0]*.65)
+	life.duration=0.
+	life.asleep=was_asleep
 	print("EXPRESSIONS_OK ",seen.size())
 
 func check_routes():
@@ -381,11 +403,18 @@ func check_routes():
 				if a==b: continue
 				var walk=Travel.new(a,b,house)
 				var prev:Vector3=walk.view(a,house==1).affine_inverse()*walk.rest(a).origin
+				var last:=-1
+				var anchor:=Vector3.ZERO
 				var max_d:=0.
 				for i in range(ceili(walk.duration*30.)+1):
 					walk.elapsed=minf(walk.duration,i/30.)
 					walk.sample()
 					assert(walk.frame.is_finite())
+					if not walk.direct and walk.elapsed>=walk.rise_time(a) and walk.elapsed<walk.duration-walk.rise_time(b):
+						var planted:Vector3=walk.frame*walk.feet[1-walk.last_step%2]
+						if last==walk.last_step: assert(anchor.distance_to(planted)<.0001)
+						else: anchor=planted
+						last=walk.last_step
 					max_d=maxf(max_d,prev.distance_to(walk.frame.origin))
 					prev=walk.frame.origin
 				assert(max_d<.105,"jump %d %d %d %f"%[house,a,b,max_d])

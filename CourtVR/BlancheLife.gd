@@ -165,13 +165,14 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
-	if travel: aim=Vector2(0.,-.19 if not travel.direct else -.04)
+	if travel:
+		aim=Vector2(travel.head_lead*.73,-.09-.19*absf(travel.incline) if not travel.direct else -.04)
 	if attention.is_finite() and home_pose>=0:
 		var hand_target:Vector3=head.affine_inverse()*attention
 		aim=aim.lerp(Vector2(atan2(hand_target.x,maxf(hand_target.z,.05)),atan2(hand_target.y,maxf(hand_target.z,.05))).limit_length(.46),.72)
 	if duration>0. and speaking:
 		var thoughtful:=smoothstep(.32,.91,sin(time*1.8))
-		if style=="sad": aim.y-=.127*thoughtful
+		if style=="sad": aim.y-=.127*thoughtful*(1.-face_cues.strength)
 		elif style=="think": aim+=Vector2(-.145,.071)*thoughtful
 		elif style=="fear": aim.x+=.075*sin(time*5.)
 	if reading: aim=Vector2(.082*sin(time*3.),-.32)
@@ -196,14 +197,15 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
-	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y,touch.caress*.69)))
+	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y*(1.-face_cues.strength),touch.caress*.69)))
 	blink=maxf(blink,startle*.89)
 	if asleep: blink=1.
-	var attitude:=.13*touch.caress*touch.side+.12*affect.w
-	if feeling==3 and duration>0.: attitude+=.13*sin(time*3.)*affect.x
+	var attitude:=.13*touch.caress*touch.side+.12*affect.w*(1.-face_cues.strength)
+	if feeling==3 and duration>0. and face_cues.strength<.15: attitude+=.13*sin(time*3.)*affect.x
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
-	return Quaternion.from_euler(Vector3(cue.z-.22*cue.y-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x+cue.x*.62,tilt+cue.w+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
+	var pose:=face_cues.pose
+	return Quaternion.from_euler(Vector3(pose.y+cue.z-.22*cue.y-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x+cue.x*.62+pose.x,tilt+cue.w+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -250,6 +252,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	m.face.set_shader_parameter("lip_cue",shape)
 	m.face.set_shader_parameter("skin_cue",face_cues.detail)
 	m.face.set_shader_parameter("lid_cue",lids)
+	m.face.set_shader_parameter("nuance",face_cues.nuance)
 	desired=desired*(1.-a)+maxf(0.,shape.x)
 	if speaking: desired*=.04+.36*a
 	joy=lerpf(joy,desired*(1.-gesture.y),1.-exp(-dt*(25. if speaking else 6.)))

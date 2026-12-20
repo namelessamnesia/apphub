@@ -97,11 +97,14 @@ func pose(rig,life,dt:float):
 		hips+=Vector3(.033*support,-.005-.003*absf(support),.007*lean)
 	if life.tired and not lying: pitch+=.046
 	var yaw:=turn*(.049 if lying else .104)+gesture_side*beat*.044
+	if not lying and not life.occupied:
+		pitch+=.115*life.face_cues.pose.z
+		yaw+=life.face_cues.pose.x*.29
 	var spine:=Quaternion.from_euler(Vector3(pitch*.52,yaw*.38,roll*.42))
 	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
 	var neck:=Quaternion.from_euler(Vector3(pitch*.38,yaw*.42,-roll*.55))
 	rig.setup_body(hips,q,spine,chest,neck)
-	var shrug:float=life.face_cues.lids.w
+	var shrug:float=maxf(life.face_cues.lids.w,life.face_cues.pose.z)
 	if shrug>.001 and not life.occupied:
 		for key in ["LCollar","RCollar"]:
 			rig.world_rotation(key,Quaternion(Vector3.BACK,shrug*(.33 if key=="LCollar" else -.33)))

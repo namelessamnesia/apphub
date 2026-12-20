@@ -30,12 +30,22 @@ static func render(parent:Node):
 		viewport.free()
 		return
 	var life=rig.motion.life
+	life.home_pose=0
 	var path:="/tmp/photos/expressions/"
 	DirAccess.make_dir_recursive_absolute(path)
-	for group in range(15):
+	var motion:="/tmp/photos/motion/"
+	DirAccess.make_dir_recursive_absolute(motion)
+	var takes:=[108,117,126,151]
+	for group in range(16):
 		var sheet:=Image.create(1600,640,false,Image.FORMAT_RGB8)
 		for n in range(10):
 			var id:=10*group+n
+			life.posture=preload("res://BlanchePosture.gd").new()
+			life.posture.mode=0
+			life.posture.remaining=10.
+			life.posture.gesture_delay=10.
+			life.look=Vector2.ZERO
+			life.nod=Vector2.ZERO
 			life.next_blink=life.time+10.
 			life.face_cues=preload("res://BlancheExpressions.gd").new()
 			life.feel("memo_%d_%s"%[164+floori(id/2.),"a" if id%2==0 else "b"])
@@ -43,6 +53,18 @@ static func render(parent:Node):
 			life.seen=true
 			life.joy=0.
 			life.affect=Vector4.ZERO
+			life.duration=2.55
+			if id in takes:
+				for k in range(72):
+					rig.apply_pose(0,0.,0,1./24.)
+					viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+					await RenderingServer.frame_post_draw
+					viewport.get_texture().get_image().save_jpg(motion+"%04d.jpg"%(72*takes.find(id)+k),.92)
+					if k==39:
+						var peak:=viewport.get_texture().get_image()
+						peak.convert(Image.FORMAT_RGB8)
+						sheet.blit_rect(peak,Rect2i(0,0,320,320),Vector2i((n%5)*320,320*int(n>=5)))
+				continue
 			for k in range(10 if id in [12,85] else 42): rig.apply_pose(0,0.,0,.04)
 			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 			await RenderingServer.frame_post_draw
@@ -51,4 +73,4 @@ static func render(parent:Node):
 			sheet.blit_rect(shot,Rect2i(0,0,320,320),Vector2i((n%5)*320,320*int(n>=5)))
 		sheet.save_png(path+"%02d.png"%(group+1))
 	viewport.free()
-	print("SHEETS_OK 15")
+	print("SHEETS_OK 16")
