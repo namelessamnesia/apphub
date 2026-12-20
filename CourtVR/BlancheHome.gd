@@ -32,6 +32,7 @@ var restock:=""
 var invite_time:=0.
 var approach:=preload("res://BlancheApproach.gd").new()
 var reading:=0.
+var routine:=preload("res://BlancheRoutine.gd").new()
 var next_action:=0.
 var dance_delay:=0.
 var next_dance:=0
@@ -99,7 +100,8 @@ void fragment(){ALBEDO=vec3(0.0); ALPHA=fade;}"""
 	cam.add_child(shade)
 	shade.position.z=-.5
 
-func move_to(c,index:int):
+func move_to(c,index:int,automatic:bool=false):
+	if not automatic: routine.cancel()
 	var target:=posmod(index,5)
 	if target==mode or travel: return
 	travel=Travel.new(mode,target,memory.house)
@@ -269,6 +271,9 @@ func switch(c,index:int):
 		arrival=greeting
 		return
 	if mode!=0: foley(c,3,actor.point("Hips"))
+	if greeting=="return_book":
+		proposal="resume_book"
+		pending=18.
 	say(c,greeting)
 
 func say(c,event:String):
@@ -290,7 +295,42 @@ func say(c,event:String):
 	if event in ["story","hard"]: conversation=event
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
+func update_routine(c,life,dt:float):
+	# After arrival let the greeting finish before taking a book or drink.
+	var available:bool=(mode!=4 and not browsing and cool<=0. and story_id<0 and not life.touch.active
+		and invite_time<=0. and approach.phase==0. and approach.weight==0. and life.reach_out<.01
+		and phone.phase=="" and props.stage=="" and pending_line=="" and queued==""
+		and interrupted=="" and proposal=="" and conversation=="" and restock==""
+		and not senses.close and launch<0. and not life.asleep)
+	var quiet:bool=not c.voice.talking and wait<=0. and life.duration<=0.
+	if routine.after_walk!="" and available and not quiet:
+		return
+	if routine.ready(dt,available and quiet,senses.visible):
+		if routine.after_walk!="":
+			var activity:=routine.after_walk
+			routine.after_walk=""
+			if activity=="book": start_reading(c)
+			else: props.soda(memory.drink,false)
+		elif routine.action!="":
+			start_activity(c)
+		else:
+			routine.preview(routine.choose(mode,late,memory.mood,memory.page))
+
+func start_activity(c):
+	var target:=routine.commit(mode)
+	next_action=randf_range(26.,39.)
+	silence=maxf(silence,16.)
+	if mode!=target: move_to(c,target,true)
+
 func input(c,code:int):
+	if not travel and routine.action!="":
+		if code==0:
+			start_activity(c)
+			return
+		if code==3 and routine.action=="book": routine.book_pause=120.
+		routine.cancel()
+		if code==3: return
+	if not travel and routine.after_walk!="": routine.cancel()
 	if not travel and code!=2 and (invite_time>0. or approach.phase>0.):
 		if code==3: invite_time=0.
 		return
@@ -360,6 +400,7 @@ func input(c,code:int):
 			var chosen:=proposal
 			proposal=""
 			if code==3:
+				if chosen=="resume_book": routine.book_pause=120.
 				say(c,"decline")
 			else:
 				memory.record("accepted",chosen)
@@ -370,6 +411,11 @@ func input(c,code:int):
 						invite_time=6.
 						if mode==0: approach.invite()
 						say(c,"gentle")
+					"resume_book":
+						if mode==0:
+							routine.preview("book")
+							start_activity(c)
+						else: start_reading(c)
 					"invite_read": start_reading(c)
 					"invite_soda":
 						conversation="drink"
@@ -380,7 +426,9 @@ func input(c,code:int):
 			props.soda(memory.drink,true)
 			say(c,"offer")
 		elif props.stage=="book":
-			if code==3: props.clear()
+			if code==3:
+				routine.book_pause=120.
+				props.clear()
 			else: read_next(c)
 		elif conversation=="hard": say(c,"comfort")
 		elif conversation=="story": say(c,"laugh" if code==3 else "listen")
@@ -403,6 +451,7 @@ func input(c,code:int):
 		say(c,"invite_soda")
 
 func start_reading(c):
+	routine.book_pause=0.
 	proposal=""
 	conversation=""
 	props.book(c)
@@ -546,6 +595,7 @@ func tick(c,dt:float):
 	if mode==0 and cool<=0. and phone.friend_id<0 and jump(cam.global_position.y,dt) and not life.touch.hugging:
 		say(c,"jump" if memory.jumps==0 or randf()<.54 else "again")
 	if proposal!="" and pending<0.:
+		if proposal=="resume_book": routine.book_pause=120.
 		proposal=""
 		if mode!=4 and not c.voice.talking: plan("quiettime",.55)
 	if mode!=4 and not c.voice.talking and wait<0.:
@@ -554,6 +604,8 @@ func tick(c,dt:float):
 			decay=0.
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
+	update_routine(c,life,dt)
+	if travel: return
 	if not c.voice.talking:
 		if queued!="": say(c,queued)
 		elif phone.phase!="": pass
@@ -563,6 +615,7 @@ func tick(c,dt:float):
 		elif props.stage=="book":
 			reading-=dt
 			if reading<=0.: read_next(c)
+		elif routine.action!="" or routine.after_walk!="": pass
 		elif invite_time>0. or approach.phase>0. or approach.weight>0.: pass
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
 			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
@@ -593,7 +646,7 @@ func tick(c,dt:float):
 				memory.record("phone_read",str(phone.id))
 			elif next_action<=0.:
 				next_action=randf_range(24.,42.)
-				if not senses.visible and mode in [1,2,3] and props.stage=="": start_reading(c)
+				if routine.book_pause<=0. and not senses.visible and mode in [1,2,3] and props.stage=="": start_reading(c)
 				elif not senses.visible: pass
 				elif (mode==0 and dance_delay<=0. and not late and memory.mood>=.1
 						and not senses.close and Vector2(viewer.x,viewer.z).length()>.7
@@ -604,11 +657,14 @@ func tick(c,dt:float):
 					return
 				elif memory.mood<-.34 and randf()<.42: say(c,"quiet")
 				elif mode==2 and randf()<.49: props.soda(memory.drink,false)
-				elif mode==1 and randf()<.24: start_reading(c)
+				elif routine.book_pause<=0. and mode==1 and randf()<.24: start_reading(c)
 				else:
 					proposal=memory.suggest(mode)
-					say(c,proposal)
-					pending=15.
+					if proposal=="invite_read" and routine.book_pause>0.:
+						proposal=""
+					else:
+						say(c,proposal)
+						pending=15.
 			elif silence<=0. and senses.visible and props.stage=="":
 				if mode==3 or late or memory.mood<-.25: say(c,"quiet")
 				else:
@@ -643,6 +699,7 @@ func tick(c,dt:float):
 	if conversation=="story": prompt="A  Выслушать    Y  Пошутить"
 	if conversation=="drink": prompt="A  Пепси    Y  Кола"
 	if proposal!="": prompt="A  Давай    Y  Позже"
+	if proposal=="resume_book": prompt="A  Продолжить книгу    Y  Позже"
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"
 	if story_id>=0: prompt="A  А дальше?    Y  Да ладно?"
@@ -662,6 +719,7 @@ func tick(c,dt:float):
 	elif mode==0: help+="    L хват / P  Позы"
 	var info:=invite_time>0. or phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
+	if routine.action!="": caption.text=routine.hint()
 	if sleepy: caption.text=""
 
 func leave(c):
