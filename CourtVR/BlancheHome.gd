@@ -30,6 +30,7 @@ var launch:=-1.
 var jump_delay:=0.
 var restock:=""
 var invite_time:=0.
+var approach:=preload("res://BlancheApproach.gd").new()
 var reading:=0.
 var next_action:=0.
 var dance_delay:=0.
@@ -229,6 +230,8 @@ func switch(c,index:int):
 	var life=actor.motion.life
 	life.touch.reset()
 	life.home_pose=mode
+	approach=preload("res://BlancheApproach.gd").new()
+	life.posture.approach=approach
 	life.reach_out=0.
 	life.reading=false
 	life.mood=memory.mood
@@ -288,6 +291,9 @@ func say(c,event:String):
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
 func input(c,code:int):
+	if not travel and code!=2 and (invite_time>0. or approach.phase>0.):
+		if code==3: invite_time=0.
+		return
 	if not travel and mode==0 and code!=2:
 		var study=actor.motion.life.study
 		if study.index>=0:
@@ -362,6 +368,7 @@ func input(c,code:int):
 					"invite_rest": move_to(c,3)
 					"invite_hug":
 						invite_time=6.
+						if mode==0: approach.invite()
 						say(c,"gentle")
 					"invite_read": start_reading(c)
 					"invite_soda":
@@ -487,9 +494,16 @@ func tick(c,dt:float):
 		if life.touch.response!="" and mode!=4 and cool<=0.:
 			proposal=""
 			if life.touch.hugging or life.touch.caress>0.: props.clear()
-			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
+	if life.touch.hugging: invite_time=0.
 	signals(c,dt,cam,viewer,points)
+	if mode==0:
+		var free:bool=(senses.visible and not life.touch.active and not life.tired and not life.asleep
+			and not c.voice.talking and life.duration<=0. and life.stretch<.01 and not browsing
+			and approach.phase==0. and invite_time<=0. and life.reach_out<.01 and cool<=0.
+			and phone.phase=="" and props.stage=="" and proposal=="" and pending_line==""
+			and story_id<0 and conversation=="" and interrupted=="")
+		approach.offer(actor,viewer,points,closed,free,memory.mood,dt)
 	life.posture.idle.observe(viewer,senses.visible,points,closed,dt)
 	if (life.touch.active or (phone.friend_id>=0 and senses.close)) and phone.phase!="":
 		if phone.phase=="record" and last_event.begins_with("friend_voice_"): c.voice.silence()
@@ -549,6 +563,7 @@ func tick(c,dt:float):
 		elif props.stage=="book":
 			reading-=dt
 			if reading<=0.: read_next(c)
+		elif invite_time>0. or approach.phase>0. or approach.weight>0.: pass
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
 			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
 			if recall!="":
@@ -642,8 +657,10 @@ func tick(c,dt:float):
 	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
-	if mode==0: help+="    L хват / P  Позы"
-	var info:=phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
+	if invite_time>0.: help="Y  Отменить объятие    B / X  Выход"
+	elif approach.phase>0.: help="B / X  Выход"
+	elif mode==0: help+="    L хват / P  Позы"
+	var info:=invite_time>0. or phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if sleepy: caption.text=""
 
@@ -748,7 +765,10 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	life.startle=senses.startle
 	life.attention=senses.attention
 	if props.stage=="carried": life.attention=sk.to_local(props.item.global_position)
-	if mode==0: actor.position.z=-senses.retreat
+	if mode==0:
+		if approach.step(viewer,dt,invite_time>0.,life.touch.hugging or life.touch.owner!=[-1,-1],senses.visible):
+			invite_time=0.
+		actor.position.z=approach.distance-senses.retreat
 	if mode in [1,2] and senses.close:
 		life.startle=maxf(life.startle,.36)
 	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
@@ -761,7 +781,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	if c.active:
 		var axis:float=c.left_hand.get_vector2("primary").x
 		if absf(axis)<.28: stick_ready=true
-		if stick_ready and absf(axis)>.7:
+		if stick_ready and absf(axis)>.7 and invite_time<=0. and approach.phase==0.:
 			browse(1 if axis>0. else -1)
 			stick_ready=false
 	for i in range(4): c.motion_audio.lock[i]=maxf(0.,c.motion_audio.lock[i]-dt)

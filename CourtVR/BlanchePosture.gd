@@ -8,6 +8,7 @@ const POSES=[
 	Vector4(-.34,-.83,.11,.82),
 	Vector4(.05,.43,.63,.68)
 ]
+var approach:=preload("res://BlancheApproach.gd").new()
 var idle:=preload("res://BlancheIdle.gd").new()
 var mode:=-1
 var index:=0
@@ -40,7 +41,7 @@ func advance(life,dt:float):
 		beat=0.
 		still=0.
 	var night:bool=life.asleep or mode==4
-	var busy:bool=life.occupied or life.touch.active or life.reach_out>.05 or life.startle>.15
+	var busy:bool=approach.weight>.001 or approach.phase>0. or life.occupied or life.touch.active or life.reach_out>.05 or life.startle>.15
 	var quiet:bool=life.mood<-.22 or life.tired
 	var talking:bool=life.speaking or life.duration>0.
 	idle.tick(life,d,busy,talking or beat>.04)
@@ -98,7 +99,7 @@ func pose(rig,life,dt:float):
 		pitch*=.45
 		roll*=.42
 	else:
-		hips+=Vector3(.033*support,-.005-.003*absf(support),.007*lean)
+		hips+=approach.shift()+Vector3(.033*support,-.005-.003*absf(support),.007*lean)
 	if life.tired and not lying: pitch+=.046
 	var yaw:=turn*(.049 if lying else .104)+gesture_side*beat*.044
 	if not lying and not life.occupied:
@@ -135,7 +136,7 @@ func pose(rig,life,dt:float):
 			pole=Vector3(.31*s,-.82,.24)
 			accent*=.38
 		else:
-			rig.ankle_ik(side,rig.rest_point(side+"Foot"),q,Vector3(.14*s,0,1))
+			rig.ankle_ik(side,rig.rest_point(side+"Foot")+approach.foot(s),q,Vector3(.14*s,0,1))
 			wrist=Vector3(.251*s+.03*support,.942+.202*lift,.05+.213*lift)
 			wrist.x-=s*.142*lift
 			wrist.z+=.05*sin(PI*lift)
@@ -166,3 +167,4 @@ func pose(rig,life,dt:float):
 			wrist.x+=s*.23*sin(PI*life.stretch)
 			rot=rot.slerp(Quaternion(Vector3.RIGHT,-2.95),life.stretch)
 		rig.wrist_ik(side,wrist,pole,rot)
+	if mode==0: approach.pose(rig)
