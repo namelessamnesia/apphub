@@ -32,6 +32,9 @@ func tick(rig,dt:float,reset:bool,material:ShaderMaterial):
 			var j:=i/2
 			var load:Vector3=rig.motion.left_load if i%2==0 else rig.motion.right_load
 			var tension:=load.z if j==0 else load.x
+			if j==1 and not rig.motion.sport:
+				var rear:Vector3=rig.motion.posterior_l if i%2==0 else rig.motion.posterior_r
+				tension=maxf(rear.x,rear.z)
 			var force:Vector3=.48*drive[i]-K[j]*(1.+.44*tension)*x[i]-(20.+4.*tension)*v[i]+42.*(x[i^1]-x[i])
 			v[i]=(v[i]+force*h).limit_length(.38)
 		for i in range(6): x[i]=(x[i]+v[i]*h).limit_length(LIMIT[i/2])

@@ -22,6 +22,8 @@ uniform float curl[10];
 uniform bool sport=false;
 uniform bool body = false;
 uniform vec3 left_load;
+uniform vec3 posterior_l;
+uniform vec3 posterior_r;
 uniform vec3 kit_tint=vec3(1.0);
 uniform vec3 right_load;
 uniform float breath_m;
@@ -128,12 +130,21 @@ void vertex() {
             VERTEX += textureLod(guides,vec2(COLOR.b+.5/16.,(COLOR.g*5.+.5)/12.),0.).rgb*hem;
         }
         duplicate = max(0.,1.-2.*UV2.y);
-        float flex = dot(muscle,load*vec3(.0042,.0036,.0025));
+        // The same alpha channel carries disjoint masks in rest space.
+        vec3 posterior=mix(posterior_r,posterior_l,UV2.x);
+        float seat_mask=hem>.0002 ? COLOR.a : 0.;
+        float ham_mask=hem<=.0002 && muscle.r>0. ? COLOR.a : 0.;
+        float inhale=max(0.,COLOR.a-seat_mask-ham_mask);
+        float flex = dot(muscle,load*vec3(.0042,.0054,.0025));
+        flex+=muscle.g*.0014+ham_mask*(.001+.0043*posterior.y);
+        // Broad, restrained motion under fabric. Reduce the rear contour at rest on a seat.
+        flex+=seat_mask*(.002+.0055*posterior.x-.006*posterior.z);
         float side = UV2.x*2.-1.;
         VERTEX.xz += hem_shift*hem*hem*.42;
         float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+muscle.g*.18) + follow_m.x * dot(muscle,vec3(.65,.3,.58));
-        VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
-        VERTEX=soft_surface(VERTEX,UV2.x,COLOR.r,COLOR.a);
+        tissue*=1.-seat_mask*posterior.z*.82;
+        VERTEX += NORMAL * (flex + inhale * breath_m + tissue + hem*follow_m.y);
+        VERTEX=soft_surface(VERTEX,UV2.x,COLOR.r,inhale);
         if (hem>.03) {
             vec3 clear_l=clear_thigh(VERTEX,LThigh,LShin);
             vec3 clear_r=clear_thigh(VERTEX,RThigh,RShin);

@@ -33,6 +33,10 @@ var end_lag := Vector2.ZERO
 var end_rate := Vector2.ZERO
 var follow := Vector2.ZERO
 var follow_rate := Vector2.ZERO
+# Hip extension, knee flexion under load, seat contact. Left and right
+# are independent even when the pose is mirrored.
+var posterior_l:=Vector3.ZERO
+var posterior_r:=Vector3.ZERO
 var left_load := Vector3.ZERO
 var right_load := Vector3.ZERO
 var breath_phase := -1.0
@@ -81,12 +85,38 @@ func setup(model: Node) -> bool:
 func bend(a: Vector3,b: Vector3,c: Vector3) -> float:
 	return (b-a).angle_to(c-b)
 
+func posterior(rig,side:String,demo:int,rise:float)->Vector3:
+	var hip:Vector3=rig.point(side+"Thigh")
+	var knee:Vector3=rig.point(side+"Shin")
+	var foot:Vector3=rig.point(side+"Foot")
+	var supported:=1.-smoothstep(.035,.17,foot.y-rig.rest_point(side+"Foot").y)
+	var fold:=smoothstep(.16,1.64,bend(hip,knee,foot))
+	var flexion:=smoothstep(.13,1.55,bend(rig.point("Chest"),hip,knee))
+	var study_id:int=life.study.index if life else -1
+	var seated:bool=life!=null and ((study_id<0 and life.home_pose in [1,2,3,4] and life.alarm_pose<0) or (study_id>=0 and life.study.transfer.chair(study_id)))
+	if seated: return Vector3(.035,.04,.92)
+	if demo in [9,81]:
+		var drive:=smoothstep(.165,.328,rig.point("Hips").y)
+		return Vector3(.06+supported*(.14+.78*drive),.06+supported*(.12+.52*drive),.75*(1.-drive))
+	if study_id in [20,21,22,23,25,168,175] or demo in [13,15,26,46,47,59,86]:
+		return Vector3(.045,.05,.7)
+	var effort:=maxf(flexion,.68*fold)
+	var push:=smoothstep(.015,.39,rise)*effort
+	var idle:bool=life!=null and life.home_pose>=0 and study_id<0 and life.alarm_pose<0
+	var factor:=.26 if idle else 1.
+	var glute:=.055+factor*supported*(.61*effort+.28*push)
+	var ham:=.04+factor*(.18*fold+.31*supported*flexion+.16*push)
+	return Vector3(glute,ham,0.)
+
 func tension(rig,side: String,ex: int) -> Vector3:
 	var knee:=bend(rig.point(side+"Thigh"),rig.point(side+"Shin"),rig.point(side+"Foot"))
 	var elbow:=bend(rig.point(side+"UpperArm"),rig.point(side+"Forearm"),rig.point(side+"Hand"))
 	var heel: float=rig.point(side+"Foot").y-rig.rest_point(side+"Foot").y
 	var quad:=smoothstep(.15,1.50,knee)*(1.0 if ex in [0,5,9,81,83] else .34)
-	var calf:=smoothstep(.002,.052,heel) if ex in [1,5] else .23*quad
+	# Lifting the whole leg is not a calf raise. Check the toe contact.
+	var toe:float=rig.point(side+"Toe").y-rig.rest_point(side+"Toe").y
+	var tiptoe:=smoothstep(.002,.052,heel-toe)*(1.-smoothstep(.018,.088,toe))
+	var calf:=maxf(.18*quad,tiptoe)
 	var arm:=smoothstep(.18,1.86,elbow)*(.95 if ex in [6,7,12,42] else .48)
 	if ex in [27,29,30,31,46,47,48,49,50,52,53,54,55,56,57,58,59,60,63,64,68,69,72,73,76,77,78,79,80]:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
@@ -102,7 +132,7 @@ func tension(rig,side: String,ex: int) -> Vector3:
 		if life.study.index<30: return Vector3(quad,calf,arm)*.28
 		var planted:=1.-smoothstep(.008,.09,heel)
 		quad=.19+.52*planted+.25*smoothstep(.4,1.6,knee)
-		calf=.24+.53*planted
+		calf=maxf(tiptoe,.12+.42*planted)
 	elif ex in [2,5,82,83]:
 		var support:=1.-smoothstep(.012,.11,heel)
 		quad=maxf(quad,.34*support+.42*smoothstep(.42,1.52,knee))
@@ -127,7 +157,8 @@ func floor_load(rig,side:String,id:int,elbow:float,quad:float,arm:float)->Vector
 			return Vector3(.36+.16*bracing,.22,.12+planted*(.53+.17*bracing))
 		9,81:
 			var drive:=smoothstep(.16,.337,rig.point("Hips").y)
-			return Vector3(.23+(.24+.41*drive)*(1.-smoothstep(.14,.3,ankle)),.26,.14)
+			var contact:=1.-smoothstep(.14,.3,ankle)
+			return Vector3(.23+(.24+.41*drive)*contact,.045+.215*contact,.14)
 		16,17,18,25,87: return Vector3(.14+.21*smoothstep(.17,.4,ankle),.11,.12+.41*planted)
 		15,23,24,26,28,62: return Vector3(.36,.18,.16)
 		13,84,89,90,91,92,93: return Vector3(.085,.05,.08)
@@ -234,6 +265,11 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	bracing=lerpf(bracing,.63+.37*life.fatigue if life and demo in [8,20,21,22,32,40] else 0.,alpha)
 	left_load=left_load.lerp(tension(rig,"L",demo),alpha)
 	right_load=right_load.lerp(tension(rig,"R",demo),alpha)
+	if not sport:
+		posterior_l=posterior_l.lerp(posterior(rig,"L",demo,rate.y),alpha)
+		posterior_r=posterior_r.lerp(posterior(rig,"R",demo,rate.y),alpha)
+		body.set_shader_parameter("posterior_l",posterior_l)
+		body.set_shader_parameter("posterior_r",posterior_r)
 	var cycle := breath_phase if breath_phase>=0. else (phase if ex==13 else age/4.4)
 	var depth := .009 if demo==13 or seated else .0032+.002*exertion+.0013*bracing
 	expansion=lerpf(expansion,depth*(.5-.5*cos(TAU*cycle)),1.-exp(-delta*16.))
