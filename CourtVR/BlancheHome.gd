@@ -215,6 +215,9 @@ func enter(c,index:int):
 	caption.width=1440
 	caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	switch(c,memory.place)
+	var saved_line:String=str(memory.moments.get("unfinished",""))
+	if mode!=4 and saved_line.begins_with("memo_") and c.voice.dialogue.LINES.has(saved_line):
+		interrupted=saved_line
 	return true
 
 func place_view(c,eye:Vector3,yaw:float):
@@ -586,6 +589,7 @@ func input(c,code:int):
 			if code==3: browsing=false
 			else: answer(c,0)
 		elif interrupted!="" and code==0:
+			memory.moments.erase("unfinished")
 			plan(interrupted,.38)
 			interrupted=""
 		elif story_id>=0: answer(c,code)
@@ -878,7 +882,12 @@ func tick(c,dt:float):
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
 			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
 			var personal:=together.due(memory) if senses.visible and not senses.close and interrupted=="" and props.stage=="" else ""
-			if personal!="" and (recall=="" or memory.visits%2==0):
+			if interrupted.begins_with("memo_") and senses.visible and not senses.close and clock>9.:
+				memory.moments.erase("unfinished")
+				var thought:=interrupted
+				interrupted=""
+				say(c,thought)
+			elif personal!="" and (recall=="" or memory.visits%2==0):
 				together.consume(memory,personal)
 				say(c,personal)
 				phone_delay=maxf(phone_delay,18.)
@@ -1009,6 +1018,10 @@ func tick(c,dt:float):
 func leave(c):
 	if visitors.id>=0: visitors.stop(self)
 	if balls.index>=0: balls.finish(self)
+	if interrupted.begins_with("memo_"):
+		memory.moments["unfinished"]=interrupted
+	elif c.voice.talking and last_event.begins_with("memo_"):
+		memory.moments["unfinished"]=last_event
 	memory.record("exit")
 	c.voice.nearness=0.
 	c.voice.off_axis=0.

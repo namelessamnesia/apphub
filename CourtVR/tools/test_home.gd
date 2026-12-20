@@ -91,6 +91,18 @@ func test():
 	check_friends(c,h,deck)
 	assert(h.actor.motion.life.study.index<0 and not h.travel)
 	check_motion(h)
+	h.switch(c,2)
+	h.next_action=1000.
+	for action in ["breakfast","tea","clean"]:
+		h.props.prepare(c,action)
+		for frame in 125:
+			h.tick(c,.05)
+			assert(h.actor.point("RHand").is_finite())
+		assert(h.props.stage=="")
+	for look in [15,16]:
+		h.house_item=look
+		h.house_input(c,0)
+	print("TABLE_OK")
 	check_cues(h,deck)
 	check_routes()
 	h.switch(c,1)

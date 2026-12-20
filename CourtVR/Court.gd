@@ -1545,13 +1545,14 @@ func workout_process(dt: float):
 	var old_sets:=session.sets
 	var old_total:=session.total_finished
 	if active:
-		if not head_tracker or not XRServer.get_tracker(head_tracker.name):
+		if not head_tracker or XRServer.get_tracker(head_tracker.name)!=head_tracker:
+			head_tracker=null
 			for device in XRServer.get_trackers(XRServer.TRACKER_HEAD).values():
 				if device is XRPositionalTracker:
 					head_tracker=device
 					break
 		var head_pose:=head_tracker.get_pose(&"default") if head_tracker else null
-		var y:=head_pose.transform.origin.y if head_pose and head_pose.has_tracking_data and head_pose.tracking_confidence!=XRPose.XR_TRACKING_CONFIDENCE_NONE else INF
+		var y:=head_pose.transform.origin.y if head_pose and head_pose.has_tracking_data and head_pose.tracking_confidence==XRPose.XR_TRACKING_CONFIDENCE_HIGH else INF
 		session.observe(y,dt,history.option(0),history.option(1),history.option(2))
 	session.tick(minf(dt,0.15))
 	if old_total!=session.total_finished:
@@ -1623,8 +1624,6 @@ func workout_process(dt: float):
 	var count: String
 	if data.metric=="HOLD": count="%d с / %d с"%[ceili(session.remaining),session.target()]
 	else: count="%d / %d повт. по темпу"%[session.repeats,session.target()]
-	if session.measured and moving and session.sensor.status=="Счёт по шлему":
-		technique="Сохраняй опору на всю стопу, направляй колени вдоль носков." if data.id=="bodyweight_squat" else "Поднимай обе пятки вместе и возвращай их на пол без рывка."
 	if session.measured:
 		count="%d / %d · %s"%[session.repeats,session.target(),session.sensor.status]
 	if moving and session.advice!="": state=session.advice
@@ -1632,6 +1631,8 @@ func workout_process(dt: float):
 	var step_index: int=int(ui_clock/9.0)%data.steps.size()
 	if session.paused: step_index=0
 	var technique: String=data.steps[step_index]
+	if session.measured and moving and session.sensor.status=="Счёт по шлему":
+		technique="Сохраняй опору на всю стопу, направляй колени вдоль носков." if data.id=="bodyweight_squat" else "Поднимай обе пятки вместе и возвращай их на пол без рывка."
 	if teaching and lesson.caption!="":
 		state="ПОКАЗ  %d/%d   •   A начать сейчас"%[lesson.step+1,data.steps.size()]
 		technique=lesson.caption
