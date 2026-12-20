@@ -24,7 +24,7 @@ def lessons():
 
 home = re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M)
 clips = [(f"{group}{i}", text) for group, lines in home for i,text in enumerate(json.loads(lines))]
-assert len(clips) == 1038
+assert len(clips) == 1042
 guests = json.loads(Path("HomeVisitors.gd").read_text().split("const CHAT=")[1].split("const RETURN=")[0])
 speakers = {}
 for i, row in enumerate(guests):
@@ -41,18 +41,28 @@ clips.extend(lessons())
 for key, text in clips:
     target = dest / f"{key}.wav"
     if not target.exists() or key.startswith("guestline_"):
-        with torch.inference_mode():
-            voice = model.apply_tts(text=text.replace("…", "."), speaker=speakers.get(key,"xenia"), sample_rate=24000)
+        if key == "hem_flirt1":
+            # A short closed-mouth hum with a soft pitch fall and fading trill.
+            t = torch.arange(28800) / 24000
+            hz = 197 + 25 * torch.sin(3.4*t) + 3 * torch.sin(31*t)
+            phase = torch.cumsum(hz * (2 * torch.pi / 24000), 0)
+            envelope = torch.sin(t * (torch.pi / 1.2)).clamp_min(0) ** 1.4
+            voice = envelope * (1 + .14*torch.sin(142*t)) * (
+                phase.sin() + .32*(2*phase).sin() + .11*(3*phase).sin())
+        else:
+            with torch.inference_mode():
+                voice = model.apply_tts(text=text.replace("…", "."), speaker=speakers.get(key,"xenia"), sample_rate=24000)
         assert voice.numel() > 5000 and voice.abs().max() > 0.01
         # Give each visitor a stable timbre without altering Blanche's recordings.
         if key.startswith("guestline_"):
             visitor = min(5, int(key.split("_")[1]))
             tone = [.08, -.08, .02, -.22, .19, .27][visitor]
             voice = voice + tone * (voice - torch.cat([voice[:1],voice[:-1]]))
-        pcm = (voice * (26000 / voice.abs().max())).short().numpy().tobytes()
+        gain = 10500 if key == "hem_flirt1" else 26000
+        pcm = (voice * (gain / voice.abs().max())).short().numpy().tobytes()
         with wave.open(str(target), "wb") as f:
             f.setparams((1, 2, 24000, 0, "NONE", "NONE"))
             f.writeframes(pcm)
     count += 1
 print("BANK_OK", count, flush=True)
-assert count == len(clips) and count == 1364
+assert count == len(clips) and count == 1368

@@ -71,6 +71,7 @@ func equip(actor,i:int,j:int):
 		layers[i].free()
 	layers[i]=null
 	selection[i]=j
+	if i==1: actor.motion.life.touch.long_skirt=j!=0
 	if j==0: return
 	var item:Array=OPTIONS[i][j]
 	var scene:=load("res://assets/collection/"+item[0]+".glb") as PackedScene

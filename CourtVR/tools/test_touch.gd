@@ -96,4 +96,16 @@ func check_contacts(rig):
 	life.tired=true
 	for i in 6: assert(touch.playful(rig,[rig.point("RShin"),Vector3.INF],.05,true)=="")
 	life.tired=false
+	for long_skirt in [false,true]:
+		touch.long_skirt=long_skirt
+		var center:Vector3=rig.point("LThigh").lerp(rig.point("LShin"),.62 if long_skirt else .29)
+		var point:=center+Vector3(0,0,.15)
+		assert(touch.zone(rig,center)!="hem" and touch.zone(rig,point)=="hem")
+		for i in 6: touch.playful(rig,lost,.05,true)
+		for i in 160:
+			assert(touch.playful(rig,[point,point],.05,true)==("hem" if i==3 else ""))
+		for i in 6: touch.playful(rig,lost,.05,true)
+		life.asleep=true
+		for i in 6: assert(touch.playful(rig,[point,point],.05,true)=="")
+		life.asleep=false
 	print("CONTACTS_OK")

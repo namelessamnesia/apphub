@@ -152,7 +152,7 @@ func tick(actor,dt:float)->String:
 		age+=dt
 		actor.transform=placement(current)
 		life.asleep=current==25
-	if settled() and index in range(140,180):
+	if settled() and index in range(140,180) and life.flirt_time<=0. and not life.speaking:
 		var expression:int=Portraits.FACE[index-140]
 		if life.face_cues.current!=expression: life.face_cues.begin("portrait_"+str(expression),life)
 		life.duration=maxf(life.duration,.16)

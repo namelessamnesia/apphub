@@ -142,6 +142,11 @@ func setup(rig):
 	locks.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(locks)
 
+var daylight:=.65
+var pupil:=0.
+var flirt_time:=0.
+var blush:=0.
+
 func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	time+=dt
 	celebrate=maxf(0.,celebrate-dt) if resting else 0.
@@ -190,6 +195,12 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		depth=.43
 	elif asleep: aim=Vector2.ZERO
 	elif feeling==10 and duration>0.: aim.y-=.09
+	flirt_time=maxf(0.,flirt_time-dt)
+	if flirt_time>0. and not asleep and not working:
+		aim.y-=.14*pulse(3.1-flirt_time,.02,.18,.38,.84)
+	blush=lerpf(blush,1. if flirt_time>0. else 0.,1.-exp(-dt*1.6))
+	var target_pupil:=.16-.25*daylight-.055*(1.-smoothstep(.3,1.,depth))
+	pupil=lerpf(pupil,target_pupil,1.-exp(-dt*2.8))
 	var free_look:bool=present and not (reading or attention.is_finite() or travel or touch.active or beat>=0. or face_cues.strength>.32)
 	look=gaze.sample(aim,depth,dt,free_look,working,speaking,asleep)
 	if gaze.blink_due and time<next_blink-.28 and beat<0.: next_blink=time+.018
@@ -253,6 +264,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		strain=clampf(.79*m.recovery.wind+.32*fatigue,0.,1.)
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.14+.72*exhale)+(.09*exhale if calm else 0.),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
+	m.face.set_shader_parameter("portrait_light",Vector3(pupil,daylight,blush))
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
 	var desired:float=(.86+.043*sin(time*1.72)+.035*sin(time*.71))*(1.-strain)*relaxed
@@ -370,9 +382,12 @@ var reach_out:=0.
 var mood:=.3
 func feel(event:String):
 	style=preload("res://BlancheAlbum.gd").tone(event)
+	if event=="hem_flirt":
+		style="fun"
+		flirt_time=3.1
 	face_cues.begin(event,self)
 	var options:Array={
-		"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
+		"hem_flirt":[1,2,9],"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
 		"invite_read":[5,6],"invite_rest":[7,10],"take":[9,5],"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
 		"pat":[6,8],"hold":[2,5,7],"both":[3,9],"cheek":[7,9],"hug":[0,7],
 		"linger":[7],"comfort":[2,7],"listen":[0,5],"night":[10],"wake":[10],

@@ -147,6 +147,7 @@ var parted:=0.
 var latched:=false
 var playful_wait:=0.
 var playful_count:=0
+var long_skirt:=false
 
 func clear_contact():
 	last_brush=Vector3.INF
@@ -167,6 +168,18 @@ func zone(rig,p:Vector3)->String:
 	for side_name in ["L","R"]:
 		if p.distance_to(rig.point(side_name+"Shin"))<.112: return "knee"
 		if p.distance_to(rig.point(side_name+"Hand"))<.085: return "hand"
+	# Approximate the moving hem with a band around both thighs in skeleton space.
+	var drop:=.62 if long_skirt else .29
+	var left:Vector3=rig.point("LThigh").lerp(rig.point("LShin"),drop)
+	var right:Vector3=rig.point("RThigh").lerp(rig.point("RShin"),drop)
+	var center:=Geometry3D.get_closest_point_to_segment(p,left,right)
+	var side:=clampf(center.distance_to(left)/maxf(.001,left.distance_to(right)),0.,1.)
+	var axis:Vector3=center-rig.point("LThigh").lerp(rig.point("RThigh"),side)
+	var delta:=p-center
+	var height:=delta.dot(axis.normalized())
+	var radius:=delta.length_squared()-height*height
+	if absf(height)<.068 and radius>(.009 if not long_skirt else .014) and radius<(.034 if not long_skirt else .049):
+		return "hem"
 	return ""
 
 func playful(rig,points:Array,dt:float,allowed:bool)->String:
@@ -200,8 +213,9 @@ func playful(rig,points:Array,dt:float,allowed:bool)->String:
 	if latched or contact_time<.18: return ""
 	latched=true
 	var life=rig.motion.life
-	if not allowed or playful_wait>0. or life.beat>=0. or life.tired or life.asleep or life.speaking or life.mood<=-.15: return ""
+	if not allowed or playful_wait>0. or life.beat>=0. or (life.tired and found!="hem") or life.asleep or life.speaking or life.mood<=-.15: return ""
 	playful_wait=5.5
+	if found=="hem": return found
 	playful_count+=1
 	life.sequence=[1,2,0,1,2][(playful_count-1)%5]
 	life.handed=1. if playful_count%2==1 else -1.

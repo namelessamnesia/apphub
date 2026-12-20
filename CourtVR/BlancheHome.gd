@@ -90,6 +90,7 @@ func build(c):
 	# Reuse the room light; no additional shadow maps on the headset.
 	var hour:int=Time.get_time_dict_from_system().hour
 	var daylight:=smoothstep(5.,9.,hour)*(1.-smoothstep(16.,21.,hour))
+	actor.motion.life.daylight=0. if mode==4 else daylight
 	light.light_color=Color("ffcca1").lerp(Color("fff1dd"),daylight)
 	light.light_energy=.32 if mode==4 else lerpf(1.03,1.23,daylight)
 	light.light_specular=.59 if mode==4 else .78
@@ -794,8 +795,14 @@ func tick(c,dt:float):
 			for i in 2:
 				if c.player_hands.valid[i]:
 					palms[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
-			actor.motion.life.touch.playful(actor,palms,minf(dt,.05),study.settled() and study.routine<0 and study.exercise_id()<0)
+			var ready:bool=study.settled() and study.routine<0 and study.exercise_id()<0 and not c.voice.talking
+			if actor.motion.life.touch.playful(actor,palms,minf(dt,.05),ready)=="hem":
+				say(c,"hem_flirt")
 		caption.text=study.tick(actor,dt)
+		if last_event=="hem_flirt":
+			wait-=dt
+			c.voice.follow(dt,actor,"",false,c.history.voice_on())
+			if wait>0. or c.voice.talking: caption.text=status+"\n"+caption.text
 		var local_head:Vector3=c.get_viewport().get_camera_3d().position
 		caption.text+=music.follow(study,local_head.x,c.history.option(3))
 		if finale and study.leaving and study.part==5:
@@ -894,7 +901,8 @@ func tick(c,dt:float):
 		return
 	if c.active:
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
-		life.touch.playful(actor,points,minf(dt,.05),mode<4 and cool<=0. and not life.touch.active and life.touch.response=="" and not browsing and phone.phase=="" and conversation=="" and props.stage=="")
+		var contact:String=life.touch.playful(actor,points,minf(dt,.05),mode<4 and cool<=0. and not life.touch.active and life.touch.response=="" and not browsing and phone.phase=="" and conversation=="" and props.stage=="")
+		if contact=="hem" and available: say(c,"hem_flirt")
 		if life.touch.response!="" and together.quiet>0.:
 			memory.record(life.touch.response)
 			life.mood=memory.mood
