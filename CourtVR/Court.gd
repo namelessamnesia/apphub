@@ -16,6 +16,11 @@ var menu_open := false
 const COACHES = ["Бланш","Мира","Ангелина","Йога"]
 const YOGA_COACH = 3
 var coach := 0
+var classic_yoga:=false
+
+func uses_yogi(id:int)->bool:
+	return WorkoutSession.seated(id) and (classic_yoga or live_coach!=0)
+
 var live_coach := 0
 var dashboard
 var remembered:Dictionary={}
@@ -766,12 +771,12 @@ func command(code):
 func pose(dt: float = 0.0):
 	rig.rotation.y=turn
 	if is_instance_valid(detailed_trainer):
-		detailed_trainer.visible=not WorkoutSession.seated(ex)
-		if WorkoutSession.seated(ex) and not is_instance_valid(yogi):
+		detailed_trainer.visible=not uses_yogi(ex)
+		if uses_yogi(ex) and not is_instance_valid(yogi):
 			yogi=Yoga.new()
 			rig.add_child(yogi)
-		if is_instance_valid(yogi): yogi.visible=WorkoutSession.seated(ex)
-		if WorkoutSession.seated(ex): yogi.animate(ex,phase,dt)
+		if is_instance_valid(yogi): yogi.visible=uses_yogi(ex)
+		if uses_yogi(ex): yogi.animate(ex,phase,dt)
 		elif ex>=0: detailed_trainer.apply_pose(ex,phase,session.active_side if workout_mode else 0,dt)
 		if is_instance_valid(stadium): stadium.contact(detailed_trainer)
 		return
@@ -1371,7 +1376,7 @@ func toggle_catalog():
 	if menu_open:
 		if menu_tab==10 and session.finished and session.day>=WorkoutSession.COURSE_START:
 			menu_index=history.next_course_day()
-		if menu_tab==7: menu_index=YOGA_COACH if WorkoutSession.seated(session.item().demo) else coach
+		if menu_tab==7: menu_index=YOGA_COACH if uses_yogi(session.item().demo) else coach
 		session.paused=true
 		if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=-1.
 		menu_ready=false
@@ -1450,6 +1455,7 @@ func select_menu(restart: bool = false):
 		return
 	if menu_tab==7:
 		if voice: voice.silence()
+		classic_yoga=menu_index==YOGA_COACH
 		if menu_index<YOGA_COACH: coach=menu_index
 		menu_tab=6 if menu_index==YOGA_COACH else 10
 		menu_index=0 if menu_tab==6 else remembered.get(10,history.next_course_day())
@@ -1538,7 +1544,7 @@ func workout_process(dt: float):
 	var old_total:=session.total_finished
 	session.tick(minf(dt,0.15))
 	if old_total!=session.total_finished:
-		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if WorkoutSession.seated(old_ex) else coach])
+		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if uses_yogi(old_ex) else coach])
 	if old_ex!=session.exercise or old_finished!=session.finished:
 		sync_workout()
 		play_cue(880.0)
@@ -1551,7 +1557,7 @@ func workout_process(dt: float):
 	paused=session.paused
 	var moving: bool = not session.paused and session.countdown<=0 and session.rest<=0 and ex>=0
 	var cycle := session.breathing_phase() if moving else -1.
-	var blanche:bool=coach==0 and ex>=0 and not WorkoutSession.seated(ex) and is_instance_valid(detailed_trainer)
+	var blanche:bool=coach==0 and ex>=0 and not uses_yogi(ex) and is_instance_valid(detailed_trainer)
 	var idle:=session.paused or session.rest>0. or session.finished
 	var teaching:bool=blanche and voice!=null and session.paused and not session.finished and session.rest<=0. and session.countdown<=0. and session.phase==0. and session.repeats==0 and session.sets==0 and session.remaining==session.target() and not lesson.finished
 	if blanche:
@@ -1579,7 +1585,7 @@ func workout_process(dt: float):
 	if voice and voice.talking:
 		breath_player.silence()
 	elif moving and history.sound_on():
-		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if WorkoutSession.seated(ex) else coach)
+		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if uses_yogi(ex) else coach)
 	elif blanche and idle and history.sound_on() and voice:
 		breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
 	else:
@@ -1629,7 +1635,7 @@ func workout_process(dt: float):
 		if history.save_failed:
 			state+=" • Ошибка сохранения"
 	if WorkoutSession.seated(data.demo):
-		top_line="ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
+		top_line=("БЛАНШ • " if blanche else "")+"ЙОГА • СИДЯ   │   %d / 5"%[data.demo-88]
 		if not session.paused and session.countdown<=0.: state="СЛЕДИ ЗА ДВИЖЕНИЕМ"
 	if coach==2 and not WorkoutSession.seated(data.demo):
 		top_line=top_line.replace("БЛАНШ","АНГЕЛИНА")
@@ -1699,7 +1705,7 @@ func test_workouts() -> bool:
 	if not imported.setup(): return false
 	for entry in LIBRARY:
 		var id: int=entry.demo
-		if id<0 or WorkoutSession.seated(id): continue
+		if id<0: continue
 		for side in range(2):
 			for frame in range(73):
 				imported.apply_pose(id,frame/72.0,side,1.0/72.0)

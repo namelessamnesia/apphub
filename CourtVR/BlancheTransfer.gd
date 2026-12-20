@@ -28,6 +28,11 @@ var seat:=0.
 static func parent(id:int)->int:
 	match id:
 		ROOM,TURN_CHAIR,TURN_MAT: return 0
+		95,100,106,107: return KNEEL
+		96,104,105: return SIDE
+		97,108,109: return 21
+		98,99: return 16
+		101,102,103: return 100
 		CHAIR: return TURN_CHAIR
 		LUNGE: return TURN_MAT
 		10: return CHAIR
@@ -48,11 +53,11 @@ static func route(a:int,b:int)->int:
 	if a==b: return a
 	# From the side, push up directly onto the forearm instead of rolling
 	# all the way onto the back before sitting up.
-	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88]: return RECLINE
+	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105]: return RECLINE
 	if a==RECLINE and b in [24,25,26,27,28,29,88]: return SIDE
 	if a in range(10,14) and b in range(10,14): return b
 	if a in range(30,50) and b in range(30,50): return b
-	if a>0 and b>0 and parent(a)==parent(b) and parent(a)!=0: return b
+	if a>0 and b>0 and parent(a)==parent(b) and (a<90 and b<90 or a>=90 and b>=90) and parent(a)!=0: return b
 	if a in range(1,10) and b in range(1,10): return b
 	var child:=b
 	while child!=0:
@@ -64,15 +69,17 @@ static func chair(id:int)->bool:
 	return id in range(10,14) or id==CHAIR
 
 static func vertical(id:int)->bool:
-	return id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
+	return id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
 
 static func low(id:int)->bool:
-	return id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
+	return id>=95 or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
 
 static func frame(id:int,yaw:float,origin:Transform3D)->Transform3D:
 	if id==ROOM: return origin
 	if chair(id) or id==TURN_CHAIR: yaw=.46
 	elif id==TURN_MAT: yaw=1.2
+	elif id in [96,104,105]: yaw=.08
+	elif id==99: yaw=.14
 	elif not vertical(id): yaw=1.2
 	var basis:=Basis(Vector3.UP,yaw)
 	return Transform3D(basis,STAGE+(basis*EDGE if chair(id) else Vector3.ZERO))

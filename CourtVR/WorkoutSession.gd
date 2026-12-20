@@ -70,11 +70,11 @@ var last_work_seconds := 0.0
 func breathing_phase() -> float:
 	var id: int = item().demo
 	if id in [1,9,15,18,25,28,81]: return fposmod(phase+.5,1.)
-	if item().metric=="REPS" or id in [13,89]: return phase
+	if item().metric=="REPS" or id in [13,89,92]: return phase
 	return fposmod(work_seconds/4.8,1.)
 
 func breathing_period() -> float:
-	return period() if item().metric=="REPS" or item().demo in [13,89] else 4.8
+	return period() if item().metric=="REPS" or item().demo in [13,89,92] else 4.8
 
 var day := -1
 var standing := false

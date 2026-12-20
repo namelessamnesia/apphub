@@ -50,7 +50,7 @@ func attach(host:Node3D):
 	sprite.render_priority=3
 
 func refresh(host):
-	var token:="%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
+	var token:=str(host.classic_yoga)+"%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
 	token+=str(host.history.voice_on())+str(host.history.hands_on())
 	if state==token and sprite.visible: return
 	state=token
@@ -59,7 +59,7 @@ func refresh(host):
 	items=host.menu_items()
 	vr=host.active or "--photos" in OS.get_cmdline_user_args()
 	history=host.history
-	coach="Бланш" if tab==12 else host.COACHES[host.coach]
+	coach="Бланш" if tab==12 else ("Йога" if tab==6 and (host.coach!=0 or host.classic_yoga) else host.COACHES[host.coach])
 	venue="Дома" if tab==12 else host.COURTS[host.place]
 	profile=host.graphics.profile()
 	equipment=host.equipment_text(CATALOG[items[index]]) if tab not in [7,9,10,11,12] and items[index]>=0 else ""
@@ -100,7 +100,7 @@ func _draw():
 		draw_line(Vector2(51+n*17,72),Vector2(69+n*17,36),MINT,10,true)
 	txt("COURT",126,71,44,PAPER,184,true)
 	txt(venue+"   /   "+profile,336,66,30,MUTED,536)
-	txt(coach if tab!=6 else "Йога",882,68,34,MINT,262,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(coach,882,68,34,MINT,262,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	var t:=ORDER.find(tab)
 	box(48,104,1104,88,CARD)
 	txt("‹  "+TITLES[ORDER[posmod(t-1,ORDER.size())]],78,160,32,MUTED,293)

@@ -10,7 +10,10 @@ const TITLES=[
 	"Отталкивание|Вверх|Звезда|Группировка|Победный прыжок|Вбок|С поворотом|Колено вверх|В длину|Приземление",
 	"Четверть приседа|До параллели|Глубокий присед|Сумо|Казачий присед|Пистолет|Разножка|Руки вверх|Узкая стойка|Перед прыжком",
 	"Приветственный наклон|Восстановление|Наклон от таза|Складка|Ладонь к колену|Наклон с захватом|Мельница|К прямой ноге|Ласточка|Прогиб",
-	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка"]
+	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка",
+	"Дерево|Воин I|Воин II|Орёл|Танцор|Собака мордой вниз|Боковая планка на ладони|Мост|Лодка|Поза сидя",
+	"С колен|Отжимание|Узкий упор|Планка на предплечьях|Боковая планка|Опускание таза|Рука и нога|Кошка и корова|Мёртвый жук|Ягодичный мост"]
+const MAT=[6,7,42,8,20,21,25,17,15,9]
 var index:=-1
 var age:=0.
 var origin:=Transform3D.IDENTITY
@@ -47,7 +50,9 @@ func settled()->bool:
 func yaw_for(id:int,seconds:float)->float:
 	var k:=id%10
 	var yaw:=0.
-	if id>=70:
+	if id>=90:
+		yaw=[.14,-1.18,.07,.11,1.25,1.24,.08,1.3,.96,.1][k] if id<100 else 1.18
+	elif id>=70:
 		yaw=[.32,0.,1.25,-1.2,.03,.12,0.,-.52,-1.4,1.13,.3,-.2,.68,1.13,1.24,.03,-.28,-1.32,1.27,1.22][id-70]
 	elif id>=60:
 		yaw=[.58,-1.38,.37,0.,0.,1.33,-1.13,.35,-.67,1.37][k]
@@ -86,6 +91,11 @@ func tick(actor,dt:float)->String:
 		bench.position.y=.22*transfer.seat
 		bench.position.z-=.015
 		bench.scale.y=transfer.seat
+	var exercise:=exercise_id()
+	if exercise>=0:
+		var reverse:=.5 if exercise in [9,15,25] else 0.
+		actor.motion.breath_phase=fposmod(age/breath_period()+reverse,1.)
+	else: actor.motion.breath_phase=-1.
 	actor.apply_pose(0,0.,0,dt)
 	if transfer.moving() and transfer.progress()>=1.: transfer.arrive()
 	if leaving and settled():
@@ -100,6 +110,16 @@ func tick(actor,dt:float)->String:
 
 func displayed()->int:
 	return transfer.next if transfer.moving() else transfer.current
+
+func exercise_id()->int:
+	if index<0 or transfer.moving(): return -1
+	if index>=100: return MAT[index-100]
+	return int({95:40,96:20,97:9,98:23,99:89}.get(index,-1))
+
+func breath_period()->float:
+	if index<0 or transfer.moving(): return 4.4
+	if index>=100: return 5. if exercise_id() in [17,25,15] else 4.
+	return 6. if index>=90 else 4.4
 
 func on_floor()->bool:
 	return Transfer.low(transfer.current) or Transfer.low(transfer.next)
@@ -120,7 +140,7 @@ func pose(r,life):
 	else:
 		sample_pose(r,id)
 		# Keep the head at the same end of the mat through a back-to-front roll.
-		if id in range(24,30) or id==88:
+		if id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
 			var flip:=Quaternion(Vector3.UP,PI)
 			var hips:Vector3=r.point("Hips")
 			var basis:Basis=r.skeleton.get_bone_global_pose(r.bones.Hips).basis
@@ -130,6 +150,16 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
+	if id>=100:
+		var exercise:int=MAT[k]
+		var period:=5. if exercise in [17,25,15] else 4.
+		var pass_id:=floori(age/period)
+		var phase:=fposmod(age/period,1.)
+		r.animate_extra(exercise,phase,pass_id%2 if exercise in [25,15] else 0)
+		return
+	if id>=90:
+		yoga(r,id)
+		return
 	if id>=70:
 		match id:
 			80: r.animate_extra(14,age/5.,0)
@@ -506,3 +536,100 @@ func mobility(r,id:int):
 				angle=-1.5
 		r.ankle_ik(side,foot,rot,knee,false)
 		r.wrist_ik(side,wrist,pole,Quaternion(Vector3.RIGHT,angle))
+
+func yoga(r,id:int):
+	var cycle:=fposmod(age/6.,1.)
+	var inhale:=-cos(TAU*cycle)
+	match id:
+		95:
+			r.animate_extra(40,cycle,0)
+			return
+		97:
+			r.animate_extra(9,.43+.039*inhale,0)
+			return
+		99:
+			r.seated_yoga(89,cycle)
+			return
+	var hips:Vector3=r.rest_point("Hips")
+	var q:=Quaternion.IDENTITY
+	var chest:=Quaternion(Vector3.RIGHT,.013*inhale)
+	var head:=Quaternion.IDENTITY
+	match id:
+		90,93,94:
+			hips+=Vector3(-.098+.004*sin(2.2*age),-.126 if id==93 else -.018,0)
+			if id==94:
+				chest=Quaternion(Vector3.RIGHT,.86+.024*inhale)
+				head=Quaternion(Vector3.RIGHT,.32)
+		91,92:
+			hips+=Vector3(.154 if id==92 else 0.,-.317,.115 if id==91 else 0.)
+			if id==92: head=Quaternion(Vector3.UP,1.13)
+		96:
+			q=Quaternion(Vector3.BACK,1.12)
+			chest=q
+			head=q
+			hips=Vector3(0,.462,0)
+		98:
+			hips=Vector3(0,.151,-.05)
+			q=Quaternion(Vector3.RIGHT,-.75)
+			chest=Quaternion(Vector3.RIGHT,-.72+.012*inhale)
+			head=Quaternion(Vector3.RIGHT,-.31)
+	r.setup_body(hips,q,q.slerp(chest,.62),chest,head)
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var foot:Vector3=r.rest_point(side+"Foot")
+		var knee:=Vector3(.12*s,0,1)
+		var rot:=Quaternion.IDENTITY
+		var shoulder:Vector3=r.point(side+"UpperArm")
+		var hand:=shoulder+Vector3(0,.58,0)
+		var pole:=Vector3(s,-1,-.28)
+		var angle:=-2.96
+		match id:
+			90:
+				if s>0:
+					foot=Vector3(-.046,.587,.027)
+					knee=Vector3(1,.13,.32)
+					rot=Quaternion.from_euler(Vector3(.68,-1.25,.34))
+				hand=Vector3(.038*s,1.31,.212)
+			91:
+				foot.z=.535*s
+				if s<0: rot=Quaternion(Vector3.UP,-.77)
+				hand.x-=.08*s
+			92:
+				foot.x=.536*s
+				if s>0:
+					rot=Quaternion(Vector3.UP,PI*.5)
+					knee=Vector3(1,0,.07)
+				hand=shoulder+Vector3(.57*s,0,0)
+				angle=-1.52
+			93:
+				if s>0:
+					foot=Vector3(-.193,.286,-.078)
+					knee=Vector3(-.27,.12,1)
+				hand=Vector3(-s*.037,1.41,.29)
+				pole=Vector3(-s*.11,-.96,.26)
+			94:
+				if s>0:
+					foot=Vector3(.108,1.064,-.532)
+					rot=Quaternion(Vector3.RIGHT,2.05)
+					knee=Vector3(.12,-1,-.52)
+					hand=foot
+					angle=1.1
+				else:
+					hand=shoulder+Vector3(-.071,.09,.583)
+					angle=-1.58
+			96:
+				foot=Vector3(.71,.097 if s<0 else .207,0)
+				knee=Vector3(0,0,1)
+				rot=q
+				if s<0:
+					hand=Vector3(-.432,.066,0)
+					angle=-1.57
+			98:
+				foot=Vector3(.113*s,.604,.583)
+				knee=Vector3(.09*s,1,.2)
+				rot=Quaternion(Vector3.RIGHT,-.46)
+				hand=shoulder+Vector3(.012*s,0,.571)
+				angle=-1.55
+		r.ankle_ik(side,foot,rot,knee,false)
+		if id==94 and s>0: hand=r.point(side+"Foot")
+		r.wrist_ik(side,hand,pole,Quaternion(Vector3.RIGHT,angle))

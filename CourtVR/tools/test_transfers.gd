@@ -34,15 +34,15 @@ func reach(id:int,hz:int):
 
 func run():
 	var count:=0
-	for a in range(-1,90):
-		for b in range(-1,90):
+	for a in range(-1,110):
+		for b in range(-1,110):
 			var at:=a
 			for hop in 32:
 				if at==b: break
 				at=Transfer.route(at,b)
 			assert(at==b)
 			if a>=0 and b>=0 and a!=b: count+=1
-	assert(count==8010)
+	assert(count==11990)
 	rig=preload("res://TrainerRig.gd").new()
 	root.add_child(rig)
 	assert(rig.setup())
@@ -51,7 +51,7 @@ func run():
 	rig.apply_pose(0,0.,0,.01)
 	study=life.study
 	var origin:Transform3D=rig.transform
-	for id in [0,11,16,21,25,27,88,19,0,8,55]: reach(id,72)
+	for id in [0,11,16,21,25,27,88,19,0,90,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,8,55]: reach(id,72)
 	for frame in 46: sample(1./72.)
 	study.select(rig,24)
 	sample(1./72.)

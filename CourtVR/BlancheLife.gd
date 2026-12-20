@@ -239,8 +239,11 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		rings[i].transform=h*Transform3D(Basis.from_euler(Vector3(-sway.x,.49*sign_x,sway.y)),Vector3(sign_x*.068,.044,.009))
 	locks.transform=h*Transform3D(Basis.from_euler(Vector3(sway.x*.059,0.,sway.y*.067)),Vector3.ZERO)
 	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS and not study.on_floor()
-	var strain:=clampf(.64*m.exertion+.62*fatigue,0.,1.)
-	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.54-.46*cos(TAU*(cycle-.19))),1.-exp(-dt*13.))
+	var calm:=ex in [13,84,89,90,91,92,93]
+	var exhale:=smoothstep(.48,.68,cycle)*(1.-smoothstep(.84,1.,cycle))
+	var strain:=clampf(.64*m.exertion+.62*fatigue+.13*m.press+.064*m.bracing,0.,1.)
+	if calm: strain*=.32
+	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.14+.72*exhale)+(.09*exhale if calm else 0.),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
 	warmth=maxf(warmth,affection*.73*(1.-gesture.y))
@@ -250,6 +253,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	if reading: desired=.18
 	if touch.active: desired=.45 if touch.hugging else .89
 	if feeling==12 and duration>0.: desired=0.
+	if calm and not speaking: desired=.29+.076*exhale
 	if asleep: desired=.06
 	var shape:=face_cues.lips
 	var lids:=face_cues.lids
@@ -260,7 +264,11 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	blend.z+=face_cues.brow.y
 	blend.w+=lids.z
 	m.face.set_shader_parameter("affect",blend)
-	m.face.set_shader_parameter("brow_cue",face_cues.brow)
+	var brow:=face_cues.brow
+	var exert:=smoothstep(.33,.88,strain)*(1.-a)
+	brow.y+=.24*exert
+	lids.x+=.105*exert+.064*exhale if not asleep else 0.
+	m.face.set_shader_parameter("brow_cue",brow)
 	m.face.set_shader_parameter("lip_cue",shape)
 	m.face.set_shader_parameter("skin_cue",face_cues.detail)
 	m.face.set_shader_parameter("lid_cue",lids)
@@ -283,7 +291,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 			var value:=.085+.017*j+.038*sin(1.77*time+index)+.04*strain
 			value=lerpf(value,.61+.027*j-.39*touch.embrace,touch.weights[i])
 			if grasp: value=.82+.045*sin(index+time)+.02*j
-			elif ex in [6,7,8,12,16,17,18,25,42]: value=0.
+			elif ex in [6,7,8,12,16,17,18,20,21,22,25,32,40,42,43,44,45,84,87] and rig.point("LHand" if i==0 else "RHand").y<.16: value=0.
 			curls[index]=lerpf(curls[index],value,1.-exp(-dt*(15.+j)))
 	m.body.set_shader_parameter("curl",curls)
 

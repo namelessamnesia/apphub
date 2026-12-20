@@ -10,7 +10,7 @@ func run():
 	var life=rig.motion.life
 	life.home_pose=0
 	var study=life.study
-	for i in 90:
+	for i in 110:
 		study.select(rig,i)
 		for step in 450:
 			if study.settled(): break
@@ -50,7 +50,6 @@ func test_lessons(life):
 	life.speaking=false
 	life.home_pose=-1
 	for item in preload("res://WorkoutCatalog.gd").ITEMS:
-		if item.demo in range(89,94): continue
 		lesson.reset()
 		for i in item.steps.size():
 			lesson.advance(.01,item,voice,life,false)
@@ -62,7 +61,7 @@ func test_lessons(life):
 			count+=1
 		lesson.advance(.01,item,voice,life,false)
 		assert(lesson.finished and lesson.phase==0.)
-	assert(count==281)
+	assert(count==296)
 	voice.free()
 	print("LESSONS_OK ",count)
 

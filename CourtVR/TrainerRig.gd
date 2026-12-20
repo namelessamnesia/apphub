@@ -260,7 +260,11 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 	var sgn := -1.0 if active_side==1 else 1.0
 	var side_active := "R" if active_side==1 else "L"
 	# Upright routines.
-	if exercise in [19, 20, 21, 22, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 84, 85, 86, 88]:
+	if exercise in range(89,94):
+		seated_yoga(exercise,p)
+	elif exercise in [20,21,22,32]:
+		side_support(exercise,p,sgn)
+	elif exercise in [19, 26, 27, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 84, 85, 86, 88]:
 		extend_pose(exercise,p,sgn)
 	elif exercise==94:
 		# Two 1.5 s hops. Each flight lasts 0.30 s at normal tempo.
@@ -378,40 +382,62 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		var knees := exercise==6
 		var plank := exercise==8
 		var scap := exercise==12
-		var pitch := (1.37+0.14*t) if not plank else 1.51
-		if exercise==42: pitch=1.42+.095*t
-		if scap: pitch=1.37+0.02*t
-		if knees: pitch=1.04+0.24*t
-		var offset := Quaternion(Vector3.RIGHT,pitch)*(rest_point("LFoot")-base)
-		var hip_y := 0.229-offset.y
-		var hip_z := -0.99-offset.z
-		if knees:
-			hip_y=0.082+0.372*cos(pitch)
-			hip_z=-0.44+0.372*sin(pitch)
+		# Solve the shoulder arc around a fixed knee or foot. The hands stay
+		# planted while the chest and pelvis descend on the same beat.
+		var down:=smooth_curve(p/.49) if p<.49 else 1.-smooth_curve((p-.515)/.485)
+		var pitch:=1.32+.245*down
+		if exercise==42: pitch=1.332+.22*down
+		if scap: pitch=1.322+.024*down
+		if knees: pitch=1.054+.377*down
+		if plank: pitch=1.486
 		q=Quaternion(Vector3.RIGHT,pitch)
-		hips=Vector3(0,hip_y,hip_z)
-		setup_body(hips,q,q,q,q)
+		var ankle:=Vector3(.123,.197,-.99)
+		hips=ankle-q*(rest_point("LFoot")-base)
+		hips.x=0.
+		if knees:
+			hips=Vector3(0,.076,-.44)-q*(rest_point("LShin")-base)
+			hips.x=0.
+		var breath:=breath_wave()
+		var effort:=motion.exertion
+		var tremor:=effort*effort*.002*sin(19.*motion.age)
+		var chest:=Quaternion(Vector3.RIGHT,pitch+(.024*down if scap else .007*breath))
+		var head_q:=Quaternion(Vector3.RIGHT,pitch-.055+.014*breath)
+		setup_body(hips,q,q,chest,head_q)
+		if plank:
+			# Correct from measured shoulder and arm length on the loaded rig.
+			var upper:=minf(upper_length("L"),upper_length("R"))
+			var elbow:=Vector3(.176,.064,.218)
+			var shoulder:=point("LUpperArm")
+			var span:=Vector2(elbow.x-shoulder.x,elbow.z-shoulder.z).length_squared()
+			hips.y+=elbow.y+sqrt(maxf(0.,upper*upper-span))-shoulder.y
+			hips.x=tremor
+			setup_body(hips,q,q,chest,head_q)
 		for side in ["L","R"]:
 			var s := 1.0 if side=="L" else -1.0
 			if knees:
-				var knee_at := Vector3(s*0.11,0.082,-0.44)
+				var knee_at := Vector3(s*rest_point("LShin").x,.076,-.44)
+				targets[side+"Shin"]=knee_at
 				aim(side+"Thigh",side+"Shin",knee_at-point(side+"Thigh"))
 				aim(side+"Shin",side+"Foot",Vector3(0,0.4,-1))
 				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.10))
 				world_rotation(side+"Toe",Quaternion(Vector3.RIGHT,1.10))
 			else:
-				ankle_ik(side,Vector3(s*0.123,0.229,-0.99),Quaternion(Vector3.RIGHT,1.16),q*Vector3(0,0,1),true)
+				ankle_ik(side,Vector3(s*ankle.x,ankle.y,ankle.z),Quaternion(Vector3.RIGHT,1.16),q*Vector3(0,0,1),true)
 			if plank:
-				aim(side+"UpperArm",side+"Forearm",Vector3(s*0.14,-1,0.04))
+				var arm_len:=upper_length(side)
+				var spread:=sqrt(maxf(0.,arm_len*arm_len-pow(point(side+"UpperArm").y-.064,2)-pow(point(side+"UpperArm").z-.218,2)))
+				var at:=Vector3(s*(absf(rest_point(side+"UpperArm").x)+spread),.064,.218)
+				aim(side+"UpperArm",side+"Forearm",at-point(side+"UpperArm"))
+				targets[side+"Forearm"]=at
 				aim(side+"Forearm",side+"Hand",Vector3(0,0.0,1))
 				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
 			else:
 				wrist_ik(side,Vector3(s*(.051 if exercise==42 else .19),0.075,0.18),Vector3(s*(.32 if exercise==42 else .72),0,-1),Quaternion(Vector3.RIGHT,-PI/2.0),true)
 	# Supine routines.
 	elif exercise in [9,13,15,81]:
-		var h := 0.162+0.175*t if exercise in [9,81] else 0.17
+		var h := .162+.175*smooth_curve(minf(p,1.-p)*2.38) if exercise in [9,81] else .17
 		hips=Vector3(0,h,-0.02)
-		var tilt := -acos(clampf((0.205-h)/0.49,-1,1))
+		var tilt := -acos(clampf((.183-h)/.405,-1,1))
 		q=Quaternion(Vector3.RIGHT,tilt)
 		var head_rot := Quaternion(Vector3.RIGHT,-PI*0.5)
 		setup_body(hips,q,q,q,head_rot)
@@ -444,7 +470,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 # Knees and palms are anchored in world coordinates. A diagonal pair releases
 # for bird dog, with a short plateau at full extension.
 func all_fours(id: int,p: float,sgn: float):
-	var arc := sin(TAU*p) if id==17 else 0.
+	var arc := -cos(TAU*p) if id==17 else 0.
 	var reach := smooth_curve(minf(p,1.-p)*2.6) if id==25 else 0.
 	var shift := .049*sin(TAU*p) if id==16 else (-.06 if id==87 else 0.)
 	var twist := .73*sgn*pulse(p) if id==18 else 0.
@@ -522,15 +548,11 @@ func extend_pose(id:int,p:float,sign_side:float):
 	var bar_y:=2.12
 	var half:=PI*.5
 	var leg_size:=rest_point("LThigh").distance_to(rest_point("LShin"))+rest_point("LShin").distance_to(rest_point("LFoot"))
-	var plank:=id in [20,21,22,32]
 	var flag:=id in [33,34,35,36,37]
 	var hanging:=id>=65 and id<=75
 	var supine:=id in [26,46,47,59,86]
 	var seated:=id in [27,38,39,57,88]
-	if plank:
-		q=Quaternion(Vector3.BACK,sign_side*(half-(.32+.38*t if id==21 else .29)))
-		hips=Vector3(0,.35-(.158*t if id==21 else 0.),0)
-	elif flag:
+	if flag:
 		var angle:=.81 if id==33 else half
 		if id==35: angle=half-.77*smooth_curve(p/.83 if p<.83 else (1.-p)/.17)
 		q=Quaternion(Vector3.BACK,-sign_side*angle)
@@ -598,7 +620,6 @@ func extend_pose(id:int,p:float,sign_side:float):
 	if id==19: chest=Quaternion(Vector3.BACK,sign_side*1.09*t)*q
 	if id==26: chest=Quaternion(Vector3.BACK,.48*sin(TAU*p))*q
 	if id==27: chest=q*Quaternion(Vector3.UP,.82*sin(TAU*p))
-	if id==32: chest=q*Quaternion(Vector3.UP,sign_side*1.14*t)
 	head_rot=chest
 	if id==31: head_rot=q*Quaternion(Vector3.UP,sign_side*.78*t)
 	setup_body(hips,q,q,chest,head_rot)
@@ -610,12 +631,7 @@ func extend_pose(id:int,p:float,sign_side:float):
 		var foot_q:=Quaternion.IDENTITY
 		var straight:=Vector3.ZERO
 		var lower:=Vector3.ZERO
-		if plank:
-			foot=Vector3(sign_side*.74,.079+(s*sign_side+1.)*.05,0.)
-			if id==22 and main: foot+=Vector3(-.12*sign_side,.31,0)*t
-			knee_dir=Vector3.UP
-			foot_q=q
-		elif flag:
+		if flag:
 			straight=q*Vector3(.06*s,-1.,0.)
 			if id==36: straight=q*Vector3(.74*s,-1.,0)
 			if id==34:
@@ -696,14 +712,6 @@ func arm_pose(id:int,side:String,s:float,main:bool,t:float,p:float,q:Quaternion,
 			palm=Vector3(.068*s,.071,.414)
 			if main: palm=palm.lerp(shoulder+Vector3(s*.11,reach,0.),t)
 			else: rot=floor_hand
-		20,21,22,32:
-			if main:
-				palm=shoulder+Vector3(0,reach,0)
-				if id==32: palm=shoulder+Vector3(s*reach*sin(PI*t),reach*cos(2.29*t),.21*sin(PI*t))
-			else:
-				var elbow:=Vector3(signf(shoulder.x)*.401,.065,0)
-				wrist_ik(side,elbow+Vector3(0,0,.195),Vector3(0,-1,-1),floor_hand)
-				return
 		26: palm=head_at+Vector3(s*.11,.05,0)
 		27: palm=center+chest*Vector3(s*.063,-.08,.288)
 		29:
@@ -828,3 +836,61 @@ func at_home(dt:float):
 			var s:=1. if key=="L" else -1.
 			var at:Vector3=point(key+"UpperArm")+Vector3(s*.17,-.05,.33)
 			wrist_ik(key,point(key+"Hand").lerp(at,motion.life.reach_out),Vector3(.81*s,-.63,-.24),Quaternion(Vector3.RIGHT,-1.42))
+
+func upper_length(side:String)->float:
+	return rest_point(side+"UpperArm").distance_to(rest_point(side+"Forearm"))
+
+func breath_wave()->float:
+	var cycle:=motion.breath_phase if motion.breath_phase>=0. else motion.age/4.4
+	return -cos(TAU*cycle)
+
+func side_support(id:int,p:float,sgn:float):
+	var t:=pulse(p)
+	var upper:="L" if sgn>0. else "R"
+	var lower:="R" if sgn>0. else "L"
+	var roll:=.298+(.326*t if id==21 else .007*breath_wave())
+	var twist:=-sgn*.81*t if id==32 else 0.
+	var q:=Quaternion(Vector3.BACK,sgn*(PI*.5-roll))
+	var chest:=q*Quaternion(Vector3.UP,twist)
+	var neck:=q*Quaternion(Vector3.UP,twist*.84+.045*sgn)
+	var hips:=Vector3(0,.335,0)
+	setup_body(hips,q,q,chest,neck)
+	var elbow:=Vector3(-sgn*.423,.064,0)
+	var length:=rest_point(lower+"UpperArm").distance_to(rest_point(lower+"Forearm"))
+	var shoulder:=point(lower+"UpperArm")
+	var delta:=Vector2(shoulder.x-elbow.x,shoulder.z-elbow.z)
+	hips.y+=elbow.y+sqrt(maxf(.001,length*length-delta.length_squared()))-shoulder.y
+	setup_body(hips,q,q,chest,neck)
+	aim(lower+"UpperArm",lower+"Forearm",elbow-point(lower+"UpperArm"))
+	aim(lower+"Forearm",lower+"Hand",Vector3.BACK)
+	world_rotation(lower+"Hand",Quaternion(Vector3.RIGHT,-PI*.5))
+	targets[lower+"Forearm"]=elbow
+	var dir:=Vector3.UP
+	if id==32:
+		dir=Vector3(.53*sgn*sin(PI*t),cos(2.46*t),sin(2.46*t))
+	arm_directions(upper,dir,dir+Vector3(0.,-.03,.04))
+	for side in [upper,lower]:
+		var high:bool=side==upper
+		var foot:=Vector3(sgn*.74,.183 if high else .079,0.)
+		if high and id==22: foot+=Vector3(-sgn*.106,.325,0.)*t
+		ankle_ik(side,foot,Quaternion(Vector3.BACK,sgn*1.26),Vector3(0,0,1),false)
+
+func seated_yoga(id:int,p:float):
+	var wave:=sin(TAU*p)
+	var breath:=breath_wave()
+	var hips:=Vector3(0,.14,-.09)
+	var turn:=.53*wave if id==93 else 0.
+	var spine:=Quaternion.from_euler(Vector3(.035-.012*breath,.42*turn,0.))
+	var chest:=Quaternion.from_euler(Vector3(.025-.014*breath,turn,0.))
+	var head:=Quaternion.from_euler(Vector3(.04,turn+(.66*wave if id==90 else 0.),.32*wave if id==91 else 0.))
+	setup_body(hips,Quaternion.IDENTITY,spine,chest,head)
+	if id==92:
+		var lift:=.27*pulse(p)
+		world_rotation("LCollar",Quaternion(Vector3.BACK,lift))
+		world_rotation("RCollar",Quaternion(Vector3.BACK,-lift))
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var foot:=Vector3(-.156*s,.153+.019*s,.268+.046*s)
+		ankle_ik(side,foot,Quaternion.from_euler(Vector3(.35,-s*1.42,.67*s)),Vector3(s,.14,.12),false)
+		var hand:=point(side+"Shin")+Vector3(-.041*s,.074,.018)
+		wrist_ik(side,hand,Vector3(.46*s,-.36,-.87),Quaternion.from_euler(Vector3(-1.16,0.,s*.47)))

@@ -16,7 +16,6 @@ def lessons():
         if '"demo"' not in row: continue
         item = json.loads(row.strip().rstrip(","))
         ex = item["demo"]
-        if 89 <= ex <= 93: continue
         steps = item["steps"]
         for i,step in enumerate(steps):
             pool = words["OPEN" if i==0 else "END" if i==len(steps)-1 else "MOVE"]
@@ -39,4 +38,4 @@ for key, text in clips:
             f.writeframes(pcm)
     count += 1
 print("BANK_OK", count, flush=True)
-assert count == len(clips) and count > 1100
+assert count == len(clips) and count == 1132

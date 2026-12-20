@@ -9,6 +9,8 @@ var life
 var sport:=false
 var face: ShaderMaterial
 var exertion := 0.0
+var press:=0.
+var bracing:=0.
 var swing := Vector2.ZERO
 var swing_rate := Vector2.ZERO
 var last_axis := Vector3.BACK
@@ -90,7 +92,11 @@ func tension(rig,side: String,ex: int) -> Vector3:
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
 	if life and life.study.index>=0:
 		if life.study.transfer.moving(): return Vector3(quad,calf,arm)*.62
-		if life.study.index>=70: return Vector3(quad,calf,arm)*.36
+		if life.study.index in range(90,95):
+			var planted:=1.-smoothstep(.02,.12,heel)
+			return Vector3(.16+.42*planted,.09+.36*planted,.21)
+		if life.study.index>=70 and life.study.exercise_id()<0: return Vector3(quad,calf,arm)*.36
+		if life.study.exercise_id()>=0: return floor_load(rig,side,ex,elbow,quad,arm)
 		if life.study.index>=60: return Vector3(quad,.27*quad,.32*arm)
 		if life.study.index<30: return Vector3(quad,calf,arm)*.28
 		var planted:=1.-smoothstep(.008,.09,heel)
@@ -102,7 +108,29 @@ func tension(rig,side: String,ex: int) -> Vector3:
 		calf=maxf(calf,.41*support)
 	elif ex in [6,7,8,12,40,41,42,43,44,45,51,52,53]:
 		arm=maxf(arm,.38+.49*smoothstep(.17,1.4,elbow))
+	if ex in FLOOR_IDS or ex in range(89,94): return floor_load(rig,side,ex,elbow,quad,arm)
 	return Vector3(quad,calf,arm)
+
+func floor_load(rig,side:String,id:int,elbow:float,quad:float,arm:float)->Vector3:
+	var fore:float=rig.point(side+"Forearm").y
+	var palm:float=rig.point(side+"Hand").y
+	var ankle:float=rig.point(side+"Foot").y
+	var planted:=1.-smoothstep(.09,.18,minf(fore,palm))
+	match id:
+		6,7,12,42,43,44,45:
+			var load:=.39+.39*smoothstep(.12,1.7,elbow)+.19*press
+			if id==6: load*=.77
+			if id==43: load*=clampf(.83+rig.point("Hips").x*(1.7 if side=="L" else -1.7),.58,1.)
+			return Vector3(.19 if id==6 else .44,.17,load)
+		8,20,21,22,32,40:
+			return Vector3(.36+.16*bracing,.22,.12+planted*(.53+.17*bracing))
+		9,81:
+			var drive:=smoothstep(.16,.337,rig.point("Hips").y)
+			return Vector3(.23+(.24+.41*drive)*(1.-smoothstep(.14,.3,ankle)),.26,.14)
+		16,17,18,25,87: return Vector3(.14+.21*smoothstep(.17,.4,ankle),.11,.12+.41*planted)
+		15,23,24,26,28,62: return Vector3(.36,.18,.16)
+		13,84,89,90,91,92,93: return Vector3(.085,.05,.08)
+	return Vector3(quad,.23*quad,arm)
 
 func update(rig,ex: int,side: int,phase: float,dt: float):
 	var head: Vector3=rig.point("Head")
@@ -136,7 +164,10 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_head=head
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
-	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and life.study.on_floor())
+	var demo:=ex
+	if life and life.study.exercise_id()>=0: demo=life.study.exercise_id()
+	var seated:=demo in range(89,94)
+	var floor_pose:bool=ex in FLOOR_IDS or seated or (life!=null and life.study.on_floor())
 	var reaction:=Quaternion.IDENTITY
 	if life:
 		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)
@@ -195,17 +226,20 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		rig.skeleton.force_update_all_bone_transforms()
 	# Exponential recruitment and release avoid a pop when loading a joint.
 	var alpha := 1. if reset else 1.-exp(-delta*14.)
-	left_load=left_load.lerp(tension(rig,"L",ex),alpha)
-	right_load=right_load.lerp(tension(rig,"R",ex),alpha)
+	var lift:=smoothstep(.01,.29,rate.y) if demo in [6,7,42,43,44,45] else 0.
+	press=lerpf(press,lift,alpha)
+	bracing=lerpf(bracing,.63+.37*life.fatigue if life and demo in [8,20,21,22,32,40] else 0.,alpha)
+	left_load=left_load.lerp(tension(rig,"L",demo),alpha)
+	right_load=right_load.lerp(tension(rig,"R",demo),alpha)
 	var cycle := breath_phase if breath_phase>=0. else (phase if ex==13 else age/4.4)
-	var depth := .009 if ex==13 else .0032+.002*exertion
+	var depth := .009 if demo==13 or seated else .0032+.002*exertion+.0013*bracing
 	expansion=lerpf(expansion,depth*(.5-.5*cos(TAU*cycle)),1.-exp(-delta*16.))
 	var load_level := maxf(left_load.length(),right_load.length())
 	exertion=lerpf(exertion,clampf(load_level*.64+rate.length()*.33,0.,1.),1.-exp(-delta*5.))
 	var blink_time := fposmod(age,8.7)
 	var blink := 1.-smoothstep(.026,.122,minf(absf(blink_time-3.25),absf(blink_time-7.92)))
 	if life:
-		life.drive(rig,ex,side,delta,cycle,acceleration,reset)
+		life.drive(rig,demo,side,delta,cycle,acceleration,reset)
 		blink=life.blink
 	var basis: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	face.set_shader_parameter("head_up",basis.y)

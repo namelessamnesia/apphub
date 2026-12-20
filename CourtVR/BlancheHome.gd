@@ -412,6 +412,19 @@ func tick(c,dt:float):
 	var study=actor.motion.life.study
 	if study.index>=0:
 		caption.text=study.tick(actor,dt)
+		var phase:float=actor.motion.breath_phase
+		if phase>=0. and c.history.sound_on():
+			var half:=int(phase>=.5)
+			room_breath.global_position=actor.skeleton.to_global(actor.point("Head"))
+			if half!=breath_half:
+				room_breath.stream=(c.breath_player.INHALE if half==0 else c.breath_player.EXHALE).pick_random()
+				room_breath.pitch_scale=clampf(4./study.breath_period(),.81,1.15)
+				room_breath.volume_db=-25.+4.*actor.motion.exertion
+				room_breath.play()
+			breath_half=half
+		else:
+			room_breath.stop()
+			breath_half=-1
 		return
 	if travel:
 		advance_walk(c,dt)
