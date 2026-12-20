@@ -15,11 +15,40 @@ uniform vec3 head_up;
 uniform vec3 head_out;
 uniform vec2 spring_m;
 uniform vec2 hem_shift;
-uniform vec3 thigh_l;
-uniform vec3 thigh_r;
-uniform vec3 knee_l;
-uniform vec3 knee_r;
+uniform vec3 LThigh;
+uniform vec3 RThigh;
+uniform vec3 LShin;
+uniform vec3 RShin;
 varying float duplicate;
+uniform vec3 tissue_offsets[6];
+uniform vec3 Chest;
+uniform vec3 Neck;
+uniform vec3 LUpperArm;
+uniform vec3 RUpperArm;
+uniform vec3 LForearm;
+uniform vec3 RForearm;
+uniform bool angelina=false;
+vec3 separate(vec3 p,vec3 a,vec3 b,float radius) {
+    vec3 axis=b-a;
+    vec3 d=p-a-axis*clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+    float len=length(d);
+    return d/max(.001,len)*clamp(radius-len,0.,.013);
+}
+vec3 soft_surface(vec3 p,float side,float quad,float torso) {
+    vec3 hip=mix(RThigh,LThigh,side);
+    float pelvis=1.-smoothstep(.105,.204,length(p-hip));
+    float upper=torso*(1.-smoothstep(.13,.26,length(p-Chest)));
+    vec3 delta=mix(tissue_offsets[1],tissue_offsets[0],side)*upper
+        +mix(tissue_offsets[3],tissue_offsets[2],side)*pelvis
+        +mix(tissue_offsets[5],tissue_offsets[4],side)*quad*(1.-pelvis);
+    vec3 q=p+delta;
+    if (quad+pelvis>.05) {
+        q+=min(1.,quad+pelvis)*separate(q,mix(LThigh,RThigh,side),mix(LShin,RShin,side),angelina?.101:.085);
+    }
+    if (upper>.04) q+=upper*separate(q,mix(RUpperArm,LUpperArm,side),mix(RForearm,LForearm,side),.047);
+    q.y+=clamp(.003-q.y,0.,.018);
+    return q;
+}
 
 // Tapered collision proxies evaluated in the same skinned space as the hem.
 vec3 clear_thigh(vec3 p, vec3 hip, vec3 knee) {
@@ -45,8 +74,16 @@ void vertex() {
         float soft=(waist+COLOR.r*.7+COLOR.b*.32)*(spring_m.x+spring_m.y*sign(UV2.x));
         VERTEX+=NORMAL*(flex+COLOR.a*breath_m+soft);
         VERTEX+=head_up*(.001*cheek*expression.x-.0013*brow*expression.y-.0011*jaw*expression.z);
+        VERTEX=soft_surface(VERTEX,1.-right,COLOR.r,COLOR.a);
         float hair=(1.-smoothstep(1.44,1.71,y))*smoothstep(1.33,1.45,y);
-        if (UV2.y<0. && abs(UV2.x)<.143) {
+        if (angelina && UV2.y<0.) {
+            float strand=clamp(.5+UV2.x*2.3,.035,.965);
+            float tip=1.-smoothstep(1.10,1.585,y);
+            VERTEX+=textureLod(guides,vec2(strand,(6.5+5.*tip)/12.),0.).rgb*tip;
+            VERTEX+=tip*separate(VERTEX,Chest,Neck,.121);
+            VERTEX+=tip*separate(VERTEX,mix(LUpperArm,RUpperArm,right),mix(LForearm,RForearm,right),.064);
+            VERTEX.y+=clamp(.004-VERTEX.y,0.,.025);
+        } else if (UV2.y<0. && abs(UV2.x)<.143) {
             VERTEX+=hair*textureLod(guides,vec2(.5+UV2.x*3.1,.94),0.).rgb*.43;
         }
     } else if (body) {
@@ -64,9 +101,10 @@ void vertex() {
         VERTEX.xz += hem_shift*hem*hem*.42;
         float tissue = dot(spring_m,vec2(1.,side))*(COLOR.r*.82+hem*.51+muscle.g*.18) + follow_m.x * dot(muscle,vec3(.65,.3,.58));
         VERTEX += NORMAL * (flex + COLOR.a * breath_m + tissue + hem*follow_m.y);
+        VERTEX=soft_surface(VERTEX,UV2.x,COLOR.r,COLOR.a);
         if (hem>.03) {
-            vec3 clear_l=clear_thigh(VERTEX,thigh_l,knee_l);
-            vec3 clear_r=clear_thigh(VERTEX,thigh_r,knee_r);
+            vec3 clear_l=clear_thigh(VERTEX,LThigh,LShin);
+            vec3 clear_r=clear_thigh(VERTEX,RThigh,RShin);
             VERTEX+=hem*(clear_l+clear_r);
         }
     } else {

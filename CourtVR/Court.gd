@@ -896,6 +896,30 @@ func photos():
 		yoga_image.resize(800,500)
 		var jpeg=Marshalls.raw_to_base64(yoga_image.save_jpg_to_buffer(.89))
 		for n in range(0,jpeg.length(),3000): print("YOGA%d "%demo+jpeg.substr(n,3000))
+	# Sample new exercise families in the same renderer used for the other previews.
+	live_coach=2
+	trainer()
+	var gallery:Image
+	var examples:=[20,33,37,41,46,48,52,57,68,73,78,84]
+	for slot in range(examples.size()):
+		ex=examples[slot]
+		phase=.48
+		turn=-.34 if ex in [20,33,37,48,52,68,73,78] else -1.17
+		var focus_y:=1.25 if ex in [68,73,37] else .42 if ex in [20,46,57,84] else .92
+		overview.position=Vector3(0,focus_y+.16,1.04)
+		overview.look_at(Vector3(0,focus_y,-2.35))
+		overview.fov=43
+		for frame in range(2): await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var shot:Image=get_viewport().get_texture().get_image()
+		shot=shot.get_region(Rect2i((shot.get_width()-shot.get_height())/2,0,shot.get_height(),shot.get_height()))
+		shot.resize(320,320)
+		if slot==0: gallery=Image.create(1280,960,false,shot.get_format())
+		gallery.blit_rect(shot,Rect2i(0,0,320,320),Vector2i((slot%4)*320,(slot/4)*320))
+	var encoded_gallery:=Marshalls.raw_to_base64(gallery.save_jpg_to_buffer(.91))
+	for n in range(0,encoded_gallery.length(),3000): print("FORM_VIEW "+encoded_gallery.substr(n,3000))
+	live_coach=0
+	trainer()
 	# Render the same catalog code and dimensions used in the headset.
 	workout_mode=true
 	label.visible=true
@@ -1194,7 +1218,7 @@ func coach_view(dt: float):
 	for i in range(COACHES.size()):
 		options.append(("▶   " if i==menu_index else "     ")+COACHES[i])
 	var hint := "↑↓ выбор    A выбрать    Y зал" if active else "↑↓ выбор    Enter выбрать    C зал"
-	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==YOGA_COACH else "7 дней • 30 движений",hint]
+	label.text="ВЫБЕРИ ТРЕНЕРА\n\n%s\n\n%s\n\n%s"%["\n".join(options),"5 упражнений сидя" if menu_index==YOGA_COACH else "7 дней • 90 движений",hint]
 
 func move_menu(step: int):
 	menu_index=posmod(menu_index+step,menu_items().size())
@@ -1366,6 +1390,7 @@ func workout_process(dt: float):
 	var safety: String=""
 	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
 	elif WorkoutSession.seated(data.demo): safety="Демо сидя • выполняй без шлема."
+	elif data.demo in [33,34,35,36,37] or not data.req.is_empty() or not data.any.is_empty(): safety="Только демонстрация • выполняй без шлема."
 	elif data.demo==94: safety="Прыжки • смотри демо, выполняй без шлема."
 	elif data.demo in WorkoutSession.FLOOR_IDS: safety="Упражнение на полу: смотри демо, выполняй без шлема."
 	else: safety="Освободи место. Прервись при боли или дискомфорте."
@@ -1398,6 +1423,8 @@ func workout_process(dt: float):
 
 func test_workouts() -> bool:
 	if LIBRARY.size()!=95: return false
+	for i in range(LIBRARY.size()):
+		if LIBRARY[i].demo!=i: return false
 	var test:=WorkoutSession.new()
 	for i in range(LIBRARY.size()):
 		test.choose(i)
@@ -1457,6 +1484,8 @@ func test_workouts() -> bool:
 					push_error("Invalid animated support for %d, side %d, frame %d"%[id,side,frame])
 					return false
 				var m=imported.motion
+				for displacement in m.tissue.x:
+					if not displacement.is_finite() or displacement.length()>.01401: return false
 				for d in m.guides.offset:
 					if not d.is_finite() or d.length()>.0291: return false
 				if not m.swing.is_finite() or m.swing.length()>.01801: return false
@@ -1485,7 +1514,7 @@ func test_workouts() -> bool:
 					athlete.apply_pose(demo,frame/36.,side,1./36.)
 					if not athlete.validate_pose(): return false
 		athlete.free()
-		if demos!=30: return false
+		if demos!=90: return false
 		print("SPORT_OK" if model_id==1 else "NIKA_OK")
 	var seated := Yoga.new()
 	add_child(seated)
@@ -1498,5 +1527,5 @@ func test_workouts() -> bool:
 	seated.free()
 	menu_tab=5
 	print("YOGA_OK")
-	print("WORKOUT_OK • 95 catalog timers • 35 demonstrations")
+	print("WORKOUT_OK • 95 catalog timers • 95 demonstrations")
 	return true

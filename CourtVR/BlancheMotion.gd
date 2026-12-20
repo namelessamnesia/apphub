@@ -3,6 +3,7 @@ const FLOOR_IDS = preload("res://WorkoutSession.gd").FLOOR_IDS
 ## Shape response and secondary motion, in metres, radians and seconds.
 const SURFACE = preload("res://Blanche.gdshader")
 const PORTRAIT = preload("res://assets/blanche_portrait.jpg")
+var tissue:=preload("res://TissueDynamics.gd").new()
 var guides:=preload("res://GuideDynamics.gd").new()
 var sport:=false
 var face: ShaderMaterial
@@ -173,11 +174,9 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	face.set_shader_parameter("head_up",basis.y)
 	face.set_shader_parameter("head_out",basis.z)
 	face.set_shader_parameter("expression",Vector3(blink,exertion,.5-.5*cos(age*1.49)))
-	if not sport:
-		body.set_shader_parameter("thigh_l",rig.point("LThigh"))
-		body.set_shader_parameter("thigh_r",rig.point("RThigh"))
-		body.set_shader_parameter("knee_l",rig.point("LShin"))
-		body.set_shader_parameter("knee_r",rig.point("RShin"))
+	tissue.tick(rig,delta,reset,body)
+	for key in ["LThigh","RThigh","LShin","RShin","Chest","Neck","LUpperArm","RUpperArm","LForearm","RForearm"]:
+		body.set_shader_parameter(key,rig.point(key))
 	body.set_shader_parameter("hem_shift",swing)
 	body.set_shader_parameter("spring_m",spring)
 	body.set_shader_parameter("left_load",left_load)

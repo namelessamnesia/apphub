@@ -1,6 +1,7 @@
 extends Node3D
 ## Imported trainer: shared deforming mesh, planted feet and a two-segment ponytail.
 const MODEL = "res://assets/blanche.gltf"
+var gear
 var skeleton: Skeleton3D
 var bones := {}
 var rests := {}
@@ -34,6 +35,8 @@ func setup(sport: bool=false, nika: bool=false) -> bool:
 			if not bones.has(side + part):
 				return false
 	if not motion.setup(model): return false
+	gear=preload("res://TrainingGear.gd").new()
+	add_child(gear)
 	ready_model = true
 	return true
 
@@ -86,7 +89,9 @@ func leg(side: String, target: Vector3, foot_rot: Quaternion, amount: float) -> 
 
 func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0.0) -> void:
 	if not ready_model: return
+	gear.begin()
 	primary_pose(exercise,phase,active_side)
+	gear.finish()
 	motion.update(self,exercise,active_side,phase,dt)
 
 func primary_pose(exercise: int, phase: float, active_side: int) -> void:
@@ -217,7 +222,9 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 	var sgn := -1.0 if active_side==1 else 1.0
 	var side_active := "R" if active_side==1 else "L"
 	# Upright routines.
-	if exercise==94:
+	if exercise in [19, 20, 21, 22, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 84, 85, 86, 88]:
+		extend_pose(exercise,p,sgn)
+	elif exercise==94:
 		# Two 1.5 s hops. Each flight lasts 0.30 s at normal tempo.
 		var local := fposmod(p, .5)*3.
 		var air := clampf((local-.54)/.30,0.,1.)
@@ -416,7 +423,7 @@ func all_fours(id: int,p: float,sgn: float):
 		var d := (knee-point(side+"Thigh")).normalized()
 		aim(side+"Thigh",side+"Shin",d.slerp(Vector3.FORWARD,leg_lift))
 		aim(side+"Shin",side+"Foot",Vector3(0,.17*(1.-leg_lift),-1))
-		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.52-.40*leg_lift))
+		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.92-.80*leg_lift))
 		if leg_lift==0.: targets[side+"Shin"]=knee
 		if id==18 and s==sgn:
 			wrist_ik(side,point("Head")+chest*Vector3(s*.076,0,-.07),chest*Vector3(s,.2,.45),chest)
@@ -452,3 +459,309 @@ func mat_pose(id: int,p: float):
 			var arm := Vector3(s*.135,.19-rock,1. if prone else -1.)
 			arm_directions(side,arm,arm)
 			world_rotation(side+"Hand",chest)
+
+func extend_pose(id:int,p:float,sign_side:float):
+	var t:=pulse(p)
+	var base:=rest_point("Hips")
+	var hips:=base
+	var q:=Quaternion.IDENTITY
+	var chest:=q
+	var head_rot:=q
+	var active:="L" if sign_side>0 else "R"
+	var bend:=0.
+	var lift:=0.
+	var pole_x:=0.
+	var shoulder:Vector3=rest_point("LUpperArm")-base
+	var arm_len:=rest_point("LUpperArm").distance_to(rest_point("LForearm"))+rest_point("LForearm").distance_to(rest_point("LHand"))
+	var other:=rest_point("RUpperArm").distance_to(rest_point("RForearm"))+rest_point("RForearm").distance_to(rest_point("RHand"))
+	var reach:=minf(arm_len,other)-.026
+	var torso:=shoulder.y
+	var bar_y:=2.12
+	var half:=PI*.5
+	var leg_size:=rest_point("LThigh").distance_to(rest_point("LShin"))+rest_point("LShin").distance_to(rest_point("LFoot"))
+	var plank:=id in [20,21,22,32]
+	var flag:=id in [33,34,35,36,37]
+	var hanging:=id>=65 and id<=75
+	var supine:=id in [26,46,47,59,86]
+	var seated:=id in [27,38,39,57,88]
+	if plank:
+		q=Quaternion(Vector3.BACK,sign_side*(half-(.32+.38*t if id==21 else .29)))
+		hips=Vector3(0,.35-(.158*t if id==21 else 0.),0)
+	elif flag:
+		var angle:=.81 if id==33 else half
+		if id==35: angle=half-.77*smooth_curve(p/.83 if p<.83 else (1.-p)/.17)
+		q=Quaternion(Vector3.BACK,-sign_side*angle)
+		hips=Vector3.ZERO
+		hips.y=.235+leg_size*cos(angle) if id==33 else 1.18
+		pole_x=sign_side*(torso+.18)
+		gear.rod(Vector3(pole_x,0,0),Vector3(pole_x,2.14,0),.024)
+		gear.box(Vector3(pole_x,.025,0),Vector3(.52,.05,.59))
+		if id==35: hips.y=1.18-torso*cos(angle)
+		hips.x=pole_x-sign_side*.18-(q*Vector3.UP*torso).x
+	elif hanging:
+		gear.frame(bar_y)
+		if id in [68,69]: lift=.34*t
+		if id==66: lift=.046*t
+		if id==67: lift=.34*(1.-smooth_curve(p/.84 if p<.84 else (1.-p)/.16))
+		if id in [72,73]:
+			lift=(.43 if id==72 else 1.52*reach)*smooth_curve(p/.32 if p<.32 else (1.-p)/.68)
+		hips=Vector3(0,bar_y-reach-torso+lift,-.043-.096*sin(PI*minf(1.,lift/.42)))
+		if id==73: hips.z=-.05-.18*sin(PI*lift/(1.52*reach))
+		if id in [74,75]:
+			q=Quaternion(Vector3.RIGHT,-half)
+			hips=Vector3(0,bar_y-reach+.035,torso)
+	elif id in [52,53]:
+		gear.rails()
+		q=Quaternion(Vector3.RIGHT,.17+.16*t if id==52 else .06)
+		hips=Vector3(0,1.20+reach-torso-(.205*t if id==52 else 0.),-.065)
+	elif id==51:
+		gear.bench(-.36)
+		hips=Vector3(0,.45-.19*t,0)
+	elif id==64:
+		gear.bench(-.04)
+		hips=Vector3(0,.565,0)
+		q=Quaternion(Vector3.RIGHT,.34)
+	elif supine:
+		q=Quaternion(Vector3.RIGHT,-half+(.27 if id==26 else 0.))
+		hips=Vector3(0,.155,0)
+	elif seated:
+		hips=Vector3(0,.163 if id not in [38,39] else .118,0)
+		q=Quaternion(Vector3.RIGHT,-.61 if id==27 else .55 if id==88 else .03)
+	elif id in [40,45,84]:
+		q=Quaternion(Vector3.RIGHT,2.29 if id!=84 else 1.82)
+		hips=Vector3(0,.685-(.116*t if id==45 else 0.),0) if id!=84 else Vector3(0,.268,-.20)
+	elif id==41:
+		q=Quaternion(Vector3.RIGHT,PI)
+		hips=Vector3(0,torso+reach+.056,0)
+		gear.box(Vector3(0,1.1,-.235),Vector3(1.28,2.2,.065),4)
+	elif id in [43,44,61]:
+		q=Quaternion(Vector3.RIGHT,1.57 if id==61 else 1.36+.165*t)
+		hips=Vector3(.105*sign_side*t if id==43 else 0.,.158 if id==61 else .345-.13*t,0.)
+	elif id==19:
+		hips+=Vector3(0,-.41,-.04)
+		q=Quaternion(Vector3.RIGHT,1.12)
+	elif id in [29,31,85]:
+		bend=sign_side*(.38 if id==85 else -.30*t if id==29 else .85*t)
+		q=Quaternion(Vector3.BACK,bend)
+		if id==31: hips+=Vector3(.09*sign_side*t,-.12*t,0.)
+	elif id in [54,55,56,60,79,80]:
+		var hinge:=1.03*t if id>=79 else 1.09
+		q=Quaternion(Vector3.RIGHT,hinge)
+		hips+=Vector3(0,-.104*hinge,-.161*hinge)
+	elif id==78:
+		hips+=Vector3(0,-.272*t,-.194*t)
+		q=Quaternion(Vector3.RIGHT,.32*t)
+	chest=q
+	if id==19: chest=Quaternion(Vector3.BACK,sign_side*1.09*t)*q
+	if id==26: chest=Quaternion(Vector3.BACK,.48*sin(TAU*p))*q
+	if id==27: chest=q*Quaternion(Vector3.UP,.82*sin(TAU*p))
+	if id==32: chest=q*Quaternion(Vector3.UP,sign_side*1.14*t)
+	head_rot=chest
+	if id==31: head_rot=q*Quaternion(Vector3.UP,sign_side*.78*t)
+	setup_body(hips,q,q,chest,head_rot)
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var main:bool=side==active
+		var foot:=rest_point(side+"Foot")
+		var knee_dir:=Vector3(s*.13,0,1)
+		var foot_q:=Quaternion.IDENTITY
+		var straight:=Vector3.ZERO
+		var lower:=Vector3.ZERO
+		if plank:
+			foot=Vector3(sign_side*.74,.079+(s*sign_side+1.)*.05,0.)
+			if id==22 and main: foot+=Vector3(-.12*sign_side,.31,0)*t
+			knee_dir=Vector3.UP
+			foot_q=q
+		elif flag:
+			straight=q*Vector3(.06*s,-1.,0.)
+			if id==36: straight=q*Vector3(.74*s,-1.,0)
+			if id==34:
+				straight=Vector3.BACK
+				lower=q*Vector3.DOWN
+			foot_q=q
+		elif hanging or id in [52,53]:
+			var raise_angle:=half*t if id in [70,71] else .08
+			straight=Vector3(.04*s,-cos(raise_angle),sin(raise_angle))
+			if id==70: lower=Vector3.DOWN
+			if id in [74,75]:
+				straight=Vector3(s*.05,1,.09 if id==74 else .86)
+				lower=Vector3(0,-.83,1)
+			foot_q=Quaternion(Vector3.RIGHT,-raise_angle)
+		elif id in [51,64]:
+			foot=Vector3(.125*s,.108,.42 if id==64 else .647)
+			knee_dir=Vector3(0,1,1)
+		elif supine:
+			if id==26:
+				var cycle:=.5+.5*s*sin(TAU*p)
+				foot=Vector3(.10*s,.27+.095*cycle,.68-.48*cycle)
+				knee_dir=Vector3.UP
+			elif id==86:
+				straight=Vector3(.11*s,-.05,1)
+				foot_q=q
+			else:
+				foot=Vector3(.143*s,.115,.50)
+				knee_dir=Vector3.UP
+		elif seated:
+			if id in [27,38] or (id==88 and not main):
+				foot=Vector3(s*.124,.24 if id==38 else .113,.30 if id==38 else .47)
+				knee_dir=Vector3(s*.2,1.,0.)
+			else:
+				straight=Vector3(s*.05,.115 if id==39 else -.032,1)
+				foot_q=Quaternion(Vector3.RIGHT,-half)
+		elif id in [40,45]:
+			foot=Vector3(s*.123,.124,-.415)
+			knee_dir=Vector3.BACK
+		elif id==41:
+			straight=Vector3(.03*s,1,-.16)
+			foot_q=q
+		elif id==84:
+			var knee_pos:=Vector3(.125*s,.07,.10)
+			straight=knee_pos-point(side+"Thigh")
+			lower=Vector3(0,.062,-1)
+			foot_q=Quaternion(Vector3.RIGHT,2.14)
+		elif id in [43,44,61]:
+			straight=Vector3(.025*s,-.052,-1) if id==61 else Vector3.ZERO
+			foot=Vector3(.115*s,.207,-leg_size+.021)
+			knee_dir=Vector3.UP
+			foot_q=Quaternion(Vector3.RIGHT,2.08 if id==61 else 1.32)
+		elif id==19:
+			foot=Vector3(.16*s,.125 if main else .19,.43 if main else -.64)
+			knee_dir=Vector3(0,1,1) if main else Vector3.DOWN
+			if not main: foot_q=Quaternion(Vector3.RIGHT,1.08)
+		elif id==54:
+			foot.z+=-.19 if main else .19
+		if straight!=Vector3.ZERO:
+			aim(side+"Thigh",side+"Shin",straight)
+			aim(side+"Shin",side+"Foot",lower if lower!=Vector3.ZERO else straight)
+			world_rotation(side+"Foot",foot_q)
+		else:
+			ankle_ik(side,foot,foot_q,knee_dir,false)
+		arm_pose(id,side,s,main,t,p,q,chest,reach,bar_y,pole_x)
+	hardware(id,active)
+
+func arm_pose(id:int,side:String,s:float,main:bool,t:float,p:float,q:Quaternion,chest:Quaternion,reach:float,bar_y:float,pole_x:float):
+	var shoulder:=point(side+"UpperArm")
+	var palm:=shoulder+Vector3(.08*s,-reach,.04)
+	var pole:=Vector3(s*.3,-.3,-1)
+	var rot:=Quaternion.IDENTITY
+	var head_at:=point("Head")
+	var center:=point("Chest")
+	var floor_hand:=Quaternion(Vector3.RIGHT,-PI*.5)
+	var anchor:=false
+	match id:
+		19:
+			palm=Vector3(.068*s,.071,.414)
+			if main: palm=palm.lerp(shoulder+Vector3(s*.11,reach,0.),t)
+			else: rot=floor_hand
+		20,21,22,32:
+			if main:
+				palm=shoulder+Vector3(0,reach,0)
+				if id==32: palm=shoulder+Vector3(s*reach*sin(PI*t),reach*cos(2.29*t),.21*sin(PI*t))
+			else:
+				var elbow:=Vector3(signf(shoulder.x)*.401,.065,0)
+				wrist_ik(side,elbow+Vector3(0,0,.195),Vector3(0,-1,-1),floor_hand)
+				return
+		26: palm=head_at+Vector3(s*.11,.05,0)
+		27: palm=center+chest*Vector3(s*.063,-.08,.288)
+		29:
+			if not main: palm=head_at+Vector3(s*.085,.042,-.07)
+		31,85:
+			if main: palm=shoulder+q*Vector3(s*.06,reach,0.)
+		33,34,35,36,37:
+			palm=Vector3(pole_x,(center.y if id==33 else 1.18)+(.32 if not main else -.32),0.)
+			pole=Vector3(0,0,-1)
+			anchor=true
+		38,39:
+			palm=Vector3(s*.195,.057,0.)
+			rot=floor_hand
+		40,45,84:
+			palm=Vector3(s*.172,.064,.49 if id==84 else .515)
+			pole=Vector3(s*.42,0,-1)
+			rot=floor_hand
+		41:
+			palm=Vector3(s*.19,.058,0.)
+			rot=floor_hand
+		43,44:
+			palm=Vector3(s*(.315 if id==43 else .191),.065,.39 if id==43 else .228)
+			rot=floor_hand
+		46,47:
+			palm=Vector3(s*(.22 if id==47 else .22+.056*t),shoulder.y+reach-.21*t,shoulder.z+.035)
+			pole=Vector3(s,-.52,.25)
+		48:
+			palm=shoulder+Vector3(s*(.096-.08*t),.055+reach*.85*t,.11-.09*t)
+			pole=Vector3(s,-1,0)
+		49:
+			palm=shoulder+Vector3(s*reach*sin(.17+t*1.38),-reach*cos(.17+t*1.38),.065)
+		50:
+			var a:=2.24*t
+			palm=shoulder+Vector3(-s*.10,.21+.19*cos(a),-.04-.19*sin(a))
+			pole=Vector3(s,.95,.25)
+		51:
+			palm=Vector3(s*.21,.47,-.19)
+			rot=floor_hand
+		52,53:
+			palm=Vector3(s*.24,1.20,0)
+			anchor=true
+		54,55,56:
+			if id==54 and not main:
+				palm=point(side+"Thigh").lerp(point(side+"Shin"),.64)+Vector3(0,.06,.07)
+			else:
+				palm=shoulder+Vector3(.081*s,-reach+.276*t,.035-.204*t)
+				pole=Vector3(s*.35,1,-1)
+		57:
+			palm=shoulder+Vector3(s*.072,-.08-.1*t,reach-.27*t)
+		58:
+			palm=shoulder+Vector3(s*reach*sin(1.41*t),-.035,reach*cos(1.41*t))
+		59:
+			palm=shoulder+Vector3(-s*.106,.388*cos(1.65*t),-.388*sin(1.65*t))
+			pole=Vector3(s,-.3,-1)
+		60:
+			palm=shoulder+Vector3(s*reach*sin(.09+t*1.39),-reach*cos(.09+t*1.39),-.036)
+		61:
+			var shape:=p*3.
+			var keys:=[Vector3(.24*s,.07,.34),Vector3(.41*s,.07,0.),Vector3(.26*s,.07,.11),Vector3(.24*s,.07,.34)]
+			var key:=mini(2,int(shape))
+			palm=shoulder+keys[key].lerp(keys[key+1],smooth_curve(shape-key))
+			pole=Vector3(s*.3,.2,-1)
+		64:
+			if main:
+				palm=Vector3(.127*s,.615,.38)
+				rot=Quaternion(Vector3.RIGHT,-1.1-1.05*t)*Quaternion(Vector3.UP,PI)
+		65,66,67,68,69,70,71,72,73,74,75:
+			palm=Vector3(s*(.168 if id==69 else .228),bar_y,0.)
+			pole=Vector3(s*.6,-1,-.5)
+			rot=Quaternion(Vector3.RIGHT,PI)*Quaternion(Vector3.UP,PI if id==69 else 0.)
+			anchor=true
+		76,77:
+			var a:=.15+2.40*t
+			arm_directions(side,Vector3(s*.27,-1.,.03),Vector3(s*.08,-cos(a),sin(a)))
+			world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-a)*Quaternion(Vector3.UP,PI*.5*s if id==77 else PI))
+			return
+		78: palm=center+chest*Vector3(s*.063,.045,.23)
+		79,80: palm=shoulder+Vector3(s*.066,-reach+.038,.154-.15*t)
+		86: palm=shoulder+Vector3(.39*s,-.064,0.)
+		88: palm=Vector3(.107*s,.205,.604)
+	wrist_ik(side,palm,pole,rot,anchor)
+
+func hardware(id:int,active:String):
+	var left:=point("LHand")
+	var right:=point("RHand")
+	var mid:=(left+right)*.5
+	var axis:=(left-right).normalized()
+	match id:
+		27,50,59,78: gear.weight(mid,Vector3.UP)
+		29,30,31,54,64:
+			var grip:=point(active+"Hand")
+			if id==64: grip+=skeleton.get_bone_global_pose(bones[active+"Hand"]).basis*Vector3.DOWN*.075
+			gear.weight(grip,Vector3.RIGHT if id in [31,64] else Vector3.BACK)
+		46,48,49,55,60,63,76,77,79:
+			for hand in [left,right]:
+				gear.weight(hand,Vector3.BACK if id in [49,55,60,63,77] else Vector3.RIGHT)
+		47,56,80: gear.weight(mid,axis,true)
+		57:
+			var l:=point("LToe")
+			var r:=point("RToe")
+			gear.rod(left,l,.009,2)
+			gear.rod(l,r,.009,2)
+			gear.rod(r,right,.009,2)
+		58: gear.rod(left,right,.009,2)
