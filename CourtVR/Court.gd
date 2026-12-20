@@ -10,6 +10,7 @@ const WorkoutSession = preload("res://WorkoutSession.gd")
 const LIBRARY = preload("res://WorkoutCatalog.gd").ITEMS
 var session := WorkoutSession.new()
 var history := preload("res://WeekHistory.gd").new()
+var graphics:=preload("res://QuestPerformance.gd").new()
 var workout_mode := true
 var menu_open := false
 const COACHES = ["Бланш","Мира","Ангелина","Йога"]
@@ -75,8 +76,9 @@ func shape(p,c,pos,size,box=false):
 		m.mesh=BoxMesh.new()
 	else:
 		var s=SphereMesh.new()
-		s.radial_segments=16
-		s.rings=9
+		var simple:bool=graphics.balanced and is_instance_valid(world) and (p==world or world.is_ancestor_of(p))
+		s.radial_segments=9 if simple else 16
+		s.rings=5 if simple else 9
 		m.mesh=s
 	p.add_child(m)
 	m.position=pos
@@ -145,7 +147,7 @@ func court():
 	sun.shadow_bias=.045
 	sun.shadow_normal_bias=1.25
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=25
+	sun.directional_shadow_max_distance=9 if graphics.balanced else 25
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	if place==7:
 		var park=preload("res://assets/park.gltf").instantiate()
@@ -173,6 +175,10 @@ func court():
 	if place==8:
 		var studio=preload("res://assets/studio.gltf").instantiate()
 		world.add_child(studio)
+		if graphics.balanced:
+			for part in studio.find_children("*","MeshInstance3D",true,false):
+				if part.name.begins_with("Parallax foliage"): part.visible=false
+				part.lod_bias=.4
 		studio.rotation.y=-PI*.5
 		studio.position=Vector3(-7.61,0,-2.84)
 		sun.shadow_enabled=false
@@ -503,7 +509,9 @@ func _ready():
 	add_child(origin)
 	if active:
 		get_viewport().use_xr=true
-		origin.add_child(XRCamera3D.new())
+		var headset:=XRCamera3D.new()
+		origin.add_child(headset)
+		graphics.setup(headset,xr)
 		for side in ["left_hand","right_hand"]:
 			var hand=XRController3D.new()
 			hand.tracker=side
@@ -517,6 +525,7 @@ func _ready():
 		cam.position=Vector3(0,1.25,0.34)
 		cam.look_at(Vector3(0,0.96,-2.35))
 		cam.fov=49
+		if workout_mode: graphics.setup(cam,null)
 	court()
 	trainer()
 	label=Label3D.new()
@@ -588,6 +597,20 @@ func _ready():
 		stadium.advance()
 		if not stadium.lamps[1].visible or stadium.lamps[1].light_energy<1.: return
 		print("STADIUM_OK")
+		var original=detailed_trainer
+		for simple in [true,false]:
+			graphics.balanced=simple
+			place=6
+			court()
+			var mm:MultiMesh=stadium.get_node("CurvedSeats").multimesh
+			var tris:=mm.mesh.get_faces().size()/3*mm.instance_count
+			if tris!=(6592 if simple else 65920) or original!=detailed_trainer:
+				get_tree().quit(1)
+				return
+			print(graphics.profile()," seat triangles ",tris)
+			place=8
+			court()
+		print("PROFILES_OK")
 		for i in range(6):
 			place=i
 			idx=1
@@ -603,6 +626,10 @@ func _ready():
 		if done and sets==3 and reps==12 and not free_space(Vector3(0,0,-7)) and free_space(Vector3(7,0,-7)) and not free_space(Vector3(9,0,0)):
 			print("COURT_OK")
 
+func toggle_graphics():
+	graphics.toggle()
+	court()
+
 func button(key,side):
 	var right=side=="right_hand"
 	match key:
@@ -612,7 +639,7 @@ func button(key,side):
 				walk_speed=Vector3.ZERO
 			else:
 				if workout_mode:
-					if not menu_open: command(1)
+					toggle_graphics()
 				else:
 					label.visible=not label.visible
 					board_node.visible=label.visible
@@ -626,6 +653,9 @@ func button(key,side):
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
 		if workout_mode:
+			if e.keycode==KEY_F3:
+				toggle_graphics()
+				return
 			if e.keycode==KEY_X:
 				toggle_catalog()
 				return
@@ -1365,6 +1395,7 @@ func play_cue(freq: float):
 	cue_player.play()
 
 func workout_process(dt: float):
+	graphics.sample()
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
 		motion_audio.silence()

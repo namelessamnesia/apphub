@@ -35,14 +35,14 @@ jobs:
           unzip -q /tmp/vendors.zip -d /tmp/vendors
           mkdir -p addons
           cp -r "$(dirname "$(find /tmp/vendors -name plugin.gdextension | head -1)")" addons/godotopenxrvendors
-          keytool -genkeypair -keystore /tmp/court.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 3650 -dname "CN=Court VR Debug"
-          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=/tmp/court.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          sed -i "s/^version\/code=.*/version\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/platform-tools/adb" start-server
           mkdir -p .godot
           /tmp/godot --headless --editor --import --xr-mode off --path .
           /tmp/godot --headless --xr-mode off --path . --quit-after 6 2>&1 | tee /tmp/check
           grep -q COURT_OK /tmp/check
+          grep -q PROFILES_OK /tmp/check
           grep -q BLANCHE_OK /tmp/check
           grep -q STADIUM_OK /tmp/check
           grep -q WORKOUT_OK /tmp/check
@@ -54,12 +54,38 @@ jobs:
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.6.tres
           echo res://addons/godotopenxrvendors/plugin.gdextension > .godot/extension_list.cfg
-          /tmp/godot --headless --install-android-build-template --export-debug "Meta Quest" "$GITHUB_WORKSPACE/CourtVR.apk"
+          /tmp/godot --headless --install-android-build-template --export-release "Meta Quest" "$GITHUB_WORKSPACE/CourtVR.apk"
           unzip -l ../CourtVR.apk | grep -i openxr
       - uses: actions/upload-artifact@v4
         with:
-          name: CourtVR-Quest2
+          name: CourtVR-unsigned-release
           path: CourtVR.apk
+          if-no-files-found: error
+      - name: Sign only with the permanent FPS certificate
+        id: sign
+        env:
+          KEY_B64: ${{ secrets.COURTVR_FPS_KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.COURTVR_FPS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEY_B64" && -z "$KEY_PASS" ]]; then
+            echo "Unsigned export for offline signing"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/court.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_B64" | base64 --decode > "$key"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" sign --ks "$key" --ks-key-alias courtvr --ks-pass env:KEY_PASS --out CourtVR-FPS.apk CourtVR.apk
+          "$signer" verify --verbose --print-certs CourtVR-FPS.apk > /tmp/verified
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 38ab2fdfeafcf3393f0d6743ce9c6464f79f1f785b52a71163b7a6ad69665846' /tmp/verified
+          echo 'signed=yes' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.signed == 'yes'
+        with:
+          name: CourtVR-Quest2-release
+          path: CourtVR-FPS.apk
           if-no-files-found: error
       - name: Render desktop views
         working-directory: CourtVR
@@ -82,3 +108,18 @@ jobs:
           name: CourtVR-views
           path: /tmp/photos/
 
+  offline-tools:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Collect Ubuntu packages for offline signing
+        run: |
+          sudo apt-get update -qq
+          mkdir packages
+          cd packages
+          apt-get download apksigner libapksig-java
+          sha256sum *.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-signing-tools
+          path: packages/*.deb
+          retention-days: 1

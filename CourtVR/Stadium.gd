@@ -57,7 +57,7 @@ func build(c, hour: float, preset: int):
 	bounce.look_at(Vector3(0.55,-0.45,-1.0),Vector3.UP)
 	bounce.shadow_enabled = false
 	key.shadow_enabled = true
-	key.directional_shadow_max_distance = 32
+	key.directional_shadow_max_distance = 9 if c.graphics.balanced else 32
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	lamp_material.emission_enabled = true
 	lamp_material.emission = Color("ffefce")
@@ -82,17 +82,17 @@ func build(c, hour: float, preset: int):
 			var cloth:=PlaneMesh.new()
 			cloth.orientation=PlaneMesh.FACE_Z
 			cloth.size=Vector2(.58,.355)
-			cloth.subdivide_width=12
-			cloth.subdivide_depth=3
+			cloth.subdivide_width=4 if c.graphics.balanced else 12
+			cloth.subdivide_depth=1 if c.graphics.balanced else 3
 			flag.mesh=cloth
 			flag.position=Vector3(x*10.47,1.07,s*20.18)
 			flag.rotation.y=PI if x<0 else 0.
 			flag.material_override=flag_mat
 			add_child(flag)
-		for k in range(25):
+		for k in range(0,25,3 if c.graphics.balanced else 1):
 			c.block(self,"adbaae",(k-12)*0.125,1,s*21.12,0.009,2,0.009)
 			c.block(self,"adbaae",(k-12)*0.125,2,s*20.56,0.009,0.009,1.12)
-		for k in range(17):
+		for k in range(0,17,2 if c.graphics.balanced else 1):
 			c.block(self,"adbaae",0,k*0.125,s*21.12,3.08,0.009,0.009)
 			for x in [-1,1]:
 				c.block(self,"adbaae",x*1.54,k*0.125,s*20.56,0.009,0.009,1.12)
@@ -129,7 +129,7 @@ func build(c, hour: float, preset: int):
 		c.block(self,"213c3c",0,0.55,s*23,42,1.1,0.15)
 		c.block(self,"d6b37e",0,1.09,s*23,42,0.065,0.19)
 	c.batch_world()
-	preload("res://Grandstand.gd").fill(self)
+	preload("res://Grandstand.gd").fill(self,c.graphics.balanced)
 	update_light()
 
 func add_details(c,s: int):

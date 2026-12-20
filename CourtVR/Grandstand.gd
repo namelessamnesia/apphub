@@ -1,18 +1,20 @@
 extends RefCounted
 ## One curved seat profile and instanced vertex colours for every section.
-static func seat_shell() -> ArrayMesh:
+static func seat_shell(simple:bool) -> ArrayMesh:
 	var tool:=SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Forward is local +Z. Return lips at either end avoid a paper-thin edge.
 	var profile: Array[Vector2]=[Vector2(.22,.10),Vector2(.235,.157),Vector2(.20,.19),
 		Vector2(.13,.18),Vector2(-.10,.15),Vector2(-.16,.175),Vector2(-.19,.24),
 		Vector2(-.21,.45),Vector2(-.24,.56),Vector2(-.258,.57),Vector2(-.267,.534)]
+	if simple:
+		profile=[profile[1],profile[5],profile[9]]
 	for j in range(profile.size()-1):
-		for k in range(2):
+		for k in range(1 if simple else 2):
 			for corner in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(0,1)]:
 				var idx: int=j+corner.y
 				var p:=profile[idx]
-				var t: float=float(k+corner.x)-1.
+				var t: float=float(k+corner.x)*(2. if simple else 1.)-1.
 				var curl: float=t*t
 				var back:=smoothstep(.19,.4,p.y)
 				var ht:=p.y+.031*curl*(1.-back)-.033*back*curl
@@ -22,11 +24,11 @@ static func seat_shell() -> ArrayMesh:
 	tool.index()
 	return tool.commit()
 
-static func fill(parent: Node3D):
+static func fill(parent: Node3D,simple:bool):
 	var instances:=MultiMesh.new()
 	instances.transform_format=MultiMesh.TRANSFORM_3D
 	instances.use_colors=true
-	instances.mesh=seat_shell()
+	instances.mesh=seat_shell(simple)
 	var mat:=StandardMaterial3D.new()
 	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo=true
