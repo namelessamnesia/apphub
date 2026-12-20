@@ -801,6 +801,9 @@ func at_home(dt:float):
 	targets.clear()
 	toe_targets.clear()
 	motion.life.posture.pose(self,motion.life,dt)
+	if motion.life.travel:
+		motion.life.travel.pose(self)
+		return
 	if motion.life.reach_out>.001:
 		for key in ["L","R"]:
 			var s:=1. if key=="L" else -1.

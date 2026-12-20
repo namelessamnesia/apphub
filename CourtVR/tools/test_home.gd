@@ -61,7 +61,7 @@ func test():
 			assert(index not in drawn)
 			drawn.append(index)
 			for tail in ["a","b"]: assert(deck.LINES.has("memo_%d_%s"%[index,tail]))
-	assert(drawn.size()==164)
+	assert(drawn.size()==239)
 	var sense:=preload("res://BlanchePresence.gd").new()
 	var missing:=[Vector3.INF,Vector3.INF]
 	var event:=""
@@ -84,6 +84,8 @@ func test():
 	var h=c.home
 	check_friends(c,h,deck)
 	check_motion(h)
+	check_cues(h,deck)
+	check_routes()
 	h.switch(c,1)
 	h.topic=16
 	h.answer(c,0)
@@ -152,6 +154,7 @@ func test():
 		assert(head.y>.55)
 		print("HOME_POSE ",m," ",head," ",sk.to_global(h.actor.point("LHand")))
 	h.input(c,0)
+	finish_walk(c,h)
 	assert(h.mode==3)
 	c.voice.silence()
 	h.input(c,3)
@@ -210,8 +213,12 @@ func test():
 	for i in range(10): assert(not h.jump(1.84,.02))
 	assert(h.jump(1.61,.02))
 	assert(not h.jump(1.84,.02))
+	h.input(c,5)
+	finish_walk(c,h)
+	assert(h.mode==0)
 	h.proposal="invite_rest"
 	h.input(c,0)
+	finish_walk(c,h)
 	assert(h.mode==3)
 	c.close_home()
 	assert(not c.home and c.world.visible and c.menu_open)
@@ -319,3 +326,68 @@ func check_motion(h):
 		assert(travel>.04 or mode==4)
 	assert(peak<.05)
 	print("POSTURE_OK peak wrist displacement per 40ms ",peak)
+
+func finish_walk(c,h):
+	assert(h.travel!=null)
+	var cap:=1200
+	while h.travel and cap>0:
+		h.tick(c,.05)
+		assert(h.actor.validate_pose())
+		cap-=1
+	assert(cap>0 and h.actor.motion.life.travel==null)
+	assert(h.actor.transform.is_equal_approx(h.Travel.rest(h.mode)))
+
+func check_cues(h,deck):
+	var life=h.actor.motion.life
+	var cues=life.face_cues
+	var seen:={}
+	for i in range(150):
+		var event:="memo_%d_%s"%[164+floori(i/2.),"a" if i%2==0 else "b"]
+		assert(deck.LINES.has(event))
+		life.feel(event)
+		assert(cues.current==i)
+		for frame in range(18): cues.tick(.02,life)
+		var state:=[cues.brow,cues.lids,cues.lips,cues.gaze,cues.detail]
+		for v in state: assert(v.is_finite())
+		assert(not seen.has(cues.KEYS[i]))
+		seen[cues.KEYS[i]]=true
+		h.actor.apply_pose(0,0.,0,.02)
+		assert(h.actor.validate_pose())
+	for category in range(15):
+		var reply:="reply_%d"%category
+		assert(deck.LINES.has(reply) and cues.choose(reply,life)>=0)
+	var original:float=life.mood
+	var tired:bool=life.tired
+	life.tired=false
+	life.mood=.8
+	assert(cues.choose("laugh",life)==19)
+	life.mood=-.6
+	assert(cues.choose("laugh",life)==16)
+	cues.story=115
+	cues.doubts=2
+	assert(cues.choose("pause",life)==107)
+	life.mood=original
+	life.tired=tired
+	life.duration=0.
+	for frame in range(90): cues.tick(.02,life)
+	assert(cues.strength<.001)
+	print("EXPRESSIONS_OK ",seen.size())
+
+func check_routes():
+	var Travel=preload("res://BlancheTravel.gd")
+	for house in range(2):
+		for a in range(5):
+			for b in range(5):
+				if a==b: continue
+				var walk=Travel.new(a,b,house)
+				var prev:Vector3=walk.view(a,house==1).affine_inverse()*walk.rest(a).origin
+				var max_d:=0.
+				for i in range(ceili(walk.duration*30.)+1):
+					walk.elapsed=minf(walk.duration,i/30.)
+					walk.sample()
+					assert(walk.frame.is_finite())
+					max_d=maxf(max_d,prev.distance_to(walk.frame.origin))
+					prev=walk.frame.origin
+				assert(max_d<.105,"jump %d %d %d %f"%[house,a,b,max_d])
+				assert((walk.view(b,house==1)*walk.frame).is_equal_approx(walk.rest(b)))
+	print("ROUTES_OK 40")

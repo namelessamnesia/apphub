@@ -41,32 +41,100 @@ func build(c):
 		for part in house.find_children("*","MeshInstance3D",true,false):
 			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if c.graphics.balanced and part.name.begins_with("Parallax foliage"): part.hide()
-	var anchor:=Vector3(-.87,0,-2.43) if cottage else Vector3(-.49,0,-7.61)
-	var yaw:=0.
-	var local:=Vector3.ZERO
-	if mode in [1,2]:
-		anchor=Vector3(1.55,.153,-1.16) if cottage else Vector3(-2.39,.153,-3.84)
-		yaw=PI if cottage else -PI*.5
-		local=Vector3(0,0,-.61)
-		if mode==2:
-			# Low table in the lounge. The existing furniture stays in the baked scene.
-			var z:=.74 if cottage else 1.45
-			var y:=.241 if cottage else .198
-			for s in [-1.,1.]:
-				c.oval(room,"eee6d7",s*.3,y+.008,z,.174,.014,.174)
-				c.oval(room,"cc8462",s*.3,y+.059,z,.117,.11,.117)
-				c.oval(room,"57321f",s*.3,y+.098,z,.095,.01,.095)
-	elif mode>=3:
-		anchor=Vector3(.93,2.81,-4.91) if cottage else Vector3(-.24,3.55,-10.08)
-		local=Vector3(0,0,.14)
-	house.rotation.y=yaw
-	house.position=local-house.basis*anchor
+	house.transform=Travel.view(mode,not cottage)
+	if mode==2:
+		# Low table in the lounge. The existing furniture stays in the baked scene.
+		var z:=.74 if cottage else 1.45
+		var y:=.241 if cottage else .198
+		for s in [-1.,1.]:
+			c.oval(room,"eee6d7",s*.3,y+.008,z,.174,.014,.174)
+			c.oval(room,"cc8462",s*.3,y+.059,z,.117,.11,.117)
+			c.oval(room,"57321f",s*.3,y+.098,z,.095,.01,.095)
 	var light:=OmniLight3D.new()
 	room.add_child(light)
 	light.position=Vector3(.55,2.1,.77)
 	light.omni_range=4.
 	light.light_color=Color("ffdfbc")
 	light.light_energy=.32 if mode==4 else 1.28
+
+const Travel=preload("res://BlancheTravel.gd")
+var travel:Travel
+var shade:=MeshInstance3D.new()
+var curtain:=ShaderMaterial.new()
+var arrival:=""
+
+func setup_curtain(cam:Camera3D):
+	var shader:=Shader.new()
+	shader.code="""shader_type spatial;
+render_mode unshaded,cull_disabled,depth_test_disabled,depth_draw_never,fog_disabled;
+uniform float fade;
+void vertex(){POSITION=vec4(VERTEX.xy,1.,1.);}
+void fragment(){ALBEDO=vec3(0.0); ALPHA=fade;}"""
+	curtain.shader=shader
+	curtain.render_priority=126
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(2,2)
+	shade.mesh=quad
+	shade.material_override=curtain
+	shade.extra_cull_margin=8.
+	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shade.hide()
+	cam.add_child(shade)
+	shade.position.z=-.5
+
+func move_to(c,index:int):
+	var target:=posmod(index,5)
+	if target==mode or travel: return
+	travel=Travel.new(mode,target,memory.house)
+	phone.close()
+	props.clear()
+	c.voice.silence()
+	room_breath.stop()
+	var life=actor.motion.life
+	life.touch.reset()
+	life.asleep=false
+	life.reading=false
+	life.occupied=true
+	life.reach_out=0.
+	life.attention=Vector3.INF
+	life.startle=0.
+	life.duration=0.
+	life.face_cues.current=-1
+	life.travel=travel
+	caption.text="A  Пропустить переход    B / X  Выход"
+
+func advance_walk(c,dt:float):
+	travel.elapsed=minf(travel.duration,travel.elapsed+dt)
+	var distance:=absf(travel.elapsed-travel.cut)
+	if travel.landing_time>0.:
+		distance=minf(distance,absf(travel.elapsed-travel.landing_time))
+		if not travel.at_landing and travel.elapsed>=travel.landing_time and travel.elapsed<travel.cut:
+			travel.at_landing=true
+			var station:Transform3D=house.transform*travel.spectator()
+			place_view(c,station.origin,station.basis.get_euler().y)
+	var fade:=1.-smoothstep(.06,.34,distance)
+	shade.visible=fade>.001 and not travel.direct
+	curtain.set_shader_parameter("fade",fade)
+	if travel.elapsed>=travel.cut and not travel.changed:
+		travel.changed=true
+		switch(c,travel.end)
+	travel.sample()
+	actor.transform=house.transform*travel.frame
+	actor.motion.life.travel=travel
+	actor.apply_pose(0,0.,0,dt)
+	if travel.footfall>=0:
+		c.motion_audio.lock[0]=0.
+		foley(c,0,actor.point("LFoot" if travel.footfall==0 else "RFoot"))
+	if travel.elapsed>=travel.duration:
+		actor.transform=Travel.rest(mode)
+		actor.motion.life.travel=null
+		actor.motion.life.face_cues.current=-1
+		actor.motion.life.occupied=false
+		travel=null
+		shade.hide()
+		caption.text=""
+		if mode!=0: foley(c,3,actor.point("Hips"))
+		say(c,arrival)
 
 func enter(c,index:int):
 	memory.enabled=DisplayServer.get_name()!="headless"
@@ -97,6 +165,7 @@ func enter(c,index:int):
 	add_child(room)
 	add_child(props)
 	add_child(phone)
+	setup_curtain(camera)
 	camera.add_child(caption)
 	caption.position=Vector3(0,-.31,-1.08)
 	caption.font_size=33
@@ -108,6 +177,15 @@ func enter(c,index:int):
 	caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	switch(c,memory.place)
 	return true
+
+func place_view(c,eye:Vector3,yaw:float):
+	var cam:Camera3D=c.get_viewport().get_camera_3d()
+	if c.active:
+		c.origin.transform=Transform3D(Basis(Vector3.UP,yaw-cam.rotation.y),Vector3.ZERO)
+		c.origin.global_position+=eye-cam.global_position
+	else:
+		cam.position=eye
+		cam.rotation=Vector3(0,yaw,0)
 
 func switch(c,index:int):
 	phone.close()
@@ -143,27 +221,17 @@ func switch(c,index:int):
 	clock=0.
 	queued=""
 	conversation=""
-	actor.transform=Transform3D.IDENTITY
+	actor.transform=Travel.rest(mode)
 	var eye:=Vector3(0,1.59,.76)
 	var yaw:=0.
 	if mode in [1,2]:
-		actor.position=Vector3(-.325,0,-.61)
-		actor.rotation.y=.65 if mode==1 else .16
 		eye=Vector3(.28,1.2,-.43)
 		yaw=1.21
 	elif mode>=3:
-		actor.position=Vector3(-.29,.762,.965)
-		actor.basis=Basis(Vector3.FORWARD,1.28)*Basis(Vector3.RIGHT,-PI/2.)
 		eye=Vector3(.33,.874,-.46)
 		yaw=1.43
-	actor.apply_pose(0,0.,0,.016)
-	var cam:Camera3D=c.get_viewport().get_camera_3d()
-	if c.active:
-		c.origin.transform=Transform3D(Basis(Vector3.UP,yaw-cam.rotation.y),Vector3.ZERO)
-		c.origin.global_position+=eye-cam.global_position
-	else:
-		cam.position=eye
-		cam.rotation=Vector3(0,yaw,0)
+	if not travel: actor.apply_pose(0,0.,0,.016)
+	place_view(c,eye,yaw)
 	c.voice.silence()
 	var greeting:String="wake" if woke and mode!=4 else OPEN[mode]
 	if first and memory.visits>1 and mode!=4:
@@ -178,6 +246,9 @@ func switch(c,index:int):
 		if memory.day!=today and occasion!="":
 			memory.day=today
 			greeting=occasion
+	if travel:
+		arrival=greeting
+		return
 	if mode!=0: foley(c,3,actor.point("Hips"))
 	say(c,greeting)
 
@@ -187,15 +258,26 @@ func say(c,event:String):
 		return
 	queued=""
 	last_event=event
+	var cues=actor.motion.life.face_cues
+	cues.history=memory
+	cues.story=story_id
+	cues.doubts=tension
 	status=c.voice.line(event,actor.motion.life,c.history.voice_on())
 	memory.record(event,status)
 	actor.motion.life.mood=memory.mood
 	wait=maxf(3.1,status.length()*.077)
+	actor.motion.life.duration=maxf(actor.motion.life.duration,wait)
 	silence=randf_range(25.,45.)
 	if event in ["story","hard"]: conversation=event
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
 func input(c,code:int):
+	if travel:
+		if code==2: c.close_home()
+		elif code==0:
+			travel.elapsed=travel.duration
+			advance_walk(c,.016)
+		return
 	if phone.friend_id>=0 and code in [0,3,6,7,8,9]:
 		if phone.phase=="news" and code in [0,3]:
 			c.voice.silence()
@@ -211,10 +293,10 @@ func input(c,code:int):
 	if code==2:
 		c.close_home()
 	elif code in [8,9]: browse(1 if code==9 else -1)
-	elif code in [4,5]: switch(c,mode+(1 if code==4 else -1))
+	elif code in [4,5]: move_to(c,mode+(1 if code==4 else -1))
 	elif code==0 or code==3:
 		if mode==4:
-			switch(c,3)
+			move_to(c,3)
 		elif cool>0.: return
 		elif phone.phase in ["read","ask"]:
 			if c.voice.talking: c.voice.silence()
@@ -241,8 +323,8 @@ func input(c,code:int):
 			else:
 				memory.record("accepted",chosen)
 				match chosen:
-					"invite_sofa": switch(c,1)
-					"invite_rest": switch(c,3)
+					"invite_sofa": move_to(c,1)
+					"invite_rest": move_to(c,3)
 					"invite_hug":
 						invite_time=6.
 						say(c,"gentle")
@@ -314,6 +396,9 @@ func jump(y:float,dt:float)->bool:
 	return false
 
 func tick(c,dt:float):
+	if travel:
+		advance_walk(c,dt)
+		return
 	var life=actor.motion.life
 	var cam:Camera3D=c.get_viewport().get_camera_3d()
 	clock+=dt
@@ -444,7 +529,7 @@ func tick(c,dt:float):
 			elif silence<=0. and senses.visible and props.stage=="":
 				if mode==3 or late or memory.mood<-.25: say(c,"quiet")
 				else:
-					topic=randi_range(0,Album.TOPICS.size()-1)
+					topic=randi_range(0,18)
 					answer(c,0)
 	c.voice.follow(dt,actor,"",false,c.history.voice_on())
 	if c.voice.talking and room_breath.playing: room_breath.stop()
@@ -478,6 +563,7 @@ func tick(c,dt:float):
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"
 	if story_id>=0: prompt="A  А дальше?    Y  Да ладно?"
+	if story_id>=164: prompt="A  Я слушаю    Y  Сомневаюсь"
 	if story_id in phone.CHOICES: prompt="A  %s    Y  %s"%phone.CHOICES[story_id]
 	if phone.phase in ["read","ask"]: prompt="A  Покажи    Y  Потом"
 	if phone.friend_id>=0:
@@ -502,6 +588,7 @@ func leave(c):
 	if c.player_hands: c.player_hands.sample(false)
 	c.origin.transform=saved
 	if not c.active: c.get_viewport().get_camera_3d().transform=previous_view
+	shade.free()
 	caption.free()
 	c.world.show()
 	c.dashboard.sprite.hide()
@@ -576,6 +663,8 @@ func answer(c,choice:int):
 			plan("pause",.48)
 			cool=9.
 			memory.mood-=.27
+		elif story_id>=164:
+			plan("reply_%d"%floori((story_id-164)/5.),.49)
 		elif style in ["fear","sad"]: plan("guard",.65)
 		elif style=="think": plan("perspective",.41)
 		else: plan("doubt",.22)

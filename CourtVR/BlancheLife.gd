@@ -138,6 +138,7 @@ func setup(rig):
 func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	time+=dt
 	duration=maxf(0.,duration-dt)
+	face_cues.tick(dt,self)
 	affect=affect.lerp(FACES[feeling] if duration>0. else Vector4.ZERO,1.-exp(-dt*5.))
 	fatigue=lerpf(fatigue,.3+.7*effort if working else (.44 if tired and home_pose>=0 else 0.),1.-exp(-dt/(32. if working else 12.)))
 	var head:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
@@ -151,7 +152,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 		near_time=9.
 	affection=maxf(0.,affection-dt*.35)
 	relaxed=lerpf(relaxed,1. if not working and not ground else 0.,1.-exp(-dt*5.))
-	respond(dt,(home_pose<0 or (mood>-.15 and not occupied and not tired)) and not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
+	respond(dt,face_cues.strength<.08 and (home_pose<0 or (mood>-.15 and not occupied and not tired)) and not asleep and duration<=0. and not touch.active and not speaking and present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -164,6 +165,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
+	if travel: aim=Vector2(0.,-.19 if not travel.direct else -.04)
 	if attention.is_finite() and home_pose>=0:
 		var hand_target:Vector3=head.affine_inverse()*attention
 		aim=aim.lerp(Vector2(atan2(hand_target.x,maxf(hand_target.z,.05)),atan2(hand_target.y,maxf(hand_target.z,.05))).limit_length(.46),.72)
@@ -180,6 +182,11 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var offset:=(look-nod).clamp(Vector2(-.18,-.092),Vector2(.18,.092))
 	var vergence:=clampf(.027/target.z-.009,0.,.044) if present else 0.
 	eyes=Vector4(offset.x-vergence,-offset.y,offset.x+vergence,-offset.y)
+	var cue:=face_cues.gaze
+	if not reading and not attention.is_finite() and not asleep:
+		var cue_look:=Vector2(cue.x,cue.y)
+		if face_cues.current==38: cue_look.x+=.095*sin(time*8.)*face_cues.strength
+		eyes=eyes*(1.-.74*face_cues.strength)+Vector4(cue_look.x,cue_look.y,cue_look.x,cue_look.y)
 	# Avoid a spontaneous blink closing the other eye during a wink.
 	if beat>=0. and beat<1.05:
 		next_blink=maxf(next_blink,time+.32)
@@ -196,7 +203,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if feeling==3 and duration>0.: attitude+=.13*sin(time*3.)*affect.x
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
-	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
+	return Quaternion.from_euler(Vector3(cue.z-.22*cue.y-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x+cue.x*.62,tilt+cue.w+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -230,11 +237,24 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	if touch.active: desired=.45 if touch.hugging else .89
 	if feeling==12 and duration>0.: desired=0.
 	if asleep: desired=.06
-	m.face.set_shader_parameter("affect",affect)
-	if speaking: desired*=.04
+	var shape:=face_cues.lips
+	var lids:=face_cues.lids
+	var a:=face_cues.strength
+	var blend:=affect*(1.-a)
+	blend.x+=shape.x
+	blend.y+=lids.x
+	blend.z+=face_cues.brow.y
+	blend.w+=lids.z
+	m.face.set_shader_parameter("affect",blend)
+	m.face.set_shader_parameter("brow_cue",face_cues.brow)
+	m.face.set_shader_parameter("lip_cue",shape)
+	m.face.set_shader_parameter("skin_cue",face_cues.detail)
+	m.face.set_shader_parameter("lid_cue",lids)
+	desired=desired*(1.-a)+maxf(0.,shape.x)
+	if speaking: desired*=.04+.36*a
 	joy=lerpf(joy,desired*(1.-gesture.y),1.-exp(-dt*(25. if speaking else 6.)))
 	m.face.set_shader_parameter("joy",joy)
-	warmth=maxf(warmth,.52*joy)
+	warmth=maxf(warmth*(1.-a),.52*joy)
 	m.face.set_shader_parameter("articulation",speech)
 	m.face.set_shader_parameter("gesture",gesture)
 	m.face.set_shader_parameter("squint",squint)
@@ -264,6 +284,8 @@ var duration:=0.
 var affect:=Vector4.ZERO
 var asleep:=false
 var home_pose:=-1
+var face_cues:=preload("res://BlancheExpressions.gd").new()
+var travel:RefCounted
 var posture:=preload("res://BlanchePosture.gd").new()
 var occupied:=false
 var breath_phase:=0.
@@ -276,6 +298,7 @@ var reach_out:=0.
 var mood:=.3
 func feel(event:String):
 	style=preload("res://BlancheAlbum.gd").tone(event)
+	face_cues.begin(event,self)
 	var options:Array={
 		"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
 		"invite_read":[5,6],"invite_rest":[7,10],"take":[9,5],"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],

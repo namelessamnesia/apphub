@@ -832,6 +832,7 @@ func _process(dt):
 	label.text="C O U R T    /    0%d     •     %s\n%s   ·   %s\n\n%s\nПодход %d / 3     Повторы %d / 12\n%s     %s\n\n%s"%[idx+1,NAMES[idx],COURTS[place]+(" · "+stadium.MODES[stadium.mode] if is_instance_valid(stadium) else ""),"½×" if slow else "1×",LIBRARY[ex].name,mini(sets+1,3),reps,state,"",hints]
 
 func photos():
+	await preload("res://tools/face_sheets.gd").render(self)
 	for i in range(9):
 		idx=i if i<8 else 1
 		place=4 if i==8 else i%4

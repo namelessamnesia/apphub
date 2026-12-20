@@ -79,13 +79,17 @@ func pose(rig,life,dt:float):
 	var inhale:float=-cos(life.breath_phase*TAU)
 	var q:=Quaternion.IDENTITY
 	var sitting:=mode in [1,2]
+	var table:=1. if mode==2 else 0.
+	if life.travel and life.travel.direct and sitting:
+		var u:=smoothstep(0.,life.travel.duration,life.travel.elapsed)
+		table=u if life.travel.end==2 else 1.-u
 	var lying:=mode>=3
 	var hips:Vector3=rig.rest_point("Hips")
 	var pitch:=.012*inhale+.065*lean
 	var roll:=-.045*turn
 	if sitting:
 		hips=Vector3(.015*support,.535,-.013*absf(support))
-		pitch+=(.14 if mode==2 else -.075)+.09*lean
+		pitch+=lerpf(-.075,.14,table)+.09*lean
 	elif lying:
 		pitch*=.45
 		roll*=.42
@@ -97,6 +101,10 @@ func pose(rig,life,dt:float):
 	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
 	var neck:=Quaternion.from_euler(Vector3(pitch*.38,yaw*.42,-roll*.55))
 	rig.setup_body(hips,q,spine,chest,neck)
+	var shrug:float=life.face_cues.lids.w
+	if shrug>.001 and not life.occupied:
+		for key in ["LCollar","RCollar"]:
+			rig.world_rotation(key,Quaternion(Vector3.BACK,shrug*(.33 if key=="LCollar" else -.33)))
 	for side in ["L","R"]:
 		var s:=1. if side=="L" else -1.
 		var lift:float=(hands.z if side=="L" else hands.w)*amp
@@ -107,7 +115,7 @@ func pose(rig,life,dt:float):
 		if sitting:
 			var foot:=Vector3(.125*s,.105,.445+.036*s)
 			rig.ankle_ik(side,foot,q,Vector3(.12*s+.16*support,1,1),false)
-			wrist=Vector3(.165*s,.772,.34) if mode==2 else Vector3(.149*s,.649,.214)
+			wrist=Vector3(.149*s,.649,.214).lerp(Vector3(.165*s,.772,.34),table)
 			wrist+=Vector3(-s*.077*lift+.024*turn,.115*lift+.014*inhale,.043*lean+.04*lift)
 			angle=-1.26-lift*.55
 		elif lying:
