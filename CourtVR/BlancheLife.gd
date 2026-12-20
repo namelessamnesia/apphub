@@ -10,7 +10,6 @@ var blink:=0.
 var next_blink:=2.85
 var curls:=PackedFloat32Array()
 var rings:Array[Node3D]=[]
-var collar:MeshInstance3D
 var locks:MeshInstance3D
 var sway:=Vector2.ZERO
 var velocity:=Vector2.ZERO
@@ -22,21 +21,6 @@ const ONE_HAND=[29,30,31,54,64]
 
 func setup(rig):
 	curls.resize(10)
-	collar=MeshInstance3D.new()
-	var knit:=CylinderMesh.new()
-	knit.radial_segments=40
-	knit.top_radius=.061
-	knit.bottom_radius=.069
-	knit.height=.034
-	knit.cap_top=false
-	knit.cap_bottom=false
-	var cotton:=StandardMaterial3D.new()
-	cotton.albedo_color=Color("e4e3e0")
-	cotton.roughness=.93
-	cotton.cull_mode=BaseMaterial3D.CULL_DISABLED
-	knit.material=cotton
-	collar.mesh=knit
-	rig.add_child(collar)
 	var hoop:=TorusMesh.new()
 	hoop.inner_radius=.011
 	hoop.outer_radius=.013
@@ -130,8 +114,9 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
 	var h:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
 	var neck:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Neck)
-	collar.transform=neck.translated_local(Vector3(0.,.001,-.004))
-	collar.scale=Vector3(1.,1.,.89)
+	for material in [m.face,m.body]:
+		material.set_shader_parameter("neck_axis",neck.basis.y)
+		material.set_shader_parameter("Neck",neck.origin)
 	var local:=h.basis.inverse()*(Vector3.DOWN*9.81-accel)
 	if reset:
 		sway=Vector2.ZERO
@@ -142,7 +127,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		sway=(sway+velocity*step).limit_length(.52)
 	for i in range(2):
 		var sign_x:=1. if i==0 else -1.
-		rings[i].transform=h*Transform3D(Basis.from_euler(Vector3(-sway.x,.49*sign_x,sway.y)),Vector3(sign_x*.067,.042,.005))
+		rings[i].transform=h*Transform3D(Basis.from_euler(Vector3(-sway.x,.49*sign_x,sway.y)),Vector3(sign_x*.068,.044,.009))
 	locks.transform=h*Transform3D(Basis.from_euler(Vector3(sway.x*.059,0.,sway.y*.067)),Vector3.ZERO)
 	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS
 	var strain:=clampf(.64*m.exertion+.62*fatigue,0.,1.)

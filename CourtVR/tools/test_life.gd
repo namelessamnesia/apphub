@@ -5,6 +5,11 @@ func run():
 	var rig:=preload("res://TrainerRig.gd").new()
 	root.add_child(rig)
 	assert(rig.setup())
+	var vertices:=0
+	for part in rig.find_children("BodySurface","MeshInstance3D",true,false):
+		for color in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+			if color.a>.98 and color.b>.98: vertices+=1
+	assert(vertices>900)
 	var cam:=Camera3D.new()
 	root.add_child(cam)
 	cam.position=Vector3(.54,1.61,1.7)

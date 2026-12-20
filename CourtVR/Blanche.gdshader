@@ -28,6 +28,8 @@ varying float duplicate;
 uniform vec3 tissue_offsets[6];
 uniform vec3 Chest;
 uniform vec3 Neck;
+uniform vec3 neck_axis;
+varying vec2 collar_pos;
 uniform vec3 LUpperArm;
 uniform vec3 RUpperArm;
 uniform vec3 LForearm;
@@ -67,6 +69,8 @@ vec3 clear_thigh(vec3 p, vec3 hip, vec3 knee) {
 
 void vertex() {
     duplicate = 0.0;
+    vec3 from_neck=VERTEX-Neck;
+    collar_pos=vec2(dot(from_neck,neck_axis),length(from_neck));
     if (sport) {
         float right = 1.-smoothstep(-.032,.032,UV2.x);
         vec3 activity=mix(left_load,right_load,right);
@@ -207,8 +211,17 @@ void fragment() {
         base *= 1.-.255*cloth;
         base*=1.+cloth*.027*sin(UV.x*152.+grain*2.+sin(33.*UV.y));
     }
+    if (!sport) {
+        // One continuous knit band over the skinned neckline, without a second surface.
+        float band=smoothstep(-.022,-.007,collar_pos.x)*(1.-smoothstep(.025,.028,collar_pos.x))
+            *(1.-smoothstep(.071,.089,collar_pos.y));
+        base=mix(base,vec3(.69,.676,.654)*(1.+grain*.046),band);
+        cloth=max(cloth,band);
+        hair*=1.-band;
+        base*=1.-.115*hair;
+    }
     ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
-    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes-.09*hair-.14*lips,.22,.95);
+    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes+.055*hair-.14*lips,.22,.95);
     SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips;
     RIM = (.045+.048*cloth+.09*hair)*edge;
     RIM_TINT = .78;
