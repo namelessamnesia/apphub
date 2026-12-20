@@ -599,10 +599,18 @@ func input(c,code:int):
 			if study.routine>=0:
 				if code in [3,10]: study.close(actor)
 				return
+			if study.index>=200:
+				var start:=200 if study.index<205 else 205
+				match code:
+					0: study.select(actor,study.index+(5 if start==200 else -5))
+					4,5: study.select(actor,start+posmod(study.index+(1 if code==4 else -1),5))
+					3,6,10: study.close(actor)
+				return
 			match code:
+				6: study.select(actor,200)
 				7: dance()
-				0: study.select(actor,(study.index/10+1)*10)
-				4,5: study.select(actor,study.index+(1 if code==4 else -1))
+				0: study.select(actor,((study.index/10+1)*10)%200)
+				4,5: study.select(actor,posmod(study.index+(1 if code==4 else -1),200))
 				3,10: study.close(actor)
 			return
 		if code==10 and balls.left_near: return
@@ -767,6 +775,13 @@ func tick(c,dt:float):
 			move_viewer(c,eye,dt)
 			study.observe(actor,eye.global_position,-eye.global_basis.z,dt)
 		var finale:bool=study.routine>=0 and study.part==4
+		if c.active:
+			var palms:=[Vector3.INF,Vector3.INF]
+			c.player_hands.sample(c.history.hands_on())
+			for i in 2:
+				if c.player_hands.valid[i]:
+					palms[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
+			actor.motion.life.touch.playful(actor,palms,minf(dt,.05),study.settled() and study.routine<0 and study.exercise_id()<0)
 		caption.text=study.tick(actor,dt)
 		var local_head:Vector3=c.get_viewport().get_camera_3d().position
 		caption.text+=music.follow(study,local_head.x,c.history.option(3))
@@ -866,6 +881,7 @@ func tick(c,dt:float):
 		return
 	if c.active:
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
+		life.touch.playful(actor,points,minf(dt,.05),mode<4 and cool<=0. and not life.touch.active and life.touch.response=="" and not browsing and phone.phase=="" and conversation=="" and props.stage=="")
 		if life.touch.response!="" and together.quiet>0.:
 			memory.record(life.touch.response)
 			life.mood=memory.mood

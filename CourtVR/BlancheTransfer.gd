@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Intermediate supports. The same sequence is traversed backwards to rise.
+const APPROACH=-10
 const ROOM=-1
 const CHAIR=-2
 const LUNGE=-3
@@ -26,6 +27,9 @@ var support:=0.
 var seat:=0.
 
 static func parent(id:int)->int:
+	if id==APPROACH: return 0
+	if id>=200: return APPROACH
+	if id>=180: return preload("res://BlancheRelax.gd").PARENT[id-180]
 	if id in [132,133]: return 104
 	if id==134: return 21
 	if id>=170: return [10,24,16,24,10,21,16,27,17,24][id-170]
@@ -65,7 +69,7 @@ static func route(a:int,b:int)->int:
 	if a in range(110,120) and b in range(110,120): return b
 	# From the side, push up directly onto the forearm instead of rolling
 	# all the way onto the back before sitting up.
-	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105,132,133,167,169,171,173,177,179]: return RECLINE
+	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105,132,133,167,169,171,173,177,179,188,189,195,198,199]: return RECLINE
 	if a==RECLINE and b in [24,25,26,27,28,29,88]: return SIDE
 	if a in range(10,14) and b in range(10,14): return b
 	if a in range(30,50) and b in range(30,50): return b
@@ -78,17 +82,18 @@ static func route(a:int,b:int)->int:
 	return parent(a)
 
 static func chair(id:int)->bool:
-	return id in range(10,14) or id in [CHAIR,164,166,170,174]
+	return id in range(10,14) or id in [CHAIR,164,166,170,174,193,196]
 
 static func vertical(id:int)->bool:
-	return (id in range(140,164) and id!=157) or id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
+	return (id in range(140,164) and id!=157) or id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT,APPROACH] or id in range(0,10) or id in range(30,84)
 
 static func low(id:int)->bool:
 	return (id>=170 and not chair(id)) or id in range(120,140) or id in [157,165,167,168,169] or id in range(95,110) or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
 
 static func frame(id:int,yaw:float,origin:Transform3D)->Transform3D:
 	if id==ROOM: return origin
-	if chair(id) or id==TURN_CHAIR: yaw=.46
+	if id>=180: pass
+	elif chair(id) or id==TURN_CHAIR: yaw=.46
 	elif id==TURN_MAT: yaw=1.2
 	elif id in [96,104,105,132,133]: yaw=.08
 	elif id==99: yaw=.14
@@ -120,6 +125,7 @@ func prepare(r,id:int,dest:Transform3D,passing:bool):
 	elif current in range(30,50) and next in range(30,50): duration=maxf(.52,duration-.08)
 	elif current in [8,78,82] or next in [8,78,82]: duration=maxf(1.08,duration)
 	if current>=110 or next>=110: duration=maxf(duration,1.25)
+	if current>=200 or next>=200: duration=maxf(duration,1.65+distance*.61)
 	if 27 in [current,next] and 26 in [current,next]: duration=1.68
 	if passing and steps==0: duration*=.8
 	source=snapshot(r)
@@ -334,7 +340,7 @@ func blend(r):
 
 # Rotate only the offending link. Preserve twist and link length instead of
 # choosing a new IK plane when a limb grazes the floor.
-func clear_floor(r,parent_bone:String,child:String,height:float):
+static func clear_floor(r,parent_bone:String,child:String,height:float):
 	var p:Vector3=r.point(child)
 	if p.y>=height: return
 	var origin:Vector3=r.point(parent_bone)

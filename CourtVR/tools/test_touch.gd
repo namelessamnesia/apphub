@@ -44,6 +44,7 @@ func test():
 		assert(rig.point("LHand").z>.23 and rig.point("RHand").z>.23)
 		touch.update(rig,dt,lost,open,viewer)
 		assert(not touch.hugging)
+	check_contacts(rig)
 	var hands=preload("res://PlayerHands.gd").new()
 	root.add_child(hands)
 	var tracker:=XRHandTracker.new()
@@ -60,3 +61,33 @@ func test():
 	rig.free()
 	print("TOUCH_OK")
 	quit()
+
+func check_contacts(rig):
+	var life=rig.motion.life
+	var touch=life.touch
+	touch.reset()
+	life.home_pose=0
+	life.mood=.6
+	life.tired=false
+	life.asleep=false
+	life.beat=-1.
+	rig.apply_pose(0,0.,0,.02)
+	var lost:=[Vector3.INF,Vector3.INF]
+	var peak:=0.
+	for region in ["hair","knee","hand"]:
+		var face:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
+		var point:Vector3=face*Vector3(0,.17,0) if region=="hair" else rig.point("LShin" if region=="knee" else "RHand")
+		var palms:=[point,Vector3.INF]
+		assert(touch.zone(rig,point)==region)
+		for i in 3: assert(touch.playful(rig,palms,.05,true)=="")
+		assert(touch.playful(rig,palms,.05,true)==region)
+		for i in 120:
+			assert(touch.playful(rig,palms,.05,true)=="")
+			life.respond(.05,false)
+			peak=maxf(peak,life.gesture.y)
+		for i in 6: touch.playful(rig,lost,.05,true)
+	assert(peak>.95 and touch.playful_count==3)
+	life.tired=true
+	for i in 6: assert(touch.playful(rig,[rig.point("RShin"),Vector3.INF],.05,true)=="")
+	life.tired=false
+	print("CONTACTS_OK")

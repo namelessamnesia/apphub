@@ -211,7 +211,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		var shift:=Quaternion.from_euler(Vector3(.007*sin(age*1.45),.034*sin(age*.83),.019*sin(age*1.17)) * ease)
 		shift*=Quaternion.from_euler(Vector3(-.105*life.startle+.115*life.touch.embrace+.024*life.accent,0.,-.048*life.touch.side*sin(PI*life.touch.pat)))
 		rig.skeleton.set_bone_pose_rotation(chest,rig.skeleton.get_bone_pose_rotation(chest)*shift)
-	if not floor_pose:
+	if not floor_pose or (life and life.study.index>=180):
 		var micro := Quaternion.from_euler(Vector3(.009*sin(age*1.42),.022*sin(age*.81)+.011*sin(age*1.71),.006*sin(age*1.26)))
 		var head_id: int=rig.bones["Head"]
 		var overlay:=micro*reaction
@@ -221,6 +221,8 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*overlay)
 		rig.skeleton.force_update_all_bone_transforms()
 	if life and life.study.index<0 and ex==0 and phase==0.: life.touch.pose(rig)
+	if life and life.home_pose>=0: limit_neck(rig,dt)
+	else: neck_valid=false
 	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	var stride: float=rig.point("LShin").z-rig.point("RShin").z
 	if reset:
@@ -309,3 +311,26 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		cloth.set_shader_parameter("l_offset",tissue.x[2])
 		cloth.set_shader_parameter("r_offset",tissue.x[3])
 		cloth.set_shader_parameter("shape",Vector2(.0055*posterior_l.x-.006*posterior_l.z,.0055*posterior_r.x-.006*posterior_r.z))
+
+# Limit the combined rotation after body animation, IK, tracking and expression.
+# Work in chest space so reclining or turning the whole actor costs no neck range.
+var neck_angles:=Vector3.ZERO
+var neck_valid:=false
+func limit_neck(rig,dt:float):
+	var sk:Skeleton3D=rig.skeleton
+	var chest:Basis=sk.get_bone_global_pose(rig.bones.Chest).basis
+	var relative:=chest.inverse()*sk.get_bone_global_pose(rig.bones.Head).basis
+	var angles:=relative.get_euler(EULER_ORDER_YXZ)
+	angles=angles.clamp(Vector3(-.64,-1.15,-.51),Vector3(.77,1.15,.51))
+	# Less lateral bend at the end of a turn.
+	var limits:=Vector3(.77 if angles.x>0. else .64,1.15,.51)
+	angles=(angles/limits).limit_length(1.)*limits
+	if neck_valid and dt>0.:
+		angles=neck_angles+(angles-neck_angles).limit_length(2.65*minf(.05,dt))
+	neck_angles=angles
+	neck_valid=true
+	var q:=Quaternion.from_euler(angles)
+	var neck:=Quaternion.IDENTITY.slerp(q,.55)
+	sk.set_bone_pose_rotation(rig.bones.Neck,neck)
+	sk.set_bone_pose_rotation(rig.bones.Head,neck.inverse()*q)
+	sk.force_update_all_bone_transforms()

@@ -36,6 +36,7 @@ var tilt:=0.
 var glance_x:=0.
 var contact:=0.
 var cooldown:=0.
+var playful_touch:=false
 var beat:=-1.
 var sequence:=0
 var handed:=1.
@@ -45,6 +46,9 @@ func pulse(t:float,a:float,b:float,c:float,d:float)->float:
 
 func respond(dt:float,available:bool):
 	cooldown=maxf(0.,cooldown-dt)
+	if playful_touch:
+		playful_touch=beat>=0. and not study.transfer.moving() and not asleep and not speaking and not tired and mood>-.15
+		available=playful_touch
 	if not available:
 		contact=0.
 		beat=-1.
@@ -77,6 +81,7 @@ func respond(dt:float,available:bool):
 	if t>=(3.7 if kiss else 2.15):
 		beat=-1.
 		sequence+=1
+		playful_touch=false
 
 func setup(rig):
 	curls.resize(10)
@@ -150,7 +155,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var target:=Vector3(0.,0.,3.)
 	if cam:
 		target=head.affine_inverse()*rig.skeleton.to_local(cam.global_position)-Vector3(0,.078,.052)
-	var present:=cam!=null and not ground and target.z>.35 and target.z<4. and absf(target.x)<target.z*1.07
+	var present:=cam!=null and (not ground or study.index>=180) and target.z>(.12 if study.index>=180 else .35) and target.z<4. and absf(target.x)<target.z*1.07
 	if present and not seen and near_time<=0.:
 		greeting=1.
 		near_time=9.

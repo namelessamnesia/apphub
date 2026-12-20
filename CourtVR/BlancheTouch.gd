@@ -19,6 +19,7 @@ var long_hug:=false
 var response:=""
 
 func reset():
+	clear_contact()
 	owner=[-1,-1]
 	weights=[0.,0.]
 	near=[false,false]
@@ -135,3 +136,57 @@ func pose(rig):
 		var direction:Vector3=(dest-rig.point(key+"UpperArm")).normalized()
 		var palm:=direction.lerp(Vector3(-s*.64,-.18-.08*sin(together*1.7),.76),embrace).normalized()
 		rig.wrist_ik(key,dest,Vector3(s*(.53+embrace),-.75,-.42),Quaternion.IDENTITY.slerp(Quaternion(Vector3.DOWN,palm),amount))
+
+# A single contact can produce one reaction. Both palms must leave to rearm.
+var region:=""
+var contact_time:=0.
+var parted:=0.
+var latched:=false
+var playful_wait:=0.
+var playful_count:=0
+
+func clear_contact():
+	region=""
+	contact_time=0.
+	parted=0.
+	latched=false
+
+func zone(rig,p:Vector3)->String:
+	if not p.is_finite(): return ""
+	var head:Transform3D=rig.skeleton.get_bone_global_pose(rig.bones.Head)
+	var local:=head.affine_inverse()*p
+	if local.distance_to(Vector3(0,.17,-.016))<.135: return "hair"
+	var tail:=Geometry3D.get_closest_point_to_segment(p,rig.point("Ponytail"),rig.point("PonytailTip"))
+	if p.distance_to(tail)<.093: return "hair"
+	for side_name in ["L","R"]:
+		if p.distance_to(rig.point(side_name+"Shin"))<.112: return "knee"
+		if p.distance_to(rig.point(side_name+"Hand"))<.085: return "hand"
+	return ""
+
+func playful(rig,points:Array,dt:float,allowed:bool)->String:
+	playful_wait=maxf(0.,playful_wait-dt)
+	var found:=""
+	for point in points:
+		found=zone(rig,point)
+		if found!="": break
+	if found=="":
+		parted+=dt
+		contact_time=0.
+		if parted>.24: clear_contact()
+		return ""
+	parted=0.
+	if found!=region: contact_time=0.
+	region=found
+	contact_time+=dt
+	if latched or contact_time<.18: return ""
+	latched=true
+	var life=rig.motion.life
+	if not allowed or playful_wait>0. or life.beat>=0. or life.tired or life.asleep or life.speaking or life.mood<=-.15: return ""
+	playful_wait=5.5
+	playful_count+=1
+	life.sequence=[1,2,0,1,2][(playful_count-1)%5]
+	life.handed=1. if playful_count%2==1 else -1.
+	life.beat=0.
+	life.playful_touch=true
+	life.cooldown=12.
+	return found

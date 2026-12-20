@@ -88,4 +88,58 @@ static func render(parent:Node):
 			await RenderingServer.frame_post_draw
 			viewport.get_texture().get_image().save_png(folder+"%d-%d.png"%[n,view])
 	viewport.free()
+	await render_relax(parent)
 	print("SHEETS_OK 16")
+
+static func render_relax(parent:Node):
+	var vp:=SubViewport.new()
+	vp.size=Vector2i(540,432)
+	vp.own_world_3d=true
+	vp.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	parent.add_child(vp)
+	var cam:=Camera3D.new()
+	vp.add_child(cam)
+	cam.current=true
+	var env:=Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("c4b4a9")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("fff4e9")
+	env.ambient_light_energy=.78
+	cam.environment=env
+	var sun:=DirectionalLight3D.new()
+	vp.add_child(sun)
+	sun.rotation_degrees=Vector3(-36,-28,0)
+	var rig:=preload("res://TrainerRig.gd").new()
+	vp.add_child(rig)
+	if not rig.setup():
+		vp.free()
+		push_error("Cannot create pose rig")
+		return
+	rig.motion.life.home_pose=0
+	var study=rig.motion.life.study
+	var folder:="/tmp/photos/relax/"
+	DirAccess.make_dir_recursive_absolute(folder)
+	for id in range(180,210):
+		cam.position=Vector3(0,1.24,.76)
+		cam.rotation=Vector3.ZERO
+		study.select(rig,id)
+		study.transfer.current=id
+		study.transfer.next=id
+		study.transfer.seat=float(study.transfer.chair(id))
+		rig.motion.neck_valid=false
+		for k in 12: study.tick(rig,.033)
+		var center:=Vector3.ZERO
+		var bounds:=AABB(rig.transform*rig.point("Hips"),Vector3.ZERO)
+		for bone in rig.bones:
+			bounds=bounds.expand(rig.transform*rig.point(bone))
+		center=bounds.get_center()
+		cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+		cam.size=maxf(1.36,maxf(bounds.size.y+.49,(bounds.size.x+.48)*.8))
+		cam.position=center+Vector3(.0,.68,3.)
+		cam.look_at(center)
+		vp.render_target_update_mode=SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		vp.get_texture().get_image().save_png(folder+"%03d.png"%(id+1))
+	vp.free()
+	print("RELAX_SHEETS_OK 30")

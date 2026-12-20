@@ -5,8 +5,8 @@ func _initialize():
 
 func run():
 	var transfer=preload("res://BlancheTransfer.gd")
-	for i in 180:
-		for j in 180:
+	for i in 210:
+		for j in 210:
 			var step:int=i
 			for t in 32:
 				if step==j: break
@@ -24,7 +24,7 @@ func run():
 	assert(rig.setup())
 	rig.motion.life.home_pose=0
 	var study=rig.motion.life.study
-	for i in range(120,180):
+	for i in range(120,210):
 		study.select(rig,i)
 		study.transfer.current=i
 		study.transfer.next=i

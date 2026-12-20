@@ -4,6 +4,10 @@ extends RefCounted
 const Dance=preload("res://BlancheDance.gd")
 const Mat=preload("res://MatReferences.gd")
 const Portraits=preload("res://BlanchePortraits.gd")
+const Relax=preload("res://BlancheRelax.gd")
+var nearby:=Relax.new()
+var backrest:MeshInstance3D
+var cushion:MeshInstance3D
 const TITLES=[
 	"Стоя|Руки на поясе|Руки скрещены|Руки за спиной|Привет|В сторону|Победа|Готовность|Бедро|Наклон",
 	"Сидя|Нога на ногу|Вперёд|Привет сидя|С опорой сзади|По-турецки|Обнять колени|Ноги вбок|Одно колено|На пятках",
@@ -16,7 +20,7 @@ const TITLES=[
 	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка",
 	"Дерево|Воин I|Воин II|Орёл|Танцор|Собака мордой вниз|Боковая планка на ладони|Мост|Лодка|Поза сидя",
 	"С колен|Отжимание|Узкий упор|Планка на предплечьях|Боковая планка|Опускание таза|Рука и нога|Кошка и корова|Мёртвый жук|Ягодичный мост",
-	Dance.TITLES,Mat.PUSH,Mat.PLANK,Portraits.FLIRT,Portraits.GESTURES,Portraits.CASUAL,Portraits.REST]
+	Dance.TITLES,Mat.PUSH,Mat.PLANK,Portraits.FLIRT,Portraits.GESTURES,Portraits.CASUAL,Portraits.REST,Relax.MAT,Relax.REST,Relax.NEAR+"|"+Relax.NEAR]
 const MAT=[6,7,42,8,20,21,25,17,15,9]
 var index:=-1
 var age:=0.
@@ -70,9 +74,28 @@ func select(actor,id:int):
 		bench.mesh=box
 		bench.visible=false
 		actor.add_child(bench)
+		backrest=MeshInstance3D.new()
+		var back:=BoxMesh.new()
+		back.size=Vector3(.45,.48,.046)
+		backrest.mesh=back
+		backrest.visible=false
+		bench.add_child(backrest)
+		cushion=MeshInstance3D.new()
+		var pad:=BoxMesh.new()
+		pad.size=Vector3(1.,1.,.64)
+		var fabric:=StandardMaterial3D.new()
+		fabric.albedo_color=Color("76675e")
+		fabric.roughness=.94
+		pad.material=fabric
+		cushion.mesh=pad
+		cushion.hide()
+		actor.add_child(cushion)
 		actor.motion.life.touch.reset()
 	leaving=false
-	index=posmod(id,TITLES.size()*10)
+	if id>=200 and id<210:
+		if index<200: nearby.capture(actor)
+		index=id
+	else: index=posmod(id,200)
 	requested=index
 
 func close(_actor):
@@ -86,6 +109,8 @@ func settled()->bool:
 func yaw_for(id:int,seconds:float)->float:
 	var k:=id%10
 	var yaw:=0.
+	if id>=200: return 0.
+	if id>=180: return Relax.YAW[id-180]
 	if id>=140: return Portraits.YAW[id-140]
 	if id in range(110,120): return Dance.yaw(k,seconds)
 	if id>=90:
@@ -104,6 +129,10 @@ func yaw_for(id:int,seconds:float)->float:
 	elif id>=10: yaw=.46
 	return yaw
 
+func placement(id:int)->Transform3D:
+	if id>=200 or id==Transfer.APPROACH: return nearby.frame(id)
+	return Transfer.frame(id,yaw_for(id,age),origin)
+
 func tick(actor,dt:float)->String:
 	var life=actor.motion.life
 	advance_dance(actor)
@@ -114,22 +143,25 @@ func tick(actor,dt:float)->String:
 	else: landing=false
 	if not settled() and not transfer.moving() and not landing:
 		var dest:=Transfer.route(current,requested)
-		transfer.prepare(actor,dest,Transfer.frame(dest,yaw_for(dest,0.),origin),dest!=requested)
 		age=0.
+		transfer.prepare(actor,dest,placement(dest),dest!=requested)
 	if transfer.moving():
 		transfer.advance(actor,dt)
 		life.asleep=false
 	else:
 		age+=dt
-		actor.transform=Transfer.frame(current,yaw_for(current,age),origin)
+		actor.transform=placement(current)
 		life.asleep=current==25
-	if settled() and index>=140:
+	if settled() and index in range(140,180):
 		var expression:int=Portraits.FACE[index-140]
 		if life.face_cues.current!=expression: life.face_cues.begin("portrait_"+str(expression),life)
 		life.duration=maxf(life.duration,.16)
 	bench.visible=transfer.seat>.001
 	if bench.visible:
-		var fixed:=Transfer.frame(10,.46,origin)
+		var seat_id:=displayed()
+		var fixed:Transform3D=actor.transform if Transfer.chair(seat_id) and Transfer.chair(current) else Transfer.frame(10,.46,origin)
+		backrest.visible=seat_id==193
+		backrest.position=Vector3(0,.46,.256)
 		bench.transform=actor.transform.affine_inverse()*fixed
 		bench.position.y=.22*transfer.seat
 		bench.position.z-=.015
@@ -140,19 +172,38 @@ func tick(actor,dt:float)->String:
 		actor.motion.breath_phase=fposmod(age/breath_period()+reverse,1.)
 	else: actor.motion.breath_phase=-1.
 	actor.apply_pose(0,0.,0,dt)
+	cushion.visible=current>=200 or transfer.next>=200
+	if cushion.visible:
+		var weight:=smoothstep(0.,1.,transfer.progress()) if transfer.moving() else 1.
+		var size:=lerpf(float(current>=200),float(transfer.next>=200),weight)
+		# Route side changes in front of the viewer instead of through their head.
+		var local:Vector3=nearby.anchor.affine_inverse()*(actor.transform*actor.point("Head"))
+		if absf(local.x)<.32:
+			var gap:=sqrt(maxf(0.,.25*.25-local.x*local.x-pow(local.y-1.2,2)))
+			if gap>0. and local.z> -gap: actor.position-=nearby.anchor.basis.z*(gap+local.z)
+		var wide:=lerpf(float(current in [203,208]),float(transfer.next in [203,208]),weight)
+		var side:=lerpf(1. if current<205 else -1.,1. if transfer.next<205 else -1.,weight)
+		var seat:=nearby.anchor
+		seat.origin+=seat.basis*Vector3(.48*wide*side,0,-.16)
+		seat.origin.y=nearby.height*.5*size
+		seat.basis=seat.basis.scaled_local(Vector3(1.32+.97*wide,maxf(.001,nearby.height*size),1.))
+		cushion.transform=actor.transform.affine_inverse()*seat
 	if transfer.moving() and transfer.progress()>=1.: transfer.arrive()
 	if leaving and settled():
 		bench.queue_free()
+		cushion.queue_free()
 		index=-1
 		leaving=false
 		return ""
 	var title:String=TITLES[index/10].split("|")[index%10]
-	if index>=140: title=["Флирт","Жесты и эмоции","Повседневные позы","Отдых"][index/10-14]+" · "+title
+	if index>=140: title=["Флирт","Жесты и эмоции","Повседневные позы","Отдых","На ковре","С опорой","Рядом"][index/10-14]+" · "+title
 	var prefix:="Переход  " if not settled() else ""
 	if leaving: return "Возвращаюсь"
 	if routine>=0:
 		return "Танец  %d / %d   %s\nY  Закончить"%[part+1,Dance.SETS[routine].size(),title]
-	return "%s%02d / %d   %s\nКурки  Листать    A  Группа    R3 / D  Танец    Y  Назад"%[prefix,index+1,TITLES.size()*10,title]
+	if index>=200:
+		return "%s%s · %s\nКурки  Поза    A  Сторона    Y  Назад"%[prefix,title,"справа" if index<205 else "слева"]
+	return "%s%02d / 200   %s\nКурки  Листать    A  Группа    L3 / S  Рядом    R3 / D  Танец    Y  Назад"%[prefix,index+1,title]
 
 func displayed()->int:
 	return transfer.next if transfer.moving() else transfer.current
@@ -182,7 +233,7 @@ func pose(r,life):
 	var id:=displayed()
 	if id==Transfer.ROOM:
 		life.posture.pose(r,life,0.)
-	elif id in [Transfer.TURN_MAT,Transfer.TURN_CHAIR]:
+	elif id in [Transfer.TURN_MAT,Transfer.TURN_CHAIR,Transfer.APPROACH]:
 		sample_pose(r,0)
 	elif id<0:
 		transfer.waypoint(r,id)
@@ -199,6 +250,18 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
+	if id>=200:
+		Relax.together(r,id,age)
+		return
+	if id>=180:
+		Relax.pose(r,id-180,age)
+		for side in ["L","R"]:
+			Transfer.clear_floor(r,side+"Thigh",side+"Shin",.054)
+			Transfer.clear_floor(r,side+"Shin",side+"Foot",.09)
+			Transfer.clear_floor(r,side+"Foot",side+"Toe",.019)
+			Transfer.clear_floor(r,side+"UpperArm",side+"Forearm",.033)
+			Transfer.clear_floor(r,side+"Forearm",side+"Hand",.038)
+		return
 	if id>=140:
 		Portraits.pose(r,self,id-140,age)
 		return
