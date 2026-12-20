@@ -27,7 +27,7 @@ jobs:
         with:
           path: CourtVR/voice/home/*.wav
           key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
-          restore-keys: xenia-24k-\n      - name: Synthesize offline Russian dialogue
+      - name: Synthesize offline Russian dialogue
         if: steps.voices.outputs.cache-hit != 'true'
         working-directory: CourtVR
         timeout-minutes: 23
