@@ -188,6 +188,7 @@ func play_recording(group:String,key:String,text:String,life,enabled:bool)->Stri
 	reward=group in ["train_done","train_set"]
 	kiss_after=false
 	softness=1. if group in ["cheek","night","rest","comfort","quiet","linger","hard"] else 0.
+	if group.begins_with("us_"): softness=.83 if group in ["us_pause","us_night","us_quiet"] else .5
 	if life.style in ["fear","sad"]: softness=.94
 	base_pitch=randf_range(.985,1.014)-softness*.046+(.028 if group in ["pat","laugh","train_done"] else 0.)
 	if life.style=="fun": base_pitch+=.028

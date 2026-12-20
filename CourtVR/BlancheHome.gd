@@ -32,6 +32,7 @@ var restock:=""
 var invite_time:=0.
 var approach:=preload("res://BlancheApproach.gd").new()
 var reading:=0.
+var together:=preload("res://BlancheTogether.gd").new()
 var routine:=preload("res://BlancheRoutine.gd").new()
 var next_action:=0.
 var dance_delay:=0.
@@ -158,6 +159,7 @@ func advance_walk(c,dt:float):
 func enter(c,index:int):
 	memory.enabled=DisplayServer.get_name()!="headless"
 	memory.restore()
+	together.previous_time=memory.last_time
 	topic=clampi(memory.topic,0,Album.TOPICS.size()-1)
 	add_child(room_breath)
 	room_breath.unit_size=.78
@@ -255,13 +257,11 @@ func switch(c,index:int):
 	place_view(c,eye,yaw)
 	c.voice.silence()
 	var greeting:String="wake" if woke and mode!=4 else OPEN[mode]
-	if first and memory.visits>1 and mode!=4:
-		greeting="welcome_back"
-		if memory.page>0 and memory.page<5: greeting="return_book"
-		elif "take" in memory.recent: greeting="return_soda"
-		elif "hug" in memory.recent: greeting="return_hug"
+
 	if first and mode!=4:
 		var now:=Time.get_datetime_dict_from_system()
+		greeting=together.greeting(memory,now.hour,int(Time.get_unix_time_from_system()))
+		if memory.visits>1 and memory.page>0 and memory.page<5: greeting="return_book"
 		var today:="%04d-%02d-%02d"%[now.year,now.month,now.day]
 		var occasion:=Album.calendar(now)
 		if memory.day!=today and occasion!="":
@@ -309,7 +309,8 @@ func update_routine(c,life,dt:float):
 		if routine.after_walk!="":
 			var activity:=routine.after_walk
 			routine.after_walk=""
-			if activity=="book": start_reading(c)
+			if activity=="dance": dance()
+			elif activity=="book": start_reading(c)
 			else: props.soda(memory.drink,false)
 		elif routine.action!="":
 			start_activity(c)
@@ -322,7 +323,90 @@ func start_activity(c):
 	silence=maxf(silence,16.)
 	if mode!=target: move_to(c,target,true)
 
+func end_pair(c):
+	together.panel=""
+	together.quiet=0.
+	together.kiss_wait=0.
+	c.voice.silence()
+	wait=0.
+	queued=""
+	silence=maxf(silence,18.)
+	next_action=maxf(next_action,14.)
+	phone_delay=maxf(phone_delay,9.)
+	chat_delay=maxf(chat_delay,9.)
+
+func pair_input(c,code:int):
+	if code==2:
+		c.close_home()
+		return
+	if together.quiet>0.:
+		if code in [0,3,7]: end_pair(c)
+		return
+	match together.panel:
+		"question":
+			if code==7:
+				end_pair(c)
+			elif code in [0,3]:
+				var branch:="a" if code==0 else "b"
+				c.voice.silence()
+				together.remember(memory,together.cursor,branch)
+				together.panel="reply"
+				if together.cursor==5: together.date=0 if branch=="a" else 1
+				if together.cursor==15 or (together.cursor==2 and branch=="a"): together.date=2
+				if together.cursor==4: together.date=4
+				say(c,"us_%d_%s"%[together.cursor,branch])
+		"reply":
+			if code==3: end_pair(c)
+			elif code in [0,7]:
+				c.voice.silence()
+				if code==7: together.panel="dates"
+				else: together.open(memory)
+		_:
+			if code==3: end_pair(c)
+			elif code==7: together.cycle(memory)
+			elif code in [4,5,8,9]: together.scroll(memory,1 if code in [4,9] else -1)
+			elif code==0 and together.panel=="topics":
+				together.panel="question"
+				say(c,"us_%d_q"%together.cursor)
+			elif code==0 and together.panel=="dates":
+				end_pair(c)
+				together.choose_date(memory)
+				match together.date:
+					0:
+						invite_time=6.
+						if mode==0: approach.invite()
+						say(c,"gentle")
+					1:
+						together.quiet=60.
+						say(c,"us_pause")
+					2:
+						if mode==0: dance()
+						else:
+							routine.preview("stand")
+							start_activity(c)
+							routine.after_walk="dance"
+							routine.remaining=1.2
+					4:
+						actor.motion.life.duration=0.
+						together.kiss_wait=10.
+						together.quiet=10.
+					3:
+						routine.preview("book")
+						start_activity(c)
+
 func input(c,code:int):
+	if together.panel!="" or together.quiet>0.:
+		pair_input(c,code)
+		return
+	if browsing and code==7 and not travel and mode!=4:
+		if actor.motion.life.touch.active or actor.motion.life.study.index>=0: return
+		c.voice.silence()
+		room_breath.stop()
+		browsing=false
+		queued=""
+		wait=0.
+		together.open(memory)
+		return
 	if not travel and routine.action!="":
 		if code==0:
 			start_activity(c)
@@ -502,7 +586,9 @@ func tick(c,dt:float):
 			var eye:Camera3D=c.get_viewport().get_camera_3d()
 			move_viewer(c,eye,dt)
 			study.observe(actor,eye.global_position,-eye.global_basis.z,dt)
+		var finale:bool=study.routine>=0 and study.part==4
 		caption.text=study.tick(actor,dt)
+		if finale and study.leaving: memory.record("dance_done")
 		var phase:float=actor.motion.breath_phase
 		if phase>=0. and c.history.sound_on():
 			var half:=int(phase>=.5)
@@ -522,6 +608,14 @@ func tick(c,dt:float):
 		return
 	var life=actor.motion.life
 	var cam:Camera3D=c.get_viewport().get_camera_3d()
+	if together.panel!="":
+		life.occupied=false
+		life.reading=false
+		life.attention=Vector3.INF
+		c.voice.follow(dt,actor,"",false,c.history.voice_on())
+		actor.apply_pose(0,0.,0,dt)
+		caption.text=together.caption(memory,status)
+		return
 	clock+=dt
 	wait-=dt
 	silence-=dt
@@ -540,7 +634,10 @@ func tick(c,dt:float):
 				points[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
 				closed[i]=c.player_hands.closed[i]
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
-		if life.touch.response!="" and mode!=4 and cool<=0.:
+		if life.touch.response!="" and together.quiet>0.:
+			memory.record(life.touch.response)
+			life.mood=memory.mood
+		if life.touch.response!="" and mode!=4 and cool<=0. and together.quiet<=0.:
 			proposal=""
 			if life.touch.hugging or life.touch.caress>0.: props.clear()
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
@@ -578,6 +675,26 @@ func tick(c,dt:float):
 		"ask": say(c,"phone_ask")
 		"tell": say(c,"memo_%d_a"%phone.id)
 	if phone.gaze.is_finite(): life.attention=phone.gaze
+	if together.quiet>0.:
+		life.occupied=false
+		life.reading=false
+		together.quiet=maxf(0.,together.quiet-dt)
+		if together.kiss_wait>0.:
+			together.kiss_wait=maxf(0.,together.kiss_wait-dt)
+			if senses.visible and not life.touch.active and not life.tired and life.mood>-.15 and life.duration<=0. and life.beat<0.:
+				life.sequence+=posmod(-life.sequence,3)
+				life.cooldown=0.
+				life.contact=.69
+			if life.beat>0. and life.sequence%3==0:
+				together.kiss_wait=0.
+				together.quiet=4.
+		c.voice.follow(dt,actor,"",false,c.history.voice_on())
+		actor.apply_pose(0,0.,0,dt)
+		if together.kiss_wait>0.:
+			caption.text="Давай чуть позже    Y  Закончить" if life.tired or life.mood<=-.15 else "Посмотри на Бланш    Y  Закончить"
+		elif together.date==4: caption.text=""
+		else: caption.text=(status if wait>0. else "")+"\nТихая минута    Y  Закончить" if together.quiet>0. else ""
+		return
 	if mode!=4 and not c.voice.talking and phone.phase=="":
 		phone_delay-=dt
 		chat_delay-=dt
@@ -605,7 +722,7 @@ func tick(c,dt:float):
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
 	update_routine(c,life,dt)
-	if travel: return
+	if travel or study.index>=0: return
 	if not c.voice.talking:
 		if queued!="": say(c,queued)
 		elif phone.phase!="": pass
@@ -619,7 +736,13 @@ func tick(c,dt:float):
 		elif invite_time>0. or approach.phase>0. or approach.weight>0.: pass
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
 			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
-			if recall!="":
+			var personal:=together.due(memory) if senses.visible and not senses.close and interrupted=="" and props.stage=="" else ""
+			if personal!="" and (recall=="" or memory.visits%2==0):
+				together.consume(memory,personal)
+				say(c,personal)
+				phone_delay=maxf(phone_delay,18.)
+				next_action=maxf(next_action,15.)
+			elif recall!="":
 				memory.consume_line(recall)
 				say(c,recall)
 				phone_delay=maxf(phone_delay,18.)
@@ -654,6 +777,14 @@ func tick(c,dt:float):
 						and invite_time<=0. and life.reach_out<.01 and life.duration<=0.
 						and not life.tired and not life.speaking and launch<0.):
 					dance()
+					return
+				elif (not together.suggested and memory.visits>=2 and memory.mood>.14
+						and interrupted=="" and props.stage=="" and memory.shared.size()<together.STORIES.size()):
+					room_breath.stop()
+					together.suggested=true
+					together.open(memory)
+					together.panel="question"
+					say(c,"us_%d_q"%together.cursor)
 					return
 				elif memory.mood<-.34 and randf()<.42: say(c,"quiet")
 				elif mode==2 and randf()<.49: props.soda(memory.drink,false)
@@ -709,14 +840,15 @@ func tick(c,dt:float):
 	if phone.friend_id>=0:
 		prompt="Y  Отложить" if phone.phase in ["compose","inbox","record"] else ""
 	if phone.phase=="news": prompt="A  Расскажи    Y  Потом"
-	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›    A  Спросить    Y  Закрыть"
+	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›   A  Спросить   R3 / D  Вдвоём   Y  Закрыть"
 	if interrupted!="": prompt="A  Продолжить"
 	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
+	if browsing: help=prompt
 	if invite_time>0.: help="Y  Отменить объятие    B / X  Выход"
 	elif approach.phase>0.: help="B / X  Выход"
-	elif mode==0: help+="    L хват / P  Позы"
+	elif mode==0 and not browsing: help+="    L хват / P  Позы"
 	var info:=invite_time>0. or phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if routine.action!="": caption.text=routine.hint()
@@ -797,6 +929,7 @@ func answer(c,choice:int):
 		story_id=-1
 		tension=0
 	elif choice==0:
+		memory.record("story_listened",str(story_id))
 		tension=0
 		plan("memo_%d_b"%story_id,randf_range(.28,.67))
 		story_id=-1
@@ -830,7 +963,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	if mode in [1,2] and senses.close:
 		life.startle=maxf(life.startle,.36)
 	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
-	if mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (phone.phase=="" and story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
+	if together.quiet<=0. and mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (phone.phase=="" and story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
 		if alert=="space" and c.voice.talking and phone.friend_id<0:
 			interrupted=last_event
 			c.voice.silence()
@@ -839,7 +972,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	if c.active:
 		var axis:float=c.left_hand.get_vector2("primary").x
 		if absf(axis)<.28: stick_ready=true
-		if stick_ready and absf(axis)>.7 and invite_time<=0. and approach.phase==0.:
+		if together.quiet<=0. and stick_ready and absf(axis)>.7 and invite_time<=0. and approach.phase==0.:
 			browse(1 if axis>0. else -1)
 			stick_ready=false
 	for i in range(4): c.motion_audio.lock[i]=maxf(0.,c.motion_audio.lock[i]-dt)

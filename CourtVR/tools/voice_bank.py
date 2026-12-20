@@ -24,7 +24,7 @@ def lessons():
 
 home = re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M)
 clips = [(f"{group}{i}", text) for group, lines in home for i,text in enumerate(json.loads(lines))]
-assert len(clips) == 836
+assert len(clips) == 960
 clips.extend(lessons())
 for key, text in clips:
     target = dest / f"{key}.wav"
@@ -38,4 +38,4 @@ for key, text in clips:
             f.writeframes(pcm)
     count += 1
 print("BANK_OK", count, flush=True)
-assert count == len(clips) and count == 1132
+assert count == len(clips) and count == 1256

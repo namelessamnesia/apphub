@@ -20,6 +20,8 @@ var last_time:=0
 var decks:={}
 var last:={}
 # One outstanding decision per post. A new answer supersedes the old one.
+var shared:={}
+var moments:={}
 var followups:={}
 var recalled_visit:=-1
 var friends:=preload("res://BlancheFriends.gd").new()
@@ -57,10 +59,11 @@ func restore():
 	place=clampi(place,0,4)
 
 func fields()->Array:
-	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last","followups","recalled_visit"]
+	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last","followups","recalled_visit","shared","moments"]
 
 func record(kind:String,detail:String=""):
 	last_time=int(Time.get_unix_time_from_system())
+	preload("res://BlancheTogether.gd").note(self,kind)
 	seen[kind]=int(seen.get(kind,0))+1
 	if kind in ["hug","both","hold","comfort","cheek","linger"]:
 		affection+=1
@@ -92,6 +95,8 @@ func suggest(mode:int)->String:
 	for key in options:
 		var weight:=randf()
 		if key==last_proposal: weight-=2.
+		if key=="invite_hug" and mood>.1 and seen.get("hug",0)>=2: weight+=.26
+		if key=="invite_soda" and seen.get("take",0)>=2: weight+=.19
 		if key=="invite_hug" and mood<-.25: weight+=1.
 		if key=="invite_read" and page>0: weight+=.21
 		if key=="invite_soda" and mode==2: weight+=.45

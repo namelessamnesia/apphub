@@ -31,6 +31,11 @@ static func pick(memory,topic:int)->int:
 	return id
 
 static func tone(key:String)->String:
+	if key.begins_with("us_"):
+		var id_text:=key.get_slice("_",1)
+		if id_text in ["7","14","15","dance"]: return "fun"
+		if id_text in ["3","6","8"]: return "think"
+		return "soft"
 	if key.begins_with("memo_"):
 		return INDEX[int(key.get_slice("_",1))][1]
 	if key in ["guard","pause","hard","habit_low"]: return "sad"
