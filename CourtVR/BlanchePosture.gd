@@ -8,6 +8,7 @@ const POSES=[
 	Vector4(-.34,-.83,.11,.82),
 	Vector4(.05,.43,.63,.68)
 ]
+var idle:=preload("res://BlancheIdle.gd").new()
 var mode:=-1
 var index:=0
 var remaining:=0.
@@ -27,6 +28,7 @@ var gesture_size:=0.
 func advance(life,dt:float):
 	var d:=clampf(dt,0.,.08)
 	if mode!=life.home_pose:
+		idle.reset()
 		mode=life.home_pose
 		index=0
 		remaining=2.4
@@ -41,6 +43,7 @@ func advance(life,dt:float):
 	var busy:bool=life.occupied or life.touch.active or life.reach_out>.05 or life.startle>.15
 	var quiet:bool=life.mood<-.22 or life.tired
 	var talking:bool=life.speaking or life.duration>0.
+	idle.tick(life,d,busy,talking or beat>.04)
 	energy=lerpf(energy,.25 if night else (.64 if quiet else 1.),1.-exp(-d*2.))
 	still=lerpf(still,1. if busy else 0.,1.-exp(-d*5.))
 	remaining-=d if not busy else 0.
@@ -73,7 +76,8 @@ func advance(life,dt:float):
 func pose(rig,life,dt:float):
 	advance(life,dt)
 	var amp:=energy*(1.-.76*still)
-	var support:=base.x*amp
+	var support:=base.x*amp+.21*idle.facing
+	if idle.kind==idle.HIP: support=lerpf(support,.78*idle.side,idle.amount)
 	var lean:=torso.y*amp
 	var turn:=torso.x*amp
 	var inhale:float=-cos(life.breath_phase*TAU)
@@ -100,6 +104,8 @@ func pose(rig,life,dt:float):
 	if not lying and not life.occupied:
 		pitch+=.115*life.face_cues.pose.z
 		yaw+=life.face_cues.pose.x*.29
+	yaw+=idle.facing*(.23 if sitting else .32)
+	if idle.kind==idle.HAIR: roll+=.047*idle.side*idle.amount
 	var spine:=Quaternion.from_euler(Vector3(pitch*.52,yaw*.38,roll*.42))
 	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
 	var neck:=Quaternion.from_euler(Vector3(pitch*.38,yaw*.42,-roll*.55))
@@ -147,6 +153,14 @@ func pose(rig,life,dt:float):
 			var spread:=.118 if gesture_kind=="wide" and not lying else .045
 			wrist+=Vector3(spread*s*accent,.118*accent,.088*accent)
 		var rot:=Quaternion.from_euler(Vector3(angle-.58*accent,-s*(.23*lift+.31*accent),s*.14*lift))
+		if idle.amount>0. and s==idle.side:
+			var weight:=idle.amount
+			wrist=wrist.lerp(idle.goal(rig),weight)
+			var arc:=sin(PI*weight)
+			wrist+=Vector3(.104*s,.015,.155)*arc
+			pole=pole.lerp(Vector3(.86*s,-.64,.12),weight)
+			var bend:=-1.12 if idle.kind==idle.HIP else -2.82 if idle.kind==idle.WAVE else -2.36
+			rot=rot.slerp(Quaternion.from_euler(Vector3(bend,-.4*s,.25*s)),weight)
 		if life.stretch>0.:
 			wrist=wrist.lerp(hips+Vector3(.29*s,1.01,.16),life.stretch)
 			wrist.x+=s*.23*sin(PI*life.stretch)

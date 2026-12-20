@@ -36,6 +36,7 @@ var dance_delay:=0.
 var next_dance:=0
 
 func dance():
+	actor.motion.life.posture.idle.reset()
 	actor.motion.life.study.start_dance(actor,next_dance)
 	next_dance=1-next_dance
 	dance_delay=150.
@@ -303,6 +304,7 @@ func input(c,code:int):
 		if code==10 and phone.phase=="" and props.stage in ["","down"] and not actor.motion.life.touch.active:
 			c.voice.silence()
 			room_breath.stop()
+			actor.motion.life.posture.idle.reset()
 			study.select(actor,0)
 			return
 	if travel:
@@ -488,6 +490,7 @@ func tick(c,dt:float):
 			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
 	signals(c,dt,cam,viewer,points)
+	life.posture.idle.observe(viewer,senses.visible,points,closed,dt)
 	if (life.touch.active or (phone.friend_id>=0 and senses.close)) and phone.phase!="":
 		if phone.phase=="record" and last_event.begins_with("friend_voice_"): c.voice.silence()
 		if phone.phase=="read": story_id=-1
