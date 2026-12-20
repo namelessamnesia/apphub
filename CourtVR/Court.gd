@@ -914,6 +914,7 @@ func photos():
 		await RenderingServer.frame_post_draw
 		var proof:Image=get_viewport().get_texture().get_image()
 		proof.resize(880,550)
+		var jpeg:=Marshalls.raw_to_base64(proof.save_jpg_to_buffer(.94))
 		for n in range(0,jpeg.length(),3000): print("LIFE%d "%shot_index+jpeg.substr(n,3000))
 	# Sample new exercise families in the same renderer used for the other previews.
 	live_coach=2
