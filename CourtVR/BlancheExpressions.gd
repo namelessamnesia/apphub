@@ -275,6 +275,14 @@ func choose(event:String,life)->int:
 	if event.begins_with("visitor_"):
 		return 33 if int(event.get_slice("_",1)) in [5,6,7] else 14
 	if event.begins_with("ball_"): return 16 if event=="ball_miss" else 12
+	if event.begins_with("advice_"):
+		var stage:=event.get_slice("_",2)
+		if stage=="ask": return 47 if not low else 4
+		if stage in ["ra","rb"]:
+			var story_id:=int(event.get_slice("_",1))
+			if story_id in [8,74]: return 19 if not low else 16
+			return 14 if stage=="ra" else 16
+		return 4 if low else (12 if close else 10)
 	if event.begins_with("us_"):
 		if event in ["us_pause","us_quiet","us_night"]: return 15 if not low else 4
 		var part:=event.get_slice("_",1)

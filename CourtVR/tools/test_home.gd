@@ -266,6 +266,7 @@ func test():
 			assert(key=="memo_%d_%s_return"%[id,branch])
 			memory.consume_line(key)
 			assert(memory.due_line()=="")
+	check_advice(c,h,deck)
 	h.phone_delay=60.
 	for m in range(5):
 		h.switch(c,m)
@@ -542,7 +543,73 @@ func check_cues(h,deck):
 	life.asleep=was_asleep
 	print("EXPRESSIONS_OK ",seen.size())
 
+func check_advice(c,h,deck):
+	var m=preload("res://BlancheMemory.gd").new()
+	m.enabled=false
+	for id in m.ADVICE:
+		assert(m.advice_question("memo_%d_a"%id)=="")
+		for suffix in ["ask","a","b","ra","rb"]:
+			assert(deck.LINES.has("advice_%d_%s"%[id,suffix]))
+		for branch in ["a","b"]:
+			m.advise(id,branch)
+			assert(m.due_advice()=="")
+			m.visits+=1
+			var expected:="advice_%d_r%s"%[id,branch]
+			assert(m.due_advice()==expected)
+			m.finish_advice(expected)
+			assert(m.due_advice()=="")
+	m.advise(6,"a")
+	m.advise(74,"b")
+	m.advise(6,"b")
+	var cfg:=ConfigFile.new()
+	for field in m.fields(): cfg.set_value("life",field,m.get(field))
+	var saved:=ConfigFile.new()
+	assert(saved.parse(cfg.encode_to_text())==OK)
+	for field in m.fields(): m.set(field,saved.get_value("life",field))
+	m.visits+=1
+	assert(m.due_advice()=="advice_74_rb")
+	m.finish_advice("advice_74_rb")
+	assert(m.due_advice()=="")
+	m.visits+=1
+	assert(m.due_advice()=="advice_6_rb")
+	h.switch(c,0)
+	h.say(c,"memo_38_b")
+	h.wait=-1.
+	h.tick(c,.04)
+	assert(h.proposal=="advice_38_ask" and "Встать в круг" in h.caption.text)
+	h.input(c,3)
+	assert(h.last_event=="advice_38_b" and h.memory.due_advice()=="")
+	h.memory.visits+=1
+	h.switch(c,4)
+	h.clock=10.
+	h.wait=-1.
+	h.tick(c,.04)
+	assert(h.memory.due_advice()=="advice_38_rb")
+	for attempt in 2:
+		h.switch(c,0)
+		h.memory.mood=.4
+		h.actor.motion.life.mood=.4
+		h.clock=10.
+		h.wait=-1.
+		h.tick(c,.04)
+		assert(h.last_event=="advice_38_rb",h.last_event)
+		assert(h.memory.due_advice()=="advice_38_rb")
+	h.wait=-1.
+	h.tick(c,.04)
+	assert(h.memory.due_advice()=="" and h.memory.advice["38"].branch=="b")
+	h.say(c,"memo_38_b")
+	h.wait=-1.
+	h.tick(c,.04)
+	assert("Поменять ряды ✓" in h.caption.text)
+	h.pending=-1.
+	h.tick(c,.04)
+	assert(h.proposal=="" and h.memory.advice["38"].branch=="b" and not h.memory.advice["38"].pending)
+	print("ADVICE_OK")
+
 func check_routes():
+	var lag:=0.
+	var turn:=0.
+	var load_gap:=0.
 	var Travel=preload("res://BlancheTravel.gd")
 	for house in range(2):
 		for a in range(5):
@@ -557,6 +624,11 @@ func check_routes():
 					walk.elapsed=minf(walk.duration,i/30.)
 					walk.sample()
 					assert(walk.frame.is_finite())
+					lag=maxf(lag,absf(walk.wrist_lag))
+					turn=maxf(turn,absf(walk.turn))
+					load_gap=maxf(load_gap,walk.palm_load[0]-walk.palm_load[1])
+					assert(absf(walk.bank)<=absf(walk.turn) and absf(walk.turn)<=.761)
+					if walk.stride==0.: assert(walk.wrist_lag==0. and walk.turn==0.)
 					if not walk.direct and walk.elapsed>=walk.rise_time(a) and walk.elapsed<walk.duration-walk.rise_time(b):
 						var planted:Vector3=walk.frame*walk.feet[1-walk.last_step%2]
 						if last==walk.last_step: assert(anchor.distance_to(planted)<.0001)
@@ -585,8 +657,18 @@ func check_routes():
 	crossing.steps.assign([crossing.frame,crossing.frame.translated(Vector3(.3,0,0))])
 	var close:=Vector3(.36,1.6,0)
 	assert(crossing.speed_for(close)==0.)
+	for hz in [36,72,90]:
+		var dt:=1./float(hz)
+		assert(crossing.pace_for(close,dt)==0.)
+		var speed:=0.
+		for i in range(hz/2):
+			var next:float=crossing.pace_for(Vector3(-.36,1.6,0),dt)
+			assert(next>=speed and next-speed<=dt*2.81)
+			speed=next
+		assert(speed==1.)
 	assert(crossing.speed_for(Vector3(-.36,1.6,0))==1.)
 	for at in [crossing.cut,crossing.landing_time]:
 		crossing.elapsed=at
 		assert(crossing.speed_for(close)==1.)
+	assert(lag>.9 and turn>.5 and load_gap>.2)
 	print("ROUTES_OK 40 DETOURS_OK 18")

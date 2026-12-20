@@ -24,6 +24,11 @@ var roll:=0.
 var stride:=0.
 var sway:=0.
 var swing:=0.
+var wrist_lag:=0.
+var turn:=0.
+var bank:=0.
+var palm_load:=[0.,0.]
+var walking_speed:=1.
 var sit:=0.
 var lie:=0.
 var brace:=0.
@@ -195,8 +200,13 @@ func rise(m:int,t:float):
 		var fold:=r+s*.067*sin(PI*r)
 		feet[i]=tucked.lerp(frame.affine_inverse()*goal,fold)+Vector3(.037*s,.16,.17)*sin(PI*fold)
 		rotations[i]=Quaternion.IDENTITY
-	sway=0.
+		# The left hand takes the load first and releases last.
+		palm_load[i]=r*(1.-smoothstep(.12+.045*s,.48+.045*s,u)) if m!=0 else 0.
+	sway=.24*brace*sin(PI*u)
 	swing=0.
+	wrist_lag=0.
+	turn=0.
+	bank=0.
 
 const STOP_RADIUS:=.45
 const DETOUR:=.56
@@ -221,8 +231,18 @@ func speed_for(eye:Vector3)->float:
 	if absf(ahead.normalized().cross(offset).y)>=STOP_RADIUS: return 1.
 	return smoothstep(STOP_RADIUS,.88,offset.length())
 
+# Stop immediately for a crossing player. Build speed back up without a sudden full stride.
+func pace_for(eye:Vector3,dt:float)->float:
+	var limit:=speed_for(eye)
+	if station_distance()<=FADE_TIME:
+		walking_speed=1.
+	else:
+		walking_speed=minf(limit,walking_speed+dt*2.8)
+	return walking_speed
+
 func walk(seconds:float):
 	pressure=0.
+	palm_load.fill(0.)
 	var k:=clampi(beats.bsearch(seconds,false)-1,0,steps.size()-2)
 	var f:=clampf((seconds-beats[k])/(beats[k+1]-beats[k]),0.,1.)
 	var t:=k+f
@@ -250,6 +270,11 @@ func walk(seconds:float):
 	var rise:=lerpf(support.origin.y-prev.origin.y,next.origin.y-support.origin.y,f)
 	incline=clampf(rise*5.,-1.,1.)
 	stride=smoothstep(0.,1.4,t)*smoothstep(0.,1.4,steps.size()-1-t)
+	# Eyes lead the shoulders. Lean only when moving through a turn, not during a pivot.
+	var distance:=lerpf(prev.origin.distance_to(support.origin),support.origin.distance_to(next.origin),f)
+	var reach:=clampf(distance/.355,.14,1.)
+	turn=head_lead*stride
+	bank=turn*smoothstep(.035,.34,distance)
 	weight=arc*arc
 	roll=weight*(.26-.42*f)*step_size
 	# Raise the toes before the next riser, delay lowering on descent.
@@ -259,10 +284,15 @@ func walk(seconds:float):
 		var foot:=moving if i==side else support
 		var rel:=frame.affine_inverse()*foot
 		feet[i]=rel*Vector3(.123 if i==0 else -.123,.124,-.036)
+		# A small outward arc clears the supporting leg, ending at the exact footprint.
+		if i==side:
+			feet[i].x+=(1. if i==0 else -1.)*weight*stride*(.012*reach+.021*absf(turn))
 		rotations[i]=rel.basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,roll if i==side else 0.)
-	sway=(1. if side==1 else -1.)*arc*(1.+.14*cos(PI*f))
-	var amplitude:=lerpf(prev.origin.distance_to(support.origin),support.origin.distance_to(next.origin),f)
-	swing=(1. if side==0 else -1.)*cos(PI*f)*stride*clampf(amplitude/.355,.14,1.)
+	# Reduce sway on short shuffles. Wrists trail the upper arm by about 40 ms.
+	var sign_side:=1. if side==0 else -1.
+	sway=-sign_side*arc*(.72+.28*reach)+.31*bank
+	wrist_lag=sign_side*sin(PI*f)*stride*reach
+	swing=sign_side*cos(PI*f)*stride*reach
 	sit=0.
 	lie=0.
 	brace=0.
@@ -290,14 +320,14 @@ func pose(rig):
 	lower+=stride*(.011+.009*(1.-weight))
 	var h:=Vector3(sway*.034,.934-.399*sit-.016*brace-minf(.265,lower)*(1.-sit-lie),-.016)
 	var pitch:=.45*brace+.08*sit+.21*sin(PI*lie)+stride*(.055+.11*maxf(0.,incline))
-	var chest:=Quaternion.from_euler(Vector3(pitch,-.105*swing,-.042*sway))
+	var chest:=Quaternion.from_euler(Vector3(pitch,-.105*swing+.27*turn,-.042*sway-.066*bank))
 	var original:Vector3=rig.point("Hips")
 	var points:={}
 	for bone in ["LHand","RHand","LFoot","RFoot"]: points[bone]=rig.point(bone)
 	var sk:Skeleton3D=rig.skeleton
 	var spine:=sk.get_bone_global_pose(rig.bones.Spine).basis.get_rotation_quaternion()
 	var upper:=sk.get_bone_global_pose(rig.bones.Chest).basis.get_rotation_quaternion()
-	rig.setup_body(original.lerp(h,blend),Quaternion.from_euler(Vector3(0.,.056*swing,.019*sway)*blend),spine.slerp(q.slerp(chest,.65),blend),upper.slerp(chest,blend),q.slerp(chest,.23*blend))
+	rig.setup_body(original.lerp(h,blend),Quaternion.from_euler(Vector3(0.,.056*swing+.085*turn,.019*sway)*blend),spine.slerp(q.slerp(chest,.65),blend),upper.slerp(chest,blend),q.slerp(chest,.23*blend))
 	rig.targets.clear()
 	rig.toe_targets.clear()
 	for i in range(2):
@@ -306,13 +336,16 @@ func pose(rig):
 		var pole:=Vector3(.12*s,sit,1)
 		rig.ankle_ik(side,points[side+"Foot"].lerp(feet[i],blend),rotations[i],pole,false)
 		var hand:=Vector3(.245*s,.952+.036*swing*swing+.025*stride,.058+.143*swing*s)
+		hand.x+=s*(.032*absf(turn)+.021*maxf(0.,-incline)*stride)
+		hand.y+=.014*wrist_lag*swing
+		hand.z+=s*(.042*wrist_lag-.059*turn)
 		hand.z+=.026*stride+.035*maxf(0.,incline)
 		hand=hand.lerp(Vector3(.198*s,.636,.174),sit)
 		hand=hand.lerp(Vector3(.09*s,1.21+.075*s,.24),lie)
 		hand+=Vector3(.033*s,-.093,.059)*brace
-		hand=hand.lerp(seat_relative*Vector3(.237*s,.577,.093),pressure)
+		hand=hand.lerp(seat_relative*Vector3(.237*s,.577,.093),palm_load[i])
 		var current:=sk.get_bone_global_pose(rig.bones[side+"Hand"]).basis.get_rotation_quaternion()
-		rig.wrist_ik(side,points[side+"Hand"].lerp(hand,blend),Vector3(.54*s,-1,-.33),current.slerp(Quaternion(Vector3.RIGHT,-.13-.27*stride-.23*swing*s-1.2*sit-1.79*lie-.19*pressure),blend))
+		rig.wrist_ik(side,points[side+"Hand"].lerp(hand,blend),Vector3(.54*s,-1,-.33),current.slerp(Quaternion(Vector3.RIGHT,-.13-.27*stride-.23*swing*s-1.2*sit-1.79*lie-.19*palm_load[i]-.077*wrist_lag*s),blend))
 
 # Work in house coordinates. Leave stairs, pivots and the furniture anchors fixed.
 static func around(a:Vector3,b:Vector3,blocker:Vector3)->Array:

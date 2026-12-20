@@ -2,6 +2,16 @@ extends RefCounted
 const Store=preload("res://SafeConfig.gd")
 const SAVE="user://blanche_home.cfg"
 const EVENTS="user://blanche_events.jsonl"
+const ADVICE={
+	6:["Рисунок", "Показать как есть", "Нарисовать заново"],
+	8:["Забег", "Позвать Ирис", "Бежать одной"],
+	36:["Семинар", "Дать тишину", "Задать вопрос"],
+	38:["Тренировка", "Встать в круг", "Поменять ряды"],
+	74:["Киновечер", "Снять папу", "Позвать Нору"],
+	76:["Кинопоказ", "Смотреть без звука", "Обсудить с Норой"],
+	95:["Кардиган", "Отдать в ремонт", "Заштопать самой"],
+	96:["Билеты", "Оставить в кармане", "Вклеить в альбом"],
+}
 var topic:=0
 var day:=""
 var visits:=0
@@ -60,7 +70,7 @@ func restore():
 	place=clampi(place,0,4)
 
 func fields()->Array:
-	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last","followups","recalled_visit","shared","moments"]
+	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last","followups","recalled_visit","shared","moments","advice","advice_visit"]
 
 func record(kind:String,detail:String=""):
 	last_time=int(Time.get_unix_time_from_system())
@@ -137,3 +147,37 @@ func deferred_news()->String:
 func heard_news(key:String):
 	var items=moments.get("news_queue",[])
 	if items is Array: items.erase(key)
+
+# One durable decision per story. Keep the answer after the follow-up was heard.
+var advice:={}
+var advice_visit:=-1
+
+func advice_question(event:String)->String:
+	if not event.begins_with("memo_") or not event.ends_with("_b"): return ""
+	var id:=int(event.get_slice("_",1))
+	if not ADVICE.has(id): return ""
+	return "advice_%d_ask"%id
+
+func advise(id:int,branch:String):
+	if not ADVICE.has(id) or branch not in ["a","b"]: return
+	advice[str(id)]={"branch":branch,"visit":visits,"pending":true,"order":int(seen.get("advice_choice",0))+1}
+	record("advice_choice",str(id)+branch)
+
+func due_advice()->String:
+	if advice_visit==visits: return ""
+	var oldest:=2147483647
+	var result:=""
+	for id in ADVICE:
+		var entry=advice.get(str(id))
+		if not entry is Dictionary or entry.get("pending")!=true: continue
+		if typeof(entry.get("visit"))!=TYPE_INT or entry.visit>=visits: continue
+		if typeof(entry.get("order"))!=TYPE_INT or entry.order>=oldest or entry.get("branch") not in ["a","b"]: continue
+		oldest=entry.order
+		result="advice_%d_r%s"%[id,entry.branch]
+	return result
+
+func finish_advice(event:String):
+	if event=="" or event!=due_advice(): return
+	advice[event.get_slice("_",1)].pending=false
+	advice_visit=visits
+	record("advice_heard",event)

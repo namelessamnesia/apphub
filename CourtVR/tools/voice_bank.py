@@ -24,7 +24,7 @@ def lessons():
 
 home = re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M)
 clips = [(f"{group}{i}", text) for group, lines in home for i,text in enumerate(json.loads(lines))]
-assert len(clips) == 1047
+assert len(clips) == 1087
 guests = json.loads(Path("HomeVisitors.gd").read_text().split("const CHAT=")[1].split("const RETURN=")[0])
 speakers = {}
 for i, row in enumerate(guests):
@@ -65,4 +65,4 @@ for key, text in clips:
             f.writeframes(pcm)
     count += 1
 print("BANK_OK", count, flush=True)
-assert count == len(clips) and count == 1373
+assert count == len(clips) and count == 1413

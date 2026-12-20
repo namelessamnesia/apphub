@@ -24,6 +24,8 @@ var memory:=preload("res://BlancheMemory.gd").new()
 var props:=preload("res://HomeProps.gd").new()
 var house:Node3D
 var proposal:=""
+var advice_playing:=""
+var recall_pause:=0.
 var pending:=0.
 var height:=0.
 var launch:=-1.
@@ -149,7 +151,7 @@ func move_to(c,index:int,automatic:bool=false):
 func advance_walk(c,dt:float):
 	var pace:=1.
 	if c.active:
-		pace=travel.speed_for(house.to_local(c.get_viewport().get_camera_3d().global_position))
+		pace=travel.pace_for(house.to_local(c.get_viewport().get_camera_3d().global_position),dt)
 		caption.text=("Пропусти меня, пожалуйста.    " if pace<.05 else "")+"A  Пропустить переход    B / X  Выход"
 	travel.elapsed=minf(travel.duration,travel.elapsed+dt*pace)
 	var distance:=travel.station_distance()
@@ -246,6 +248,7 @@ func place_view(c,eye:Vector3,yaw:float):
 
 func switch(c,index:int):
 	phone.close()
+	advice_playing=""
 	var first:=mode<0
 	browsing=false
 	interrupted=""
@@ -319,6 +322,13 @@ func say(c,event:String):
 		return
 	queued=""
 	last_event=event
+	advice_playing=""
+	if event.begins_with("advice_"):
+		if event.ends_with("_ask"):
+			proposal=event
+			pending=22.
+		elif event.get_slice("_",2) in ["ra","rb"]:
+			advice_playing=event
 	var cues=actor.motion.life.face_cues
 	cues.history=memory
 	cues.story=story_id
@@ -676,6 +686,13 @@ func input(c,code:int):
 		elif proposal!="":
 			var chosen:=proposal
 			proposal=""
+			if chosen.begins_with("advice_"):
+				var id:=int(chosen.get_slice("_",1))
+				var branch:="a" if code==0 else "b"
+				memory.advise(id,branch)
+				c.voice.silence()
+				say(c,"advice_%d_%s"%[id,branch])
+				return
 			if chosen.begins_with("news_"):
 				c.voice.silence()
 				if code==0:
@@ -877,6 +894,7 @@ func tick(c,dt:float):
 	wait-=dt
 	silence-=dt
 	pending-=dt
+	recall_pause=maxf(0.,recall_pause-dt)
 	invite_time-=dt
 	next_action-=dt
 	dance_delay=maxf(0.,dance_delay-dt)
@@ -995,6 +1013,22 @@ func tick(c,dt:float):
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
 	if mode==0: balls.cooldown-=dt
+	# Keep the outcome pending if the player leaves or interrupts before it finishes.
+	if advice_playing!="" and interrupted=="" and not c.voice.talking and wait<=0.:
+		memory.finish_advice(advice_playing)
+		recall_pause=22.
+		advice_playing=""
+	if available and not c.voice.talking and wait<=0. and not life.touch.active and queued=="" and pending_line=="" and not senses.close:
+		var question:=memory.advice_question(last_event)
+		var outcome:=memory.due_advice() if recall_pause<=0. and clock>9. and senses.visible and life.mood>-.25 else ""
+		if question!="":
+			say(c,question)
+			available=false
+		elif outcome!="":
+			say(c,outcome)
+			phone_delay=maxf(phone_delay,18.)
+			next_action=maxf(next_action,15.)
+			available=false
 	var visitor_id:=visitors.due(memory,mode,dt,available and not life.touch.active and senses.visible and not senses.close and not c.voice.talking and wait<=0. and phone.phase=="" and memory.due_line()=="" and together.due(memory)=="",available)
 	if visitor_id>=0:
 		if visitor_id in [5,6,7]: start_alarm(c,visitor_id)
@@ -1014,16 +1048,18 @@ func tick(c,dt:float):
 		elif routine.action!="" or routine.after_walk!="": pass
 		elif invite_time>0. or approach.phase>0. or approach.weight>0.: pass
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
-			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
-			var personal:=together.due(memory) if senses.visible and not senses.close and interrupted=="" and props.stage=="" else ""
+			var recall:=memory.due_line() if recall_pause<=0. and senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
+			var personal:=together.due(memory) if recall_pause<=0. and senses.visible and not senses.close and interrupted=="" and props.stage=="" else ""
 			if interrupted.begins_with("memo_") and senses.visible and not senses.close and clock>9.:
 				say(c,interrupted)
 			elif personal!="" and (recall=="" or memory.visits%2==0):
+				if memory.due_advice()!="": recall_pause=22.
 				together.consume(memory,personal)
 				say(c,personal)
 				phone_delay=maxf(phone_delay,18.)
 				next_action=maxf(next_action,15.)
 			elif recall!="":
+				if memory.due_advice()!="": recall_pause=22.
 				memory.consume_line(recall)
 				say(c,recall)
 				phone_delay=maxf(phone_delay,18.)
@@ -1124,6 +1160,12 @@ func tick(c,dt:float):
 	if conversation=="story": prompt="A  Выслушать    Y  Пошутить"
 	if conversation=="drink": prompt="A  Пепси    Y  Кола"
 	if proposal!="": prompt="A  Давай    Y  Позже"
+	if proposal.begins_with("advice_"):
+		var key:=proposal.get_slice("_",1)
+		var choices:Array=memory.ADVICE[int(key)]
+		var prior=memory.advice.get(key,{})
+		var branch:String=str(prior.get("branch","")) if prior is Dictionary else ""
+		prompt="%s    A  %s%s    Y  %s%s"%[choices[0],choices[1]," ✓" if branch=="a" else "",choices[2]," ✓" if branch=="b" else ""]
 	if proposal in ["ball_invite","ball_rematch"]:
 		prompt="%s · Цель %d подряд    A  Давай    Y  Позже"%[balls.LABELS[balls.offer],balls.goal]
 	if proposal.begins_with("news_"): prompt="Новости · "+memory.friends.NAMES[int(proposal.get_slice("_",1))]+"    A  Расскажи    Y  Потом"
@@ -1147,7 +1189,7 @@ func tick(c,dt:float):
 	elif approach.phase>0.: help="B / X  Выход"
 	elif mode==0 and not browsing: help+="    L хват / P  Позы"
 	var info:=invite_time>0. or phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
-	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
+	caption.text=(status if (wait>0. or c.voice.talking or proposal.begins_with("advice_")) and not browsing else "")+"\n"+(help if info else "")
 	if routine.action!="": caption.text=routine.hint()
 	if props.stage in ["breakfast","tea","clean"]: caption.text=routine.LABELS[props.stage]
 	if sleepy: caption.text=""
