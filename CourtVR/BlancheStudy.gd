@@ -6,8 +6,7 @@ const Mat=preload("res://MatReferences.gd")
 const Portraits=preload("res://BlanchePortraits.gd")
 const Relax=preload("res://BlancheRelax.gd")
 var nearby:=Relax.new()
-var backrest:MeshInstance3D
-var cushion:MeshInstance3D
+
 const TITLES=[
 	"Стоя|Руки на поясе|Руки скрещены|Руки за спиной|Привет|В сторону|Победа|Готовность|Бедро|Наклон",
 	"Сидя|Нога на ногу|Вперёд|Привет сидя|С опорой сзади|По-турецки|Обнять колени|Ноги вбок|Одно колено|На пятках",
@@ -74,22 +73,6 @@ func select(actor,id:int):
 		bench.mesh=box
 		bench.visible=false
 		actor.add_child(bench)
-		backrest=MeshInstance3D.new()
-		var back:=BoxMesh.new()
-		back.size=Vector3(.45,.48,.046)
-		backrest.mesh=back
-		backrest.visible=false
-		bench.add_child(backrest)
-		cushion=MeshInstance3D.new()
-		var pad:=BoxMesh.new()
-		pad.size=Vector3(1.,1.,.64)
-		var fabric:=StandardMaterial3D.new()
-		fabric.albedo_color=Color("76675e")
-		fabric.roughness=.94
-		pad.material=fabric
-		cushion.mesh=pad
-		cushion.hide()
-		actor.add_child(cushion)
 		actor.motion.life.touch.reset()
 	leaving=false
 	if id>=200 and id<210:
@@ -160,8 +143,6 @@ func tick(actor,dt:float)->String:
 	if bench.visible:
 		var seat_id:=displayed()
 		var fixed:Transform3D=actor.transform if Transfer.chair(seat_id) and Transfer.chair(current) else Transfer.frame(10,.46,origin)
-		backrest.visible=seat_id==193
-		backrest.position=Vector3(0,.46,.256)
 		bench.transform=actor.transform.affine_inverse()*fixed
 		bench.position.y=.22*transfer.seat
 		bench.position.z-=.015
@@ -172,26 +153,15 @@ func tick(actor,dt:float)->String:
 		actor.motion.breath_phase=fposmod(age/breath_period()+reverse,1.)
 	else: actor.motion.breath_phase=-1.
 	actor.apply_pose(0,0.,0,dt)
-	cushion.visible=current>=200 or transfer.next>=200
-	if cushion.visible:
-		var weight:=smoothstep(0.,1.,transfer.progress()) if transfer.moving() else 1.
-		var size:=lerpf(float(current>=200),float(transfer.next>=200),weight)
+	if current>=200 or transfer.next>=200:
 		# Route side changes in front of the viewer instead of through their head.
 		var local:Vector3=nearby.anchor.affine_inverse()*(actor.transform*actor.point("Head"))
 		if absf(local.x)<.32:
-			var gap:=sqrt(maxf(0.,.25*.25-local.x*local.x-pow(local.y-1.2,2)))
+			var gap:=sqrt(maxf(0.,.25*.25-local.x*local.x-local.y*local.y))
 			if gap>0. and local.z> -gap: actor.position-=nearby.anchor.basis.z*(gap+local.z)
-		var wide:=lerpf(float(current in [203,208]),float(transfer.next in [203,208]),weight)
-		var side:=lerpf(1. if current<205 else -1.,1. if transfer.next<205 else -1.,weight)
-		var seat:=nearby.anchor
-		seat.origin+=seat.basis*Vector3(.48*wide*side,0,-.16)
-		seat.origin.y=nearby.height*.5*size
-		seat.basis=seat.basis.scaled_local(Vector3(1.32+.97*wide,maxf(.001,nearby.height*size),1.))
-		cushion.transform=actor.transform.affine_inverse()*seat
 	if transfer.moving() and transfer.progress()>=1.: transfer.arrive()
 	if leaving and settled():
 		bench.queue_free()
-		cushion.queue_free()
 		index=-1
 		leaving=false
 		return ""
@@ -239,6 +209,7 @@ func pose(r,life):
 		transfer.waypoint(r,id)
 	else:
 		sample_pose(r,id)
+		Relax.align_hands(r)
 		# Keep the head at the same end of the mat through a back-to-front roll.
 		if id in [167,169,171,173,177,179] or (id in range(120,140) and id not in [132,133,134]) or id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
 			var flip:=Quaternion(Vector3.UP,PI)
@@ -250,13 +221,11 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
-	if id>=200:
-		Relax.together(r,id,age)
-		return
 	if id>=180:
-		Relax.pose(r,id-180,age)
+		if id>=200: Relax.together(r,id,age)
+		else: Relax.pose(r,id-180,age)
 		for side in ["L","R"]:
-			Transfer.clear_floor(r,side+"Thigh",side+"Shin",.054)
+			Transfer.clear_floor(r,side+"Thigh",side+"Shin",.038)
 			Transfer.clear_floor(r,side+"Shin",side+"Foot",.09)
 			Transfer.clear_floor(r,side+"Foot",side+"Toe",.019)
 			Transfer.clear_floor(r,side+"UpperArm",side+"Forearm",.033)

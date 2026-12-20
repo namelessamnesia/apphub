@@ -82,7 +82,7 @@ static func route(a:int,b:int)->int:
 	return parent(a)
 
 static func chair(id:int)->bool:
-	return id in range(10,14) or id in [CHAIR,164,166,170,174,193,196]
+	return id in range(10,14) or id in [CHAIR,164,166,170,174]
 
 static func vertical(id:int)->bool:
 	return (id in range(140,164) and id!=157) or id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT,APPROACH] or id in range(0,10) or id in range(30,84)

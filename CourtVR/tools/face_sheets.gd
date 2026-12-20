@@ -110,6 +110,16 @@ static func render_relax(parent:Node):
 	var sun:=DirectionalLight3D.new()
 	vp.add_child(sun)
 	sun.rotation_degrees=Vector3(-36,-28,0)
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=6.
+	var floor_mesh:=MeshInstance3D.new()
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(60,60)
+	var ground:=StandardMaterial3D.new()
+	ground.albedo_color=Color("b9aca4")
+	plane.material=ground
+	floor_mesh.mesh=plane
+	vp.add_child(floor_mesh)
 	var rig:=preload("res://TrainerRig.gd").new()
 	vp.add_child(rig)
 	if not rig.setup():
