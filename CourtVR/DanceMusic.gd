@@ -44,9 +44,15 @@ func follow(study,x:float,enabled:bool)->String:
 		last_beat=-1
 		direction=0
 		play(fposmod(study.age,3.2))
-	var beat:=floori(study.age/.8)
+	var audio_time:=get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency()
+	var clock:float=study.age
+	if playing and audio_time>=0.:
+		# Unwrap the two-bar loop near the current animation time.
+		var drift:=wrapf(audio_time-study.age,-1.6,1.6)
+		if absf(drift)<.15: clock=maxf(0.,study.age+drift)
+	var beat:=floori(clock/.8)
 	var side:=1 if beat%2==0 else -1
-	if (x-center)*side>.055 and direction!=side and last_beat!=beat:
+	if (x-center)*side>.055 and direction!=side and last_beat<beat:
 		score+=1
 		last_beat=beat
 		direction=side

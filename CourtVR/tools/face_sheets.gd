@@ -72,5 +72,20 @@ static func render(parent:Node):
 			shot.convert(Image.FORMAT_RGB8)
 			sheet.blit_rect(shot,Rect2i(0,0,320,320),Vector2i((n%5)*320,320*int(n>=5)))
 		sheet.save_png(path+"%02d.png"%(group+1))
+	var closet=preload("res://BlancheWardrobe.gd").new()
+	var folder:="/tmp/photos/wardrobe/"
+	DirAccess.make_dir_recursive_absolute(folder)
+	viewport.size=Vector2i(400,560)
+	cam.position=Vector3(0,.93,2.55)
+	cam.fov=45.
+	life.face_cues.current=-1
+	for n in 3:
+		for slot in 3: closet.equip(rig,slot,closet.SETS[n][slot])
+		for view in 3:
+			rig.rotation.y=view*PI*.5
+			for k in 8: rig.apply_pose(0,0.,0,.033)
+			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+			await RenderingServer.frame_post_draw
+			viewport.get_texture().get_image().save_png(folder+"%d-%d.png"%[n,view])
 	viewport.free()
 	print("SHEETS_OK 16")

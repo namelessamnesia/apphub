@@ -198,6 +198,17 @@ func rise(m:int,t:float):
 	sway=0.
 	swing=0.
 
+# Use the next footstep to detect a player crossing an already planned route.
+func speed_for(eye:Vector3)->float:
+	if direct or last_step<0 or last_step+1>=steps.size() or duration-elapsed<=rise_time(end): return 1.
+	var ahead:=steps[last_step+1].origin-frame.origin
+	var offset:=eye-frame.origin
+	if absf(ahead.y)>.04 or offset.y<.4 or offset.y>2.3: return 1.
+	ahead.y=0.
+	offset.y=0.
+	if ahead.length()<.035 or ahead.normalized().dot(offset)<.07: return 1.
+	return smoothstep(.45,.88,offset.length())
+
 func walk(seconds:float):
 	pressure=0.
 	var k:=clampi(beats.bsearch(seconds,false)-1,0,steps.size()-2)

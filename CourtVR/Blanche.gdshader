@@ -236,6 +236,8 @@ void fragment() {
         vec3 sclera=vec3(.46,.355,.309)*(.75+.24*smoothstep(-18.,12.,eye.y));
         float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
         skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
+        vec2 glint=iris-vec2(-6.,-7.);
+        skin+=vec3(.24,.226,.205)*exp(-.14*dot(glint,glint))*aperture*iris_mask;
         float wink=max(0.,gesture.x*sign(p.x));
         float closure=max(max(max(expression.x,gesture.w),wink),max(lid_cue.x,lid_cue.y*step(p.x,0.)));
         float lid=smoothstep(.0,.86,closure);
@@ -349,7 +351,7 @@ void fragment() {
     }
     base*=mix(vec3(1.),kit_tint,clamp(cloth,0.,1.));
     ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
-    ROUGHNESS = clamp(mix(.59,.87,cloth)+grain*.075-.32*eyes+.055*hair-.14*lips,.22,.95);
+    ROUGHNESS = clamp(mix(.59,.87,cloth)+grain*.075-.32*eyes+.055*hair-.18*lips,.22,.95);
     SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips;
     RIM = (.045+.048*cloth+.09*hair)*edge;
     RIM_TINT = .78;

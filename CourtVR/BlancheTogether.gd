@@ -89,6 +89,10 @@ func greeting(m,hour:int,now:int)->String:
 		var then:=Time.get_unix_time_from_datetime_string(stamp)
 		var recall:="yesterday_"+latest.trim_prefix("us_")
 		if today-then==86400 and recall not in m.recent: return recall
+	if m.moments.get("game_visit",-1)==m.visits-1:
+		return "guest_again" if m.moments.get("game_win",false) else "guest_rematch"
+	if m.moments.get("silk_visit",-1)==m.visits-1 and m.mood>.22 and not m.moments.get("private_pause",false):
+		return "private_recall"
 	var keys:Array=m.moments.keys()
 	keys.reverse()
 	keys.push_front(m.moments.get("latest",""))

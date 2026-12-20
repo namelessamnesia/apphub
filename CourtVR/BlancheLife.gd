@@ -291,6 +291,8 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 			var index:=5*i+j
 			var value:=.085+.017*j+.038*sin(1.77*time+index)+.04*strain
 			value=lerpf(value,.61+.027*j-.39*touch.embrace,touch.weights[i])
+			if study.index==150 and i==1: value=.015 if j==1 else .29+.07*j
+			elif study.index in [143,154,157]: value=.06+.03*j+.03*sin(2.4*time+j)
 			if object_grip=="book": value=.19 if j==0 else .35+.035*j
 			if i==1 and object_grip in ["offer","sip","tea","breakfast"]: value=.55 if j==0 else .71+.034*j
 			if grasp: value=.82+.045*sin(index+time)+.02*j

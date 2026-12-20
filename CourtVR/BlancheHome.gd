@@ -142,7 +142,11 @@ func move_to(c,index:int,automatic:bool=false):
 	caption.text="A  Пропустить переход    B / X  Выход"
 
 func advance_walk(c,dt:float):
-	travel.elapsed=minf(travel.duration,travel.elapsed+dt)
+	var pace:=1.
+	if c.active:
+		pace=travel.speed_for(house.to_local(c.get_viewport().get_camera_3d().global_position))
+		caption.text=("Пропусти меня, пожалуйста.    " if pace<.05 else "")+"A  Пропустить переход    B / X  Выход"
+	travel.elapsed=minf(travel.duration,travel.elapsed+dt*pace)
 	var distance:=absf(travel.elapsed-travel.cut)
 	if travel.landing_time>0.:
 		distance=minf(distance,absf(travel.elapsed-travel.landing_time))
@@ -425,7 +429,7 @@ func pair_input(c,code:int):
 						start_activity(c)
 
 const LOOKS=["Молочный","Лаванда","Мята"]
-const HAIR_STYLES=["Хвост","Высокий хвост","Хвост набок"]
+const HAIR_STYLES=["Хвост","Высокий хвост","Хвост набок","Низкий хвост","На другое плечо"]
 func apply_style():
 	var tint:Vector3=[Vector3.ONE,Vector3(.63,.48,.94),Vector3(.34,.86,.74)][memory.moments.get("kit",0)]
 	actor.motion.body.set_shader_parameter("kit_tint",tint)
@@ -458,14 +462,14 @@ func house_input(c,code:int):
 	if code!=0: return
 	if house_item in [15,16]:
 		var look:="kit" if house_item==15 else "style"
-		memory.moments[look]=(int(memory.moments.get(look,0))+1)%3
+		memory.moments[look]=(int(memory.moments.get(look,0))+1)%(3 if house_item==15 else HAIR_STYLES.size())
 		apply_style()
 		memory.record("look",look)
 		return
 	if house_item>=20:
 		house_menu=false
 		match house_item:
-			23: wardrobe.active=true
+			23: wardrobe.open(actor)
 			20: visitors.begin(self,c,visitors.ZELINNE)
 			21:
 				private_chat=true
@@ -539,6 +543,8 @@ func input(c,code:int):
 			wait=0.
 		elif code in [0,4,5] and last_event in PRIVATE_TOPICS:
 			c.voice.silence()
+			memory.moments["private_pause"]=code!=0
+			if last_event=="private_silk" and code==0: memory.moments["silk_visit"]=memory.visits
 			say(c,"private_more_"+last_event.get_slice("_",1) if code==0 else "private_stop")
 		return
 	if house_menu:
@@ -765,7 +771,12 @@ func tick(c,dt:float):
 		caption.text=study.tick(actor,dt)
 		var local_head:Vector3=c.get_viewport().get_camera_3d().position
 		caption.text+=music.follow(study,local_head.x,c.history.option(3))
-		if finale and study.leaving: memory.record("dance_done")
+		if finale and study.leaving and study.part==5:
+			if c.history.option(3) and music.score>0:
+				var best:int=memory.moments.get("best_dance",0)
+				memory.moments["best_dance"]=maxi(best,music.score)
+				queued="dance_best" if music.score>best else "dance_done_pair"
+			memory.record("dance_done",str(music.score))
 		var phase:float=actor.motion.breath_phase
 		if phase>=0. and c.history.sound_on():
 			var half:=int(phase>=.5)
@@ -786,6 +797,7 @@ func tick(c,dt:float):
 	var life=actor.motion.life
 	var cam:Camera3D=c.get_viewport().get_camera_3d()
 	if wardrobe.active:
+		wardrobe.tick(actor,dt)
 		actor.apply_pose(0,0.,0,dt)
 		caption.text=wardrobe.caption()
 		return

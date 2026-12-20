@@ -1450,7 +1450,10 @@ func select_menu(restart: bool = false):
 			1: history.toggle_sound()
 			2: history.toggle_movement()
 			3: history.toggle_hands()
-			_: history.flip(menu_index-4)
+			_:
+				history.flip(menu_index-4)
+				if menu_index<7:
+					session.configure_tracking(history.option(0),history.option(1),history.option(2))
 		return
 	if menu_tab==9:
 		history.toggle_sound()
@@ -1512,7 +1515,7 @@ func leave_preview():
 		if is_instance_valid(voice): voice.silence()
 
 func workout_process(dt: float):
-	if graphics.panel: graphics.sample()
+	if graphics.panel: graphics.sample(home.memory.house if home else -1)
 	if home:
 		home.tick(self,minf(dt,.05))
 		return
@@ -1544,7 +1547,7 @@ func workout_process(dt: float):
 	var old_finished:=session.finished
 	var old_sets:=session.sets
 	var old_total:=session.total_finished
-	if active:
+	if active and (history.option(0) or history.option(1) or history.option(2)):
 		if not head_tracker or XRServer.get_tracker(head_tracker.name)!=head_tracker:
 			head_tracker=null
 			for device in XRServer.get_trackers(XRServer.TRACKER_HEAD).values():

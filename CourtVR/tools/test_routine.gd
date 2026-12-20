@@ -19,6 +19,10 @@ func _initialize():
 	assert(r.choose(0,true,.5,0)=="rest")
 	assert(r.choose(0,false,-.5,0)=="rest")
 	assert(r.choose(0,false,.5,2)=="book")
+	assert(r.choose(0,false,.5,0,8)=="breakfast")
+	assert(r.choose(0,false,.5,0,19)=="tea")
+	r.last="tea"
+	assert(r.choose(2,false,.5,0,19)=="clean")
 	for house in 2:
 		for place in 4:
 			for key in Routine.PLACES:
@@ -28,8 +32,16 @@ func _initialize():
 				if place!=dest:
 					var walk=Travel.new(place,dest,house)
 					assert(walk.duration>0.)
-				assert((r.after_walk!="")==(key in ["book","drink"]))
+				assert(r.after_walk==(key if key in ["book","drink","tea","breakfast","clean"] else ""))
 				r.cancel()
+	var route=Travel.new(0,1,0)
+	route.direct=false
+	route.last_step=0
+	route.frame=Transform3D.IDENTITY
+	route.steps.assign([route.frame,route.frame.translated(Vector3(.3,0,0))])
+	assert(route.speed_for(Vector3(.36,1.6,0))==0.)
+	assert(route.speed_for(Vector3(-.36,1.6,0))==1.)
+	assert(route.speed_for(Vector3(.36,4.,0))==1.)
 	var h=Home.new()
 	h.memory.enabled=false
 	h.mode=0
@@ -72,6 +84,6 @@ func _initialize():
 	h.wait=0.
 	for i in 26: h.update_routine(c,life,.05)
 	assert(h.props.stage=="sip" and h.props.brand==h.memory.drink)
-	for n in [h.phone.display,h.phone.panel,h.phone.device,h.phone,h.caption,h.room,h.props,h.shade,h.room_breath,h]: n.free()
+	for n in [h.phone.display,h.phone.panel,h.phone.device,h.phone,h.caption,h.room,h.props,h.shade,h.room_breath,h.music,h]: n.free()
 	print("ROUTINE_OK")
 	quit()

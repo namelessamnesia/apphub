@@ -73,6 +73,18 @@ func test():
 	assert(sense.tick(.02,Vector3.ZERO,Vector3.BACK*.22,Vector3.FORWARD,missing,true,true,false)=="")
 	assert(sense.tick(.02,Vector3.ZERO,Vector3.BACK*.22,Vector3.FORWARD,missing,false,true,false)=="space")
 	c.menu_tab=11
+	var old_history=c.history
+	var settings_path:="user://training_menu_%d.cfg"%Time.get_ticks_usec()
+	c.history=preload("res://WeekHistory.gd").new(settings_path)
+	for row in [4,5,6,5,6]:
+		c.menu_index=row
+		c.select_menu()
+		c.dashboard.refresh(c)
+		await process_frame
+	var reboot=preload("res://WeekHistory.gd").new(settings_path)
+	assert(reboot.option(0) and not reboot.option(1) and not reboot.option(2))
+	for suffix in ["",".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path+suffix))
+	c.history=old_history
 	c.menu_index=3
 	c.dashboard.refresh(c)
 	await process_frame
@@ -113,6 +125,16 @@ func test():
 		h.input(c,7)
 	h.input(c,0)
 	assert(closet.selection==[0,0,0])
+	assert(h.actor.motion.fabric.is_empty())
+	var before:Transform3D=h.actor.transform
+	h.input(c,0)
+	h.input(c,10)
+	assert(closet.selection==[1,1,1] and not h.actor.motion.fabric.is_empty())
+	h.input(c,6)
+	h.tick(c,.1)
+	assert(closet.turn>0. and not before.is_equal_approx(h.actor.transform))
+	h.input(c,3)
+	assert(before.is_equal_approx(h.actor.transform) and h.actor.motion.fabric.is_empty())
 	print("WARDROBE_OK")
 	h.input(c,5)
 	assert(h.house_item==22 and "3D" in h.house_caption())
@@ -353,6 +375,12 @@ func check_friends(c,h,deck):
 		var next_id:int=friends.choose(date,.3)
 		assert(next_id>=0 and deck.LINES.has("news_%d_4"%next_id))
 		friends.finish(m,next_id,date)
+	assert(friends.choose(date,.3)==-1)
+	date.day=14
+	for i in 3:
+		var who:=int(friends.choose(date,.3))
+		assert(who>=0 and deck.LINES.has("news_%d_5"%who))
+		friends.finish(m,who,date)
 	assert(friends.choose(date,.3)==-1)
 	h.switch(c,0)
 	h.next_action=1000.

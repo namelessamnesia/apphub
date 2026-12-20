@@ -20,6 +20,7 @@ var previous_hips := Vector3.ZERO
 var hip_velocity := Vector3.ZERO
 var spring := Vector2.ZERO
 var spring_speed := Vector2.ZERO
+var fabric:={}
 var body: ShaderMaterial
 var age := 0.0
 var last_id := -1
@@ -239,6 +240,8 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	aim+=Vector2(-turn_rate.y*.062,turn_rate.x*.09)-Vector2(0.,orientation.x.y*.38)
 	if hair_style==1: aim.x+=.145
 	if hair_style==2: aim.y-=.16
+	if hair_style==3: aim.x-=.11
+	if hair_style==4: aim.y+=.16
 	if floor_pose: aim=Vector2.ZERO
 	var force:=clampf(-acceleration.y+.25*acceleration.z,-5.,5.)
 	var steps:=maxi(1,ceili(delta*120.))
@@ -293,3 +296,16 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	body.set_shader_parameter("right_load",right_load)
 	body.set_shader_parameter("breath_m",expansion)
 	body.set_shader_parameter("follow_m",follow)
+
+	for cloth in fabric:
+		if fabric[cloth]==0:
+			cloth.set_shader_parameter("breath",expansion)
+			continue
+		cloth.set_shader_parameter("swing",swing)
+		cloth.set_shader_parameter("l_hip",rig.point("LThigh"))
+		cloth.set_shader_parameter("r_hip",rig.point("RThigh"))
+		cloth.set_shader_parameter("l_knee",rig.point("LShin"))
+		cloth.set_shader_parameter("r_knee",rig.point("RShin"))
+		cloth.set_shader_parameter("l_offset",tissue.x[2])
+		cloth.set_shader_parameter("r_offset",tissue.x[3])
+		cloth.set_shader_parameter("shape",Vector2(.0055*posterior_l.x-.006*posterior_l.z,.0055*posterior_r.x-.006*posterior_r.z))

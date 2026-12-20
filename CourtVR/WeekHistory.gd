@@ -1,4 +1,5 @@
 extends RefCounted
+const Store=preload("res://SafeConfig.gd")
 
 const Session = preload("res://WorkoutSession.gd")
 var _file: String
@@ -7,8 +8,7 @@ var save_failed := false
 
 func _init(path: String = "user://week_history.cfg"):
 	_file = path
-	if FileAccess.file_exists(path) and _dates.load(path) != OK:
-		_dates.clear()
+	Store.restore(_dates,path)
 
 func last_date(day: int) -> String:
 	var value = _dates.get_value("days", str(day), "")
@@ -46,11 +46,11 @@ func movement_on() -> bool:
 
 func toggle_movement():
 	_dates.set_value("settings","movement",not movement_on())
-	save_failed = _dates.save(_file) != OK
+	save_failed = Store.write(_dates,_file) != OK
 
 func toggle_sound():
 	_dates.set_value("settings","sound",not sound_on())
-	save_failed = _dates.save(_file) != OK
+	save_failed = Store.write(_dates,_file) != OK
 
 func log_exercise(session: Session, exercise: int, coach: String):
 	var item: Dictionary = Session.CATALOG[exercise]
@@ -67,7 +67,7 @@ func log_exercise(session: Session, exercise: int, coach: String):
 	_dates.set_value("journal","reps",total("reps")+reps)
 	_dates.set_value("journal","plans",total("plans")+int(rows[0][8]))
 	if session.day<0 or session.total_finished!=(session.plan.size() if session.finished else session.position):
-		save_failed = _dates.save(_file) != OK
+		save_failed = Store.write(_dates,_file) != OK
 	else:
 		record(session)
 
@@ -91,7 +91,7 @@ func _store(day: int, position: int, complete: bool) -> bool:
 	_dates.set_value("progress", key, position)
 	if complete:
 		_dates.set_value("days", key, Time.get_date_string_from_system())
-	save_failed = _dates.save(_file) != OK
+	save_failed = Store.write(_dates,_file) != OK
 	if save_failed:
 		_dates.set_value("days", key, date)
 		_dates.set_value("progress", key, previous)
@@ -102,7 +102,7 @@ func last_day()->int:
 
 func remember_day(day:int):
 	_dates.set_value("menu","day",clampi(day,0,6))
-	save_failed=_dates.save(_file)!=OK
+	save_failed=Store.write(_dates,_file)!=OK
 
 func course_completed()->int:
 	var count:=0
@@ -122,14 +122,14 @@ func voice_on()->bool:
 
 func toggle_voice():
 	_dates.set_value("settings","voice",not voice_on())
-	save_failed=_dates.save(_file)!=OK
+	save_failed=Store.write(_dates,_file)!=OK
 
 func hands_on()->bool:
 	return _dates.get_value("settings","hands",false)==true
 
 func toggle_hands():
 	_dates.set_value("settings","hands",not hands_on())
-	save_failed=_dates.save(_file)!=OK
+	save_failed=Store.write(_dates,_file)!=OK
 
 const OPTIONS=["count","adapt","pace","music"]
 func option(i:int)->bool:
@@ -137,4 +137,4 @@ func option(i:int)->bool:
 
 func flip(i:int):
 	_dates.set_value("settings",OPTIONS[i],not option(i))
-	save_failed=_dates.save(_file)!=OK
+	save_failed=Store.write(_dates,_file)!=OK

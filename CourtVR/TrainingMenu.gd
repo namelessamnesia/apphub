@@ -51,7 +51,7 @@ func attach(host:Node3D):
 
 func refresh(host):
 	var token:=str(host.classic_yoga)+"%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
-	token+=str(host.history.voice_on())+str(host.history.hands_on())
+	token+=str(host.history.save_failed)+str(host.history.voice_on())+str(host.history.hands_on())
 	for i in 4: token+=str(host.history.option(i))
 	if state==token and sprite.visible: return
 	state=token
@@ -124,14 +124,19 @@ func _draw():
 	elif tab==11:
 		var flags:=[history.voice_on(),history.sound_on(),history.movement_on(),history.hands_on()]
 		for i in 4: flags.append(history.option(i))
-		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш","Счёт по шлему","Адаптация нагрузки","Подсказки по темпу","Музыка танца"]
+		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш","Подсчёт повторений по шлему","Адаптация сложности тренировок","Реакция на темп игрока","Музыка танца"]
 		txt("Звук, руки и тренировки",48,263,38,PAPER,1030,true)
 		for i in range(8):
 			var y:=278+53*i
 			box(48,y,1104,49,SOFT if i==index else CARD,12)
 			txt(names[i],76,y+35,29,MINT if i==index else PAPER,760,true)
 			txt("Вкл" if flags[i] else "Выкл",920,y+35,28,MINT if flags[i] else MUTED,175,false,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt("Трекинг · приседания и подъёмы на носки",50,745,27,MUTED)
+		var info:="Приседания и подъёмы на носки · параметры независимы"
+		match index:
+			4: info="Выкл · подход идёт по таймеру. Вкл · счёт по высоте шлема."
+			5: info="Выкл · план без изменений. Вкл · при замедлении −2 повтора, +15 с отдыха."
+			6: info="Выкл · без подсказок. Вкл · подсказки о ритме без изменения плана."
+		txt("Ошибка сохранения настроек" if history.save_failed else info,50,745,27,SUN if history.save_failed else MUTED)
 		action="Выключить" if flags[index] else "Включить"
 	elif tab==10:
 		action=course()

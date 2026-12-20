@@ -1,4 +1,5 @@
 extends RefCounted
+const Store=preload("res://SafeConfig.gd")
 const SAVE="user://blanche_home.cfg"
 const EVENTS="user://blanche_events.jsonl"
 var topic:=0
@@ -47,7 +48,7 @@ func consume_line(key:String):
 	recalled_visit=visits
 
 func restore():
-	if not enabled or file.load(SAVE)!=OK: return
+	if not enabled or not Store.restore(file,SAVE): return
 	for field in fields():
 		var value=file.get_value("life",field,get(field))
 		if typeof(value)==typeof(get(field)): set(field,value)
@@ -78,7 +79,7 @@ func record(kind:String,detail:String=""):
 	for field in fields(): file.set_value("life",field,get(field))
 	file.set_value("life","friends",friends.progress)
 	file.set_value("life","last_friend",friends.last_friend)
-	if file.save(SAVE)!=OK: push_warning("Cannot save Blanche state")
+	if Store.write(file,SAVE)!=OK: push_warning("Cannot save Blanche state")
 	var log:=FileAccess.open(EVENTS,FileAccess.READ_WRITE if FileAccess.file_exists(EVENTS) else FileAccess.WRITE)
 	if log:
 		log.seek_end()

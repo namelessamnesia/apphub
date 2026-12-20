@@ -98,9 +98,12 @@ func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
 		owner[j]=id
 		var goal:Vector3=wrist
 		if hugging:
-			var shoulder_height:=clampf(viewer.y-.28,center.y-.31,center.y+.08)
-			goal=Vector3(viewer.x+s*.186,shoulder_height-.04,viewer.z+.035)
-			goal=shoulder+(goal-shoulder).limit_length(.54)
+			var height:=clampf(viewer.y,1.14,2.04)
+			var shoulder_height:=clampf(height-.28,center.y-.32,center.y+.125)
+			var half_width:=clampf(.186+.073*(height-1.63),.158,.214)
+			goal=Vector3(viewer.x+s*half_width,shoulder_height-.04,viewer.z+.035)
+			var reach:float=rig.upper_length(key)+rig.rest_point(key+"Forearm").distance_to(rig.rest_point(key+"Hand"))
+			goal=shoulder+(goal-shoulder).limit_length(reach*.97)
 		elif id>=0:
 			goal=points[id]+Vector3(s*.01,.026,-.038)
 		var reaching:=hugging or id>=0

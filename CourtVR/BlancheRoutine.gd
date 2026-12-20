@@ -15,11 +15,11 @@ func cancel():
 	remaining=0.
 	delay=randf_range(55.,85.)
 
-func choose(mode:int,late:bool,mood:float,page:int)->String:
+func choose(mode:int,late:bool,mood:float,page:int,hour:int=-1)->String:
 	if mode==4: return ""
 	if book_pause<=0. and page>0 and page<5 and last!="book" and mode!=3: return "book"
 	if (late or mood<-.34) and mode!=3 and last!="rest": return "rest"
-	var hour:int=Time.get_time_dict_from_system().hour
+	if hour<0: hour=Time.get_time_dict_from_system().hour
 	if mode<3 and hour in range(6,11) and last=="" and mood>0.: return "breakfast"
 	if mode==2 and last in ["breakfast","tea","drink"]: return "clean"
 	if mode<3 and hour in range(18,22) and last=="": return "tea"

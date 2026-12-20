@@ -1,4 +1,5 @@
 extends RefCounted
+const Store=preload("res://SafeConfig.gd")
 
 const PATH := "user://graphics.cfg"
 var balanced := false
@@ -15,7 +16,7 @@ var xr: OpenXRInterface
 func setup(camera: Camera3D, interface: OpenXRInterface):
 	var cfg := ConfigFile.new()
 	balanced = interface != null and OS.has_feature("android")
-	if cfg.load(PATH)==OK:
+	if Store.restore(cfg,PATH):
 		balanced = cfg.get_value("graphics","balanced",balanced)==true
 	panel=Label3D.new()
 	camera.add_child(panel)
@@ -57,7 +58,7 @@ func toggle():
 	balanced=not balanced
 	var cfg:=ConfigFile.new()
 	cfg.set_value("graphics","balanced",balanced)
-	if cfg.save(PATH)!=OK: push_warning("Graphics settings could not be saved")
+	if Store.write(cfg,PATH)!=OK: push_warning("Graphics settings could not be saved")
 	apply()
 
 # Require sustained pressure, then a longer clean interval before restoring quality.
@@ -77,7 +78,29 @@ func adapt(rate:float, drops:int)->bool:
 	if recovery>=12: boosted=false
 	return before!=boosted
 
-func sample():
+var location:=-2
+var stats:={}
+func record_window(house:int,seconds:float,count:int,drops:int):
+	if house<0 or seconds<=0.: return
+	var key:=str(house)+profile()
+	var row:Dictionary=stats.get(key,{"seconds":0.,"frames":0,"slow":0,"min_fps":INF})
+	row.seconds+=seconds
+	row.frames+=count
+	row.slow+=drops
+	row.min_fps=minf(row.min_fps,count/seconds)
+	stats[key]=row
+
+func summary(house:int)->String:
+	var key:=str(house)+profile()
+	if not stats.has(key): return ""
+	var row:Dictionary=stats[key]
+	return "Дом %d · %.0f с · ср. %.1f · мин. %.1f FPS · >21 мс %d"%[house+1,row.seconds,row.frames/row.seconds,row.min_fps,row.slow]
+
+func sample(house:int=-1):
+	if location!=house:
+		location=house
+		started=0
+		panel.text=profile()+"   ·   … FPS"
 	var now:=Time.get_ticks_usec()
 	if started==0:
 		started=now
@@ -91,11 +114,13 @@ func sample():
 	var elapsed:=now-started
 	if elapsed<1000000: return
 	var rate:=frames*1000000./elapsed
+	record_window(house,elapsed/1000000.,frames,slow_frames)
 	var hz:float=xr.display_refresh_rate if xr else 0.
 	var refresh:="   ·   %.0f Hz"%hz if hz>0. else ""
 	if xr and xr.get_session_state()>=3 and xr.is_foveation_supported() and adapt(rate,slow_frames):
 		xr.foveation_level=3 if boosted else 2
 	panel.text="%s   %.1f FPS   %.1f ms%s   >21ms: %d"%[profile()+("+" if boosted else ""),rate,1000./rate,refresh,slow_frames]
+	if house>=0: panel.text+="\n"+summary(house)
 	slow_frames=0
 	started=now
 	frames=0

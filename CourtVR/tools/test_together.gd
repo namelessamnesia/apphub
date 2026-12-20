@@ -121,6 +121,6 @@ func run():
 		assert(h.invite_time>0. if index==0 else h.together.quiet>0.)
 		h.input(c,3)
 		assert(h.together.quiet==0. and h.invite_time<=0.)
-	for n in [h.phone.display,h.phone.panel,h.phone.device,h.phone,h.caption,h.room,h.props,h.shade,h.room_breath,h,voice]: n.free()
+	for n in [h.phone.display,h.phone.panel,h.phone.device,h.phone,h.caption,h.room,h.props,h.shade,h.room_breath,h.music,h,voice]: n.free()
 	print("TOGETHER_OK ",total," lines, 32 branches")
 	quit()

@@ -103,11 +103,28 @@ var ease:=false
 var advice:=""
 var real_reps:=0
 var last_real:=0
+var extra_rest:=0.
 var reduction:=0
 var saved_reps:=0
 var last_saved:=0
 
+func configure_tracking(count:bool,adapt:bool,pace:bool):
+	if not adapt:
+		ease=false
+		if not finished and reduction>0:
+			reduction=0
+			remaining=target()
+		if extra_rest>0.:
+			rest=maxf(0.,rest-extra_rest)
+			extra_rest=0.
+	if not pace: advice=""
+	if not count:
+		measured=false
+		accepted=false
+	if not (count or adapt or pace): sensor.clear()
+
 func observe(y:float,dt:float,count:bool,adapt:bool,pace:bool):
+	configure_tracking(count,adapt,pace)
 	var supported:bool=item().id in ["bodyweight_squat","calf_raise"]
 	measured=supported and count
 	accepted=false
@@ -149,6 +166,7 @@ func period() -> float:
 func reset_exercise():
 	sensor.clear()
 	real_reps=0
+	extra_rest=0.
 	reduction=0
 	saved_reps=0
 	measured=false
@@ -249,7 +267,8 @@ func finish_side():
 		return
 	reduction=mini(2,int(item().lo)/5) if ease else 0
 	remaining=target()
-	rest=float(item().rest)+(15. if ease else 0.)
+	extra_rest=15. if ease else 0.
+	rest=float(item().rest)+extra_rest
 
 func tick(dt: float):
 	if paused or finished: return
@@ -265,6 +284,7 @@ func tick(dt: float):
 		if rest>0:
 			var consumed := minf(rest,left)
 			rest-=consumed
+			extra_rest=minf(extra_rest,rest)
 			left-=consumed
 			elapsed-=left
 			continue

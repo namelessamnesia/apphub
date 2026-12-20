@@ -215,13 +215,18 @@ static func envelope(clip:AudioStreamWAV)->PackedByteArray:
 	for start in range(0,data.size()-1,step):
 		var peak:=0
 		var diff:=0
+		var energy:=0.
+		var samples:=0
 		var prev:=0
 		for j in range(start,mini(start+step,data.size()-1),16):
 			var sample:=data.decode_s16(j)
+			energy+=float(sample)*sample
+			samples+=1
 			diff+=absi(prev-sample)
 			peak=maxi(peak,absi(sample))
 			prev=sample
-		var level:=clampf(peak/19500.,0.,1.)
+		var rms:=sqrt(energy/maxi(1,samples))
+		var level:=clampf((peak*.45+rms*1.35)/19500.,0.,1.)*smoothstep(80.,450.,rms)
 		var bright:=clampf(diff/maxf(1.,peak*36.),0.,1.)
 		out.append(int(225.*sqrt(level)))
 		out.append(int(115.*level*(1.-bright)))
