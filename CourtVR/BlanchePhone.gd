@@ -61,6 +61,8 @@ var gaze:=Vector3.INF
 var tap:=0.
 var lift:=0.
 var auto_share:=false
+var read_seconds:=3.7
+var reading_age:=0.
 
 func label_at(at:Vector2,dimensions:Vector2,px:int,color:Color)->Label:
 	var l:=Label.new()
@@ -105,6 +107,7 @@ func _ready():
 func start(index:int,automatic:bool):
 	id=index
 	age=0.
+	reading_age=0.
 	share=0.
 	lift=0.
 	tap=0.
@@ -112,6 +115,9 @@ func start(index:int,automatic:bool):
 	auto_share=automatic
 	header.text=CARDS[id][0]
 	body.text=CARDS[id][1]
+	# Keep fingertip contact, scrolling and the read receipt on the same clock.
+	var pace:float={"Нора":-.18,"Ирис":.06,"Самия":.26}.get(header.text,0.)
+	read_seconds=clampf(2.86+body.text.length()*.012+pace+randf_range(-.12,.12),3.1,4.15)
 	body.position.y=184
 	foot.text="Новая публикация" if CARDS[id][0]=="Тредс" else "Входящее сообщение"
 	display.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -134,7 +140,7 @@ func update(dt:float,busy:bool)->String:
 	age+=dt
 	elapsed+=dt
 	var event:=""
-	if phase=="read" and elapsed>3.7 and not busy:
+	if phase=="read" and elapsed>read_seconds and not busy:
 		if auto_share:
 			change("ask")
 			event="ask"
@@ -149,14 +155,15 @@ func update(dt:float,busy:bool)->String:
 		return "end"
 	lift=smoothstep(0.,.86,age)*(1.-smoothstep(0.,.72,elapsed) if phase=="lower" else 1.)
 	share=move_toward(share,1. if phase=="show" else 0.,dt*1.32)
-	var swipe:=smoothstep(1.24,1.66,age)
+	reading_age=age*3.7/read_seconds
+	var swipe:=smoothstep(1.24,1.66,reading_age)
 	tap=0.
 	for moment in [1.14,2.32,2.66]:
-		tap=maxf(tap,smoothstep(moment-.14,moment,age)*(1.-smoothstep(moment+.055+(.43 if moment<2. else 0.),moment+.24+(.43 if moment<2. else 0.),age)))
+		tap=maxf(tap,smoothstep(moment-.14,moment,reading_age)*(1.-smoothstep(moment+.055+(.43 if moment<2. else 0.),moment+.24+(.43 if moment<2. else 0.),reading_age)))
 	var y:=184.-floorf(swipe*8.)*3.
-	if body.position.y!=y or (age>2.68 and foot.text!="Прочитано" and CARDS[id][0]!="Тредс"):
+	if body.position.y!=y or (reading_age>2.68 and foot.text!="Прочитано" and CARDS[id][0]!="Тредс"):
 		body.position.y=y
-		if age>2.68 and CARDS[id][0]!="Тредс": foot.text="Прочитано"
+		if reading_age>2.68 and CARDS[id][0]!="Тредс": foot.text="Прочитано"
 		display.render_target_update_mode=SubViewport.UPDATE_ONCE
 	return event
 
@@ -180,11 +187,11 @@ func animate(rig,viewer:Vector3):
 	rig.wrist_ik("R",center+offset,Vector3(-.83,-.83,-.34),Quaternion.IDENTITY.slerp(rot,lift))
 	center=rig.point("RHand")-offset
 	device.global_transform=sk.global_transform*Transform3D(angle,center)
-	var press:=center+angle*Vector3(.009,-.026+.049*smoothstep(1.24,1.66,age),-.012-.052*(1.-tap))
+	var press:=center+angle*Vector3(.009,-.026+.049*smoothstep(1.24,1.66,reading_age),-.012-.052*(1.-tap))
 	var finger:=Vector3(.019,-.144,.029)
 	var point_rot:=Quaternion(finger.normalized(),Vector3(-.67,.18,.72).normalized())
 	var left:Vector3=rig.point("LHand")
-	var influence:=smoothstep(.63,1.04,age)*(1.-smoothstep(2.89,3.65,age))*lift
+	var influence:=smoothstep(.63,1.04,reading_age)*(1.-smoothstep(2.89,3.65,reading_age))*lift
 	if influence>.001:
 		rig.wrist_ik("L",left.lerp(press-point_rot*finger,influence),Vector3(.79,-.74,-.3),Quaternion.IDENTITY.slerp(point_rot,influence))
 	gaze=center if lift>.62 and phase=="read" else Vector3.INF

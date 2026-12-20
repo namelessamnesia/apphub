@@ -97,6 +97,11 @@ func test():
 	assert(h.phone.phase=="read")
 	h.input(c,3)
 	assert(h.phone.phase=="lower")
+	assert(h.memory.followups.is_empty())
+	h.phone.start(135,true)
+	h.phone.update(5.,false)
+	h.phone.update(12.,false)
+	assert(h.phone.phase=="lower" and h.memory.followups.is_empty())
 	for code in [0,3]:
 		h.switch(c,1)
 		h.phone.start(135,true)
@@ -106,7 +111,30 @@ func test():
 		assert(h.last_event=="memo_135_a")
 		h.input(c,code)
 		assert(h.pending_line==("memo_135_b" if code==0 else "memo_135_c"))
-	for id in h.phone.CHOICES: assert(deck.LINES.has("memo_%d_c"%id))
+		assert(h.memory.due_line()=="")
+		h.memory.visits+=1
+		var expected:String=h.pending_line+"_return"
+		assert(h.memory.due_line()==expected)
+		h.switch(c,4)
+		h.wait=-1.
+		h.tick(c,.05)
+		assert(h.memory.due_line()==expected)
+		h.switch(c,0)
+		h.wait=-1.
+		h.tick(c,.05)
+		assert(h.last_event==expected and h.memory.followups.is_empty())
+		assert(h.status==deck.LINES[expected][0])
+	memory.enabled=false
+	for id in h.phone.CHOICES:
+		assert(deck.LINES.has("memo_%d_c"%id))
+		for branch in ["b","c"]:
+			memory.remember_choice(id,branch)
+			assert(memory.due_line()=="")
+			memory.visits+=1
+			var key:String=memory.due_line()
+			assert(key=="memo_%d_%s_return"%[id,branch])
+			memory.consume_line(key)
+			assert(memory.due_line()=="")
 	h.phone_delay=60.
 	for m in range(5):
 		h.switch(c,m)

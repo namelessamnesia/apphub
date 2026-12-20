@@ -19,6 +19,29 @@ var enabled:=true
 var last_time:=0
 var decks:={}
 var last:={}
+# One outstanding decision per post. A new answer supersedes the old one.
+var followups:={}
+var recalled_visit:=-1
+
+func remember_choice(id:int,suffix:String):
+	followups.erase(id)
+	followups[id]=[visits,suffix]
+	record("phone_choice",str(id)+suffix)
+
+func due_line()->String:
+	if recalled_visit==visits: return ""
+	for id in followups:
+		var entry=followups[id]
+		if typeof(id)!=TYPE_INT or not entry is Array or entry.size()!=2: continue
+		if typeof(entry[0])!=TYPE_INT or entry[0]>=visits or entry[1] not in ["b","c"]: continue
+		var key:="memo_%d_%s_return"%[id,entry[1]]
+		if preload("res://BlancheDialogue.gd").LINES.has(key): return key
+	return ""
+
+func consume_line(key:String):
+	# The caller saves both changes with the spoken event.
+	followups.erase(int(key.get_slice("_",1)))
+	recalled_visit=visits
 
 func restore():
 	if not enabled or file.load(SAVE)!=OK: return
@@ -30,7 +53,7 @@ func restore():
 	place=clampi(place,0,4)
 
 func fields()->Array:
-	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last"]
+	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last","followups","recalled_visit"]
 
 func record(kind:String,detail:String=""):
 	last_time=int(Time.get_unix_time_from_system())

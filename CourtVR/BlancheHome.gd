@@ -371,7 +371,13 @@ func tick(c,dt:float):
 			reading-=dt
 			if reading<=0.: read_next(c)
 		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
-			if restock!="" and props.stage=="":
+			var recall:=memory.due_line() if senses.visible and not senses.close and interrupted=="" and invite_time<=0. and props.stage=="" else ""
+			if recall!="":
+				memory.consume_line(recall)
+				say(c,recall)
+				phone_delay=maxf(phone_delay,18.)
+				next_action=maxf(next_action,15.)
+			elif restock!="" and props.stage=="":
 				props.soda(restock,false)
 				restock=""
 			elif phone_delay<=0. and props.stage=="" and invite_time<=0. and interrupted=="":
@@ -506,7 +512,7 @@ func answer(c,choice:int):
 	elif story_id in phone.CHOICES:
 		var suffix:="b" if choice==0 else "c"
 		plan("memo_%d_%s"%[story_id,suffix],.32)
-		memory.record("phone_choice",str(story_id)+suffix)
+		memory.remember_choice(story_id,suffix)
 		story_id=-1
 		tension=0
 	elif choice==0:
