@@ -346,6 +346,8 @@ func drowsiness(dt:float,working:bool):
 		next_yawn=randf_range(58.,127.)
 		sleep_clock=0.
 var attention:=Vector3.INF
+var alarm_pose:=-1
+var alarm_time:=0.
 var startle:=0.
 var style:="soft"
 var reading:=false

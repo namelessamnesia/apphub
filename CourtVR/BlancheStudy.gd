@@ -3,6 +3,7 @@ extends RefCounted
 # Keep the order of the reference sheets. All targets are in skeleton space.
 const Dance=preload("res://BlancheDance.gd")
 const Mat=preload("res://MatReferences.gd")
+const Portraits=preload("res://BlanchePortraits.gd")
 const TITLES=[
 	"Стоя|Руки на поясе|Руки скрещены|Руки за спиной|Привет|В сторону|Победа|Готовность|Бедро|Наклон",
 	"Сидя|Нога на ногу|Вперёд|Привет сидя|С опорой сзади|По-турецки|Обнять колени|Ноги вбок|Одно колено|На пятках",
@@ -15,7 +16,7 @@ const TITLES=[
 	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка",
 	"Дерево|Воин I|Воин II|Орёл|Танцор|Собака мордой вниз|Боковая планка на ладони|Мост|Лодка|Поза сидя",
 	"С колен|Отжимание|Узкий упор|Планка на предплечьях|Боковая планка|Опускание таза|Рука и нога|Кошка и корова|Мёртвый жук|Ягодичный мост",
-	Dance.TITLES,Mat.PUSH,Mat.PLANK]
+	Dance.TITLES,Mat.PUSH,Mat.PLANK,Portraits.FLIRT,Portraits.GESTURES,Portraits.CASUAL,Portraits.REST]
 const MAT=[6,7,42,8,20,21,25,17,15,9]
 var index:=-1
 var age:=0.
@@ -85,6 +86,7 @@ func settled()->bool:
 func yaw_for(id:int,seconds:float)->float:
 	var k:=id%10
 	var yaw:=0.
+	if id>=140: return Portraits.YAW[id-140]
 	if id in range(110,120): return Dance.yaw(k,seconds)
 	if id>=90:
 		yaw=[.14,-1.18,.07,.11,1.25,1.24,.08,1.3,.96,.1][k] if id<100 else 1.18
@@ -121,6 +123,10 @@ func tick(actor,dt:float)->String:
 		age+=dt
 		actor.transform=Transfer.frame(current,yaw_for(current,age),origin)
 		life.asleep=current==25
+	if settled() and index>=140:
+		var expression:int=Portraits.FACE[index-140]
+		if life.face_cues.current!=expression: life.face_cues.begin("portrait_"+str(expression),life)
+		life.duration=maxf(life.duration,.16)
 	bench.visible=transfer.seat>.001
 	if bench.visible:
 		var fixed:=Transfer.frame(10,.46,origin)
@@ -141,6 +147,7 @@ func tick(actor,dt:float)->String:
 		leaving=false
 		return ""
 	var title:String=TITLES[index/10].split("|")[index%10]
+	if index>=140: title=["Флирт","Жесты и эмоции","Повседневные позы","Отдых"][index/10-14]+" · "+title
 	var prefix:="Переход  " if not settled() else ""
 	if leaving: return "Возвращаюсь"
 	if routine>=0:
@@ -152,6 +159,7 @@ func displayed()->int:
 
 func exercise_id()->int:
 	if index<0 or transfer.moving(): return -1
+	if index>=140: return -1
 	if index>=120: return Mat.BASE[index-120]
 	if index in range(100,Dance.FIRST): return MAT[index-100]
 	return int({95:40,96:20,97:9,98:23,99:89}.get(index,-1))
@@ -181,7 +189,7 @@ func pose(r,life):
 	else:
 		sample_pose(r,id)
 		# Keep the head at the same end of the mat through a back-to-front roll.
-		if (id>=120 and id not in [132,133,134]) or id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
+		if id in [167,169,171,173,177,179] or (id in range(120,140) and id not in [132,133,134]) or id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
 			var flip:=Quaternion(Vector3.UP,PI)
 			var hips:Vector3=r.point("Hips")
 			var basis:Basis=r.skeleton.get_bone_global_pose(r.bones.Hips).basis
@@ -191,6 +199,9 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
+	if id>=140:
+		Portraits.pose(r,self,id-140,age)
+		return
 	if id>=120:
 		Mat.frame(r,id-120,age)
 		return

@@ -1,11 +1,15 @@
 extends Node3D
 # Reuse geometry across frames and switches between exercises.
 var used:=0
+var dumbbell:Mesh
 var materials:=[]
 var round_mesh:=CylinderMesh.new()
 var block:=BoxMesh.new()
 
 func _init():
+	var sample:=preload("res://assets/collection/dumbbells_2.glb").instantiate()
+	dumbbell=sample.find_children("*","MeshInstance3D",true,false)[0].mesh
+	sample.free()
 	round_mesh.radial_segments=16
 	round_mesh.height=1.
 	for color in ["58666e","202a30","da9155","297b72","adc6c4"]:
@@ -30,7 +34,8 @@ func part(mesh:Mesh,at:Vector3,b:Basis,index:int):
 	used+=1
 	obj.visible=true
 	if obj.mesh!=mesh: obj.mesh=mesh
-	if obj.material_override!=materials[index]: obj.material_override=materials[index]
+	var surface:Material=materials[index] if index>=0 else null
+	if obj.material_override!=surface: obj.material_override=surface
 	obj.transform=Transform3D(b,at)
 
 func box(at:Vector3,size:Vector3,index:=1):
@@ -43,12 +48,15 @@ func rod(a:Vector3,b:Vector3,r:=.018,index:=0):
 
 func weight(at:Vector3,dir:Vector3,bar:=false):
 	var axis:=dir.normalized()
-	var span:=.62 if bar else .128
+	if not bar:
+		part(dumbbell,at,Basis(Quaternion(Vector3.RIGHT,axis)).scaled(Vector3.ONE*.29),-1)
+		return
+	var span:=.62
 	rod(at-axis*span,at+axis*span,.014)
 	for s in [-1.,1.]:
 		var a:Vector3=at+s*axis*(span-.05)
-		rod(a,a+s*axis*.046,.145 if bar else .067,1)
-		rod(a+s*axis*.046,a+s*axis*.052,.058 if bar else .029,2)
+		rod(a,a+s*axis*.046,.145,1)
+		rod(a+s*axis*.046,a+s*axis*.052,.058,2)
 
 func frame(y:float):
 	rod(Vector3(-.72,y,0),Vector3(.72,y,0))

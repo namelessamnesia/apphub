@@ -12,6 +12,11 @@ var rate := Vector2.ZERO
 var last := -1
 
 func _ready():
+	var mat:=preload("res://assets/collection/yoga-mats-psx.glb").instantiate()
+	add_child(mat)
+	mat.scale=Vector3(1.85,.85,1.85)
+	mat.rotation.y=PI*.5
+	mat.position=Vector3(0,.005,.12)
 	var model := SCENE.instantiate()
 	add_child(model)
 	model.scale=Vector3.ONE*.49

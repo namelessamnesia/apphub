@@ -1,13 +1,23 @@
 extends RefCounted
+const ZELINNE=8
+var row:=0
+var concurrent:=false
+var scare_after:=INF
+const ALARM=["У двери кто-то парит! Бланш, бежим!","Оно ползёт за нами! Сюда, скорее!","Слышишь железо? Он уже здесь!"]
+const ALERT=["За дверью мелькнула белая фигура.","Длинные руки тянутся из темноты.","Металлические шаги всё ближе."]
 const FILES=["blonde","casual","curly2","casual2","curly","cloth","country","hl2"]
-const NAMES=["Ирис Мартен","Нора Леви","Самия Бенсаид","Адель Морель","Бланш Перрен","Призрак","Дорожная тварь","Сталкер"]
+const NAMES=["Ирис Мартен","Нора Леви","Самия Бенсаид","Адель Морель","Бланш Перрен","Призрак","Дорожная тварь","Сталкер","Зелинн"]
 const INTRO=["Ирис принесла слойки. Слышишь, коробка шуршит?","У Норы с собой микрофон. Интересно, что она здесь услышала?","Самия заглянула после эфира. Говорит, есть дело на двоих.","Это Адель из моего класса. Я до сих пор храню её заколку.","Вторая Бланш! Мы с Перрен выросли по соседству."]
 const CHAT=[
 	["Мне нужно честное жюри. Внутри груша с тимьяном. Или оставить просто грушу?","С тимьяном","Просто грушу","Отлично. Дам папе попробовать и не скажу, что там зелень.","Тогда доставайте тарелки. Партию с тимьяном придётся съесть нам."],
 	["Пишу звуки для короткометражки. Что у вас тут ночью скрипит?","Пол в коридоре","Дверца шкафа","Отлично. Пройдите по одному. Шаги у влюблённых всегда разные.","Только не смазывайте петли до завтра. Я вернусь со стойкой."],
 	["Ребята на радио собирают звуки Лиона. С чего бы вы начали?","Лестницы","Булочная Ирис","Запишем подъём, потом спуск. Проверим, кто узнает свой двор.","В четыре утра будем у печи. Ирис обещала завтрак всей редакции."],
 	["Бланш, помнишь нашу ссору из-за места в автобусе? Я тогда боялась признаться, что меня укачивает.","Показать заколку","Заварить чай","Лимон! А у меня осталась пчела. Надо сфотографировать их рядом.","С удовольствием. С тех пор я научилась просить место у окна."],
-	["Скажи честно, когда у вас звонит телефон и просят Бланш, ты уточняешь, какую именно?","Теперь буду","Спрошу попугая","Правильно. Нам с Бенатар понадобилось целое детство, чтобы это наладить.","Он опять назовёт её фамилию. У него с детства любимица."]]
+	["Скажи честно, когда у вас звонит телефон и просят Бланш, ты уточняешь, какую именно?","Теперь буду","Спрошу попугая","Правильно. Нам с Бенатар понадобилось целое детство, чтобы это наладить.","Он опять назовёт её фамилию. У него с детства любимица."],
+	["Я внизу два раза поправила помаду. А ведь шла к подруге. Угадаешь, для кого?","Догадываюсь","Только дружба","Вот и хорошо. А то я уже собиралась оставить подсказку на твоей щеке.","Договорились. Тогда спаси меня от Бланш. Я опять забыла вернуть ей шарф."],
+	["Если я приглашу тебя на свидание и попрошу не говорить Бланш, с какого слова для тебя начинается измена?","С просьбы скрыть","Уже со свидания","А я думала, ты скажешь «с поцелуя». Ладно, секретов не будет.","Поняла. Тогда зови Бланш, у меня как раз три билета."],
+	["В баре внизу спорили, кто лучше владеет языком. Я сказала, что мне нужен судья. Ты покраснел или здесь жарко?","А судья тоже сдаёт экзамен?","Давай без намёков","Конечно. Я за взаимность. Удивительно, как быстро ты понял правила.","Хорошо. Кстати, там по четвергам живая музыка. Бланш любит их пианистку."],
+	["Я принесла пластинки. Бланш сказала, у тебя можно научиться сводить треки. С какой начнём?","С медленной","С танцевальной","Тогда ставь вторую сторону. Там слышно, как певица смеётся в конце.","Бланш, убери чашки! Сейчас будем двигать стол."]]
 const RETURN=["В этот раз Ирис заранее подписала коробку. Для нас двоих.","Нора вернулась. Говорит, у нашего дома теперь есть свой голос.","Самия снова к нам. У неё новости из студии.","Адель снова здесь. Уже без школьных недоразумений.","Перрен обещала заглянуть. Угадаешь, которую Бланш сейчас позвали?"]
 const UNEASE=["Я не слышу шагов. А ткань движется. Ты тоже это видишь?","Тихо. Оно пригибается, когда идёт мимо нас.","Слышишь? Два удара, потом пауза. Свет где-то у входа."]
 var id:=-1
@@ -35,27 +45,28 @@ var cursor:=0
 
 func speak(c,which:int):
 	if not c.history.voice_on() or not model: return
-	var path:="res://voice/home/guestline_%d_%d.wav"%[id,which]
+	var path:="res://voice/home/guestline_%d_%d.wav"%[row,which]
+	if which>=10: path="res://voice/home/alarmguest%d.wav"%(which-10)
 	if not ResourceLoader.exists(path): return
 	if not is_instance_valid(guest_voice):
 		guest_voice=AudioStreamPlayer3D.new()
 		model.add_child(guest_voice)
 		guest_voice.position.y=1.48
-	guest_voice.pitch_scale=[1.,.98,.94,1.105,.89][id]
+	guest_voice.pitch_scale=[1.,.98,.94,1.105,.89,1.04][mini(id,5)]
 	guest_voice.stream=load(path)
 	guest_voice.play()
 
 
-func due(m,mode:int,dt:float,free:bool)->int:
+func due(m,mode:int,dt:float,free:bool,audible:bool=false)->int:
 	if mode==4: return -1
 	if m.moments.get("visits_on",true) and mode<3: guest_delay-=dt
 	if m.moments.get("dark_on",true): dark_delay-=dt
-	if not free: return -1
+	if not free and (not audible or dark_delay>0. or not m.moments.get("dark_on",true)): return -1
 	for dark in [true,false]:
 		if dark and (dark_delay>0. or not m.moments.get("dark_on",true)): continue
-		if not dark and (guest_delay>0. or mode>=3 or not m.moments.get("visits_on",true)): continue
+		if not dark and (not free or guest_delay>0. or mode>=3 or not m.moments.get("visits_on",true)): continue
 		var key:="last_dark" if dark else "last_guest"
-		var options:=range(5,8) if dark else range(5)
+		var options:=range(5,8) if dark else [0,1,2,3,4,ZELINNE]
 		options.erase(m.moments.get(key,-1))
 		if not dark:
 			for friend in 3:
@@ -93,13 +104,17 @@ func cue(kind:String,at:Vector3):
 
 func begin(h,c,index:int):
 	id=index
+	scare_after=randf_range(5.,9.) if randf()<.24 else INF
+	row=id
+	if id==ZELINNE:
+		row=8 if h.memory.moments.get("zel_friends",false) else 5+posmod(int(h.memory.moments.get("zel_turn",0)),3)
 	elapsed=0.
 	age=0.
 	stride=0.
 	step_id=-1
 	choice=-1
 	again=h.memory.seen.has("guest_"+str(id))
-	var dark:=id>=5
+	var dark:=id in [5,6,7]
 	phase="blackout" if dark else "door"
 	guest_delay=randf_range(175.,320.)
 	dark_delay=randf_range(430.,780.) if dark else maxf(75.,dark_delay)
@@ -126,7 +141,7 @@ func begin(h,c,index:int):
 	if c.history.movement_on():
 		sound=AudioStreamPlayer3D.new()
 		h.add_child(sound)
-	cue("metal" if dark else "knock",route[0]+Vector3.UP)
+	if not concurrent: cue("metal" if dark else "knock",route[0]+Vector3.UP)
 	h.memory.moments["last_dark" if dark else "last_guest"]=id
 	h.memory.record("blackout" if dark else "doorbell",NAMES[id])
 	h.actor.motion.life.touch.reset()
@@ -135,11 +150,12 @@ func begin(h,c,index:int):
 	caption="Свет погас…   Y  Вернуть свет" if dark else NAMES[id]+" у двери   A  Впустить    Y  Позже"
 
 func load_model(h):
-	var scene:=load("res://assets/visitors/"+FILES[id]+".glb") as PackedScene
+	var path:String="res://assets/collection/zelinne-the-olive-night-muse.glb" if id==ZELINNE else "res://assets/visitors/"+FILES[id]+".glb"
+	var scene:=load(path) as PackedScene
 	if scene==null: return false
 	model=scene.instantiate()
 	h.add_child(model)
-	sk=model.find_children("*","Skeleton3D",true,false)[0]
+	if id!=ZELINNE: sk=model.find_children("*","Skeleton3D",true,false)[0]
 	for mesh in model.find_children("*","MeshInstance3D",true,false):
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.position=route[0]
@@ -170,7 +186,7 @@ func input(h,c,code:int):
 	if code==2:
 		c.close_home()
 		return
-	if id>=5:
+	if id in [5,6,7]:
 		if code in [3,0]: stop(h)
 		return
 	if phase=="reply" and code==7:
@@ -204,6 +220,11 @@ func input(h,c,code:int):
 		h.say(c,"visitor_%d_%s"%[id,"back" if again else "hello"])
 	elif phase=="chat" and code in [0,3]:
 		choice=1 if code==0 else 2
+		if id==ZELINNE:
+			if row==5 and choice==2 or row==7 and choice==2:
+				h.memory.moments["zel_friends"]=true
+			elif row<8:
+				h.memory.moments["zel_turn"]=(row-4)%3
 		h.memory.record("visitor_answer",str(id)+"/"+str(choice))
 		speak(c,choice+2)
 		phase="reply"
@@ -218,7 +239,7 @@ func bone(key:String,x:float,y:float,z:float):
 	sk.set_bone_pose_rotation(sk.find_bone(key),Quaternion.from_euler(Vector3(x,y,z)))
 
 func animate(t:float,walking:float,dt:float,viewer:Vector3):
-	var pos:=route[0].lerp(route[1],t) if id<5 else route[mini(2,int(t*3))].lerp(route[mini(2,int(t*3))+1],t*3.-mini(2,int(t*3)))
+	var pos:=route[0].lerp(route[1],t) if id not in [5,6,7] else route[mini(2,int(t*3))].lerp(route[mini(2,int(t*3))+1],t*3.-mini(2,int(t*3)))
 	var delta:Vector3=pos-model.position
 	delta.y=0.
 	var speed:=delta.length()/maxf(.001,dt)
@@ -232,6 +253,10 @@ func animate(t:float,walking:float,dt:float,viewer:Vector3):
 		step_id=step
 	var amp:=clampf(speed*1.55,0.,1.)*walking
 	var move:=sin(stride)*amp
+	if id==ZELINNE:
+		model.position=pos+Vector3.UP*(.016*absf(move)+.003*sin(elapsed*2.))
+		model.rotation.z=.012*move+.009*sin(elapsed*1.6)
+		return
 	if id==5:
 		pos.y+=.16+.086*sin(elapsed*1.75)
 		model.rotation.z=.1*sin(elapsed*1.3)
@@ -255,7 +280,7 @@ func animate(t:float,walking:float,dt:float,viewer:Vector3):
 func tick(h,c,dt:float,viewer:Vector3):
 	age+=dt
 	elapsed+=dt
-	if id>=5:
+	if id in [5,6,7]:
 		var duration:float=[12.,10.,11.][id-5]
 		var dark:=smoothstep(0.,.85,age)*(1.-smoothstep(duration-1.1,duration,age))
 		if lamp: lamp.light_energy=energy*(1.-dark)
@@ -265,11 +290,11 @@ func tick(h,c,dt:float,viewer:Vector3):
 		if age>=duration:
 			stop(h)
 			return
-		if age>.95 and not model:
+		if age>(1.68 if concurrent else .95) and not model:
 			if not load_model(h):
 				stop(h)
 				return
-			h.say(c,"visitor_%d_hello"%id)
+			if not concurrent: h.say(c,"visitor_%d_hello"%id)
 			if id==5: cue("wind",route[0]+Vector3.UP)
 		if model:
 			var u:=smoothstep(1.,duration-1.,age)
@@ -285,7 +310,7 @@ func tick(h,c,dt:float,viewer:Vector3):
 		if phase=="enter":
 			var u:=smoothstep(0.,2.35,age)
 			animate(u,1.,dt,viewer)
-			caption=(RETURN[id] if again else INTRO[id])+"\nY  Попрощаться"
+			caption=(h.status if id==ZELINNE else (RETURN[id] if again else INTRO[id]))+"\nY  Попрощаться"
 			if age>2.6 and not c.voice.talking:
 				phase="chat"
 				speak(c,0)
@@ -310,8 +335,8 @@ func tick(h,c,dt:float,viewer:Vector3):
 				return
 		else:
 			animate(1.,0.,dt,viewer)
-			var line:Array=CHAT[id]
-			caption=NAMES[id]+" · "+line[0]+"\nA  "+line[1]+"    Y  "+line[2]+"    Курок  Попрощаться"
+			var line:Array=CHAT[row]
+			caption=NAMES[id]+" · "+line[0]+"\nA  "+line[1]+"    Y  "+line[2]+"    Курок  Уйти    Л. хват  Шорох"
 			if phase=="reply": caption=NAMES[id]+" · "+line[choice+2]+"\nR3  Игра на память    A  Попрощаться"
 			if age>(22. if phase=="chat" else 7.):
 				phase="leave"

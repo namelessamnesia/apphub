@@ -9,6 +9,7 @@ class SilentVoice:
 class TestHome extends "res://BlancheHome.gd":
 	func say(_c,event:String): last_event=event
 class Sound:
+	func voice_on(): return false
 	func movement_on(): return true
 class Room extends Node3D:
 	var room:=Node3D.new()
@@ -54,20 +55,29 @@ func run():
 	assert(v.due(h.memory,0,.05,true)>=5)
 	for home in 2:
 		h.memory.house=home
-		for i in 8:
+		for i in 9:
 			v.begin(h,c,i)
-			if i<5: v.input(h,c,0)
+			if i<5 or i==8: v.input(h,c,0)
 			var seen:=false
 			for frame in 480:
 				v.tick(h,c,.05,Viewer)
 				if v.model:
 					seen=true
-					assert(v.sk.get_bone_count()==9)
+					assert(v.sk==null if i==8 else v.sk.get_bone_count()==9)
 					assert(v.model.transform.is_finite())
 				if v.phase=="chat": v.input(h,c,0 if home==0 else 3)
 				if v.id<0: break
 			assert(seen and v.id==-1 and not h.shade.visible and is_equal_approx(lamp.light_energy,1.28))
 			await process_frame
+	for expected in [7,8]:
+		v.begin(h,c,8)
+		assert(v.row==expected)
+		v.input(h,c,0)
+		v.tick(h,c,3.,Viewer)
+		v.input(h,c,3)
+		assert(h.memory.moments["zel_friends"])
+		v.stop(h)
+		await process_frame
 	v.begin(h,c,5)
 	v.tick(h,c,1.4,Viewer)
 	assert(lamp.light_energy<.1)
@@ -201,7 +211,7 @@ func run():
 	assert(home.balls.style==1)
 	home.input(app,3)
 	assert(home.balls.index==-1 and not h.actor.motion.life.occupied)
-	for n in [home.phone.display,home.phone.panel,home.phone.device,home.phone,home.caption,home.room,home.props,home.shade]:
+	for n in [home.phone.display,home.phone.panel,home.phone.device,home.phone,home.caption,home.room,home.props,home.shade,home.music]:
 		n.free()
 	home.queue_free()
 	await process_frame

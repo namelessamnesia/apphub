@@ -32,6 +32,12 @@ var restock:=""
 var invite_time:=0.
 var approach:=preload("res://BlancheApproach.gd").new()
 var reading:=0.
+const EXTRA=["Позвать · Зелинн","Наедине · Бланш","Коллекция · 3D","Шкаф · Примерить"]
+const PRIVATE_TOPICS=["private_talk","private_silk","private_joke"]
+var private_chat:=false
+var wardrobe:=preload("res://BlancheWardrobe.gd").new()
+var collection:=preload("res://HomeCollection.gd").new()
+var alarm:=preload("res://HomeAlarm.gd").new()
 var visitors:=preload("res://HomeVisitors.gd").new()
 var balls:=preload("res://HomeBallGame.gd").new()
 var house_menu:=false
@@ -201,6 +207,7 @@ func enter(c,index:int):
 	add_child(actor)
 	if not actor.setup(): return false
 	apply_style()
+	wardrobe.restore(actor,memory)
 	add_child(room)
 	add_child(props)
 	add_child(phone)
@@ -447,13 +454,27 @@ func house_input(c,code:int):
 		together.open(memory)
 		return
 	if code in [4,5,8,9]:
-		house_item=posmod(house_item+(1 if code in [4,9] else -1),20)
+		house_item=posmod(house_item+(1 if code in [4,9] else -1),20+EXTRA.size())
 	if code!=0: return
 	if house_item in [15,16]:
 		var look:="kit" if house_item==15 else "style"
 		memory.moments[look]=(int(memory.moments.get(look,0))+1)%3
 		apply_style()
 		memory.record("look",look)
+		return
+	if house_item>=20:
+		house_menu=false
+		match house_item:
+			23: wardrobe.active=true
+			20: visitors.begin(self,c,visitors.ZELINNE)
+			21:
+				private_chat=true
+				var turn:=posmod(int(memory.moments.get("private_turn",0)),PRIVATE_TOPICS.size())
+				memory.moments["private_turn"]=(turn+1)%PRIVATE_TOPICS.size()
+				say(c,PRIVATE_TOPICS[turn])
+			22:
+				collection.show_item(c.get_viewport().get_camera_3d(),0)
+				house_menu=collection.model==null
 		return
 	if house_item>=17:
 		house_menu=false
@@ -471,6 +492,7 @@ func house_input(c,code:int):
 			pending_ball=house_item
 			move_to(c,0)
 		else: balls.start(self,house_item)
+	elif house_item>=10: start_alarm(c,house_item-5)
 	else: visitors.begin(self,c,house_item-5)
 
 func house_caption()->String:
@@ -479,18 +501,54 @@ func house_caption()->String:
 	elif house_item<13: title=("Позвать · " if house_item<10 else "Погасить свет · ")+visitors.NAMES[house_item-5]
 	elif house_item==15: title="Форма · "+LOOKS[memory.moments.get("kit",0)]
 	elif house_item==16: title="Волосы · "+HAIR_STYLES[memory.moments.get("style",0)]
+	elif house_item>=20: title=EXTRA[house_item-20]
 	elif house_item>=17: title=["Приготовить завтрак","Заварить чай","Протереть стол"][house_item-17]
 	else:
 		var key:="visits_on" if house_item==13 else "dark_on"
 		title=("Гости" if house_item==13 else "Отключения света")+" · "+("Вкл" if memory.moments.get(key,true) else "Выкл")
-	return "Дом  %d / 20   ‹ %s ›\nКурки  Листать    A  Выбрать    Y  Закрыть"%[house_item+1,title]
+	return "Дом  %d / %d   ‹ %s ›\nКурки  Листать    A  Выбрать    Y  Закрыть"%[house_item+1,20+EXTRA.size(),title]
+
+func start_alarm(c,id:int):
+	alarm.threat.concurrent=true
+	alarm.begin(self,c,id)
 
 func input(c,code:int):
+	if wardrobe.active:
+		if code==2: c.close_home()
+		else:
+			wardrobe.input(actor,memory,code)
+			house_menu=not wardrobe.active
+		return
+	if alarm.threat.id>=0:
+		if code==2: c.close_home()
+		elif code in [0,3]: alarm.finish(self,c)
+		return
+	if collection.model or private_chat:
+		if code==2:
+			c.close_home()
+		elif collection.model:
+			if code in [3,10]:
+				collection.close()
+				house_menu=true
+			elif code==0: collection.rotating=not collection.rotating
+			elif code in [4,5,8,9]: collection.show_item(c.get_viewport().get_camera_3d(),1 if code in [4,9] else -1)
+		elif code in [3,10] or (code==0 and last_event not in PRIVATE_TOPICS):
+			c.voice.silence()
+			private_chat=false
+			house_menu=true
+			wait=0.
+		elif code in [0,4,5] and last_event in PRIVATE_TOPICS:
+			c.voice.silence()
+			say(c,"private_more_"+last_event.get_slice("_",1) if code==0 else "private_stop")
+		return
 	if house_menu:
 		house_input(c,code)
 		return
 	if visitors.id>=0:
-		visitors.input(self,c,code)
+		if code==10 and visitors.phase in ["chat","reply"]:
+			visitors.scare_after=INF
+			start_alarm(c,[5,6,7].pick_random())
+		else: visitors.input(self,c,code)
 		return
 	if balls.index>=0:
 		if code==2: c.close_home()
@@ -727,11 +785,34 @@ func tick(c,dt:float):
 		return
 	var life=actor.motion.life
 	var cam:Camera3D=c.get_viewport().get_camera_3d()
+	if wardrobe.active:
+		actor.apply_pose(0,0.,0,dt)
+		caption.text=wardrobe.caption()
+		return
+	if collection.model or private_chat:
+		actor.apply_pose(0,0.,0,dt)
+		if collection.model:
+			caption.text=collection.tick(dt)
+		else:
+			c.voice.follow(dt,actor,"",false,c.history.voice_on())
+			caption.text=status+"\n"+("A  Расскажи ещё    Курок  Сменить тему    Y  Назад" if last_event in PRIVATE_TOPICS else "A / Y  Назад")
+		return
 	if house_menu:
 		actor.apply_pose(0,0.,0,dt)
 		caption.text=house_caption()
 		return
+	if alarm.threat.id>=0:
+		alarm.tick(self,c,dt,to_local(cam.global_position))
+		c.voice.follow(dt,actor,"",false,c.history.voice_on())
+		return
 	if visitors.id>=0:
+		if visitors.phase in ["chat","reply"] and memory.moments.get("dark_on",true):
+			visitors.dark_delay-=dt
+			visitors.scare_after-=dt
+			if minf(visitors.dark_delay,visitors.scare_after)<=0.:
+				visitors.scare_after=INF
+				start_alarm(c,[5,6,7].pick_random())
+				return
 		visitors.tick(self,c,dt,to_local(cam.global_position))
 		c.voice.follow(dt,actor,"",false,c.history.voice_on())
 		actor.apply_pose(0,0.,0,dt)
@@ -862,9 +943,10 @@ func tick(c,dt:float):
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
 	if mode==0: balls.cooldown-=dt
-	var visitor_id:=visitors.due(memory,mode,dt,available and not life.touch.active and senses.visible and not senses.close and not c.voice.talking and wait<=0. and phone.phase=="" and memory.due_line()=="" and together.due(memory)=="")
+	var visitor_id:=visitors.due(memory,mode,dt,available and not life.touch.active and senses.visible and not senses.close and not c.voice.talking and wait<=0. and phone.phase=="" and memory.due_line()=="" and together.due(memory)=="",available)
 	if visitor_id>=0:
-		visitors.begin(self,c,visitor_id)
+		if visitor_id in [5,6,7]: start_alarm(c,visitor_id)
+		else: visitors.begin(self,c,visitor_id)
 		return
 	update_routine(c,life,dt)
 	if travel or study.index>=0: return
@@ -1016,6 +1098,9 @@ func tick(c,dt:float):
 	if sleepy: caption.text=""
 
 func leave(c):
+	if alarm.threat.id>=0: alarm.finish(self,c)
+	collection.close()
+	private_chat=false
 	if visitors.id>=0: visitors.stop(self)
 	if balls.index>=0: balls.finish(self)
 	if interrupted.begins_with("memo_"):

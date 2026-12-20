@@ -28,6 +28,14 @@ var seat:=0.
 static func parent(id:int)->int:
 	if id in [132,133]: return 104
 	if id==134: return 21
+	if id>=170: return [10,24,16,24,10,21,16,27,17,24][id-170]
+	if id in [164,166]: return 10
+	if id==165: return 16
+	if id==167: return 24
+	if id==168: return 21
+	if id==169: return 27
+	if id==157: return LUNGE
+	if id>=140: return 0
 	if id>=120: return 100
 	match id:
 		ROOM,TURN_CHAIR,TURN_MAT: return 0
@@ -57,7 +65,7 @@ static func route(a:int,b:int)->int:
 	if a in range(110,120) and b in range(110,120): return b
 	# From the side, push up directly onto the forearm instead of rolling
 	# all the way onto the back before sitting up.
-	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105,132,133]: return RECLINE
+	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105,132,133,167,169,171,173,177,179]: return RECLINE
 	if a==RECLINE and b in [24,25,26,27,28,29,88]: return SIDE
 	if a in range(10,14) and b in range(10,14): return b
 	if a in range(30,50) and b in range(30,50): return b
@@ -70,13 +78,13 @@ static func route(a:int,b:int)->int:
 	return parent(a)
 
 static func chair(id:int)->bool:
-	return id in range(10,14) or id==CHAIR
+	return id in range(10,14) or id in [CHAIR,164,166,170,174]
 
 static func vertical(id:int)->bool:
-	return id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
+	return (id in range(140,164) and id!=157) or id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
 
 static func low(id:int)->bool:
-	return id>=120 or id in range(95,110) or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
+	return (id>=170 and not chair(id)) or id in range(120,140) or id in [157,165,167,168,169] or id in range(95,110) or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
 
 static func frame(id:int,yaw:float,origin:Transform3D)->Transform3D:
 	if id==ROOM: return origin

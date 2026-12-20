@@ -106,6 +106,9 @@ func pose(rig,life,dt:float):
 		pitch+=.115*life.face_cues.pose.z
 		yaw+=life.face_cues.pose.x*.29
 	yaw+=idle.facing*(.23 if sitting else .32)
+	if idle.kind>=idle.NECK:
+		roll+=.094*idle.side*idle.amount
+		yaw-=.14*idle.side*idle.amount
 	if idle.kind==idle.HAIR: roll+=.047*idle.side*idle.amount
 	var spine:=Quaternion.from_euler(Vector3(pitch*.52,yaw*.38,roll*.42))
 	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
@@ -124,12 +127,17 @@ func pose(rig,life,dt:float):
 		var pole:=Vector3(.56*s,-1,-.36)
 		if sitting:
 			var foot:=Vector3(.125*s,.105,.445+.036*s)
+			if mode==1 and idle.kind in [idle.TEMPLE,idle.HAIR_UP] and s==idle.side:
+				foot=foot.lerp(Vector3(-s*.24,.245,.58),idle.amount)
+				foot.y+=.144*sin(PI*idle.amount)
 			rig.ankle_ik(side,foot,q,Vector3(.12*s+.16*support,1,1),false)
 			wrist=Vector3(.149*s,.649,.214).lerp(Vector3(.165*s,.772,.34),table)
 			wrist+=Vector3(-s*.077*lift+.024*turn,.115*lift+.014*inhale,.043*lean+.04*lift)
 			angle=-1.26-lift*.55
 		elif lying:
 			var ankle:Vector3=rig.rest_point(side+"Foot")+Vector3(0,.094+.045*s+.052*lift,.063+.028*lift)
+			if mode==3 and idle.kind in [idle.TEMPLE,idle.CHIN]:
+				ankle+=Vector3(0,.295+.028*s,.15)*idle.amount
 			rig.ankle_ik(side,ankle,q,Vector3(.14*s+.08*support,0,1),false)
 			wrist=Vector3(.084*s,1.21+.075*s+.115*lift,.232+.025*lift+.007*inhale)
 			angle=-1.92-.55*lift
@@ -162,6 +170,11 @@ func pose(rig,life,dt:float):
 			pole=pole.lerp(Vector3(.86*s,-.64,.12),weight)
 			var bend:=-1.12 if idle.kind==idle.HIP else -2.82 if idle.kind==idle.WAVE else -2.36
 			rot=rot.slerp(Quaternion.from_euler(Vector3(bend,-.4*s,.25*s)),weight)
+		if idle.amount>0. and s!=idle.side and idle.kind in [idle.NECK,idle.HAIR_UP]:
+			var paired:Vector3=rig.point("Head")+Vector3(.08*s,.175,-.035) if idle.kind==idle.HAIR_UP else hips+Vector3(.185*s,.058,.083)
+			wrist=wrist.lerp(paired,idle.amount)
+			wrist.z+=.17*sin(PI*idle.amount)
+			rot=rot.slerp(Quaternion(Vector3.RIGHT,-2.9 if idle.kind==idle.HAIR_UP else -1.1),idle.amount)
 		if life.stretch>0.:
 			wrist=wrist.lerp(hips+Vector3(.29*s,1.01,.16),life.stretch)
 			wrist.x+=s*.23*sin(PI*life.stretch)

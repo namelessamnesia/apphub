@@ -89,6 +89,81 @@ func test():
 	h.visitors.dark_delay=1000.
 	h.routine.delay=1000.
 	check_friends(c,h,deck)
+	h.open_house(c)
+	h.house_item=0
+	h.input(c,5)
+	assert(h.house_item==23)
+	h.input(c,0)
+	var closet=h.wardrobe
+	for i in 3:
+		for j in range(1,closet.OPTIONS[i].size()):
+			h.input(c,4)
+			h.tick(c,.016)
+			assert(closet.selection[i]==j and closet.layers[i].skin.get_bind_count()==h.actor.bones.size())
+		h.input(c,7)
+	h.input(c,0)
+	var chosen=closet.selection.duplicate()
+	h.input(c,0)
+	h.input(c,4)
+	h.input(c,3)
+	assert(closet.selection==chosen)
+	h.input(c,0)
+	for i in 3:
+		h.input(c,4)
+		h.input(c,7)
+	h.input(c,0)
+	assert(closet.selection==[0,0,0])
+	print("WARDROBE_OK")
+	h.input(c,5)
+	assert(h.house_item==22 and "3D" in h.house_caption())
+	h.input(c,0)
+	for i in h.collection.ITEMS.size():
+		assert(h.collection.model and h.collection.index==i)
+		h.tick(c,.016)
+		h.input(c,4)
+	assert(h.collection.index==0)
+	h.input(c,3)
+	assert(h.house_menu and not h.collection.model)
+	h.input(c,5)
+	for reply in [0,4]:
+		h.input(c,0)
+		assert(h.private_chat and h.last_event in h.PRIVATE_TOPICS)
+		h.tick(c,.016)
+		var topic:String=h.last_event.get_slice("_",1)
+		h.input(c,reply)
+		assert(h.last_event==("private_more_"+topic if reply==0 else "private_stop"))
+		h.input(c,3)
+	h.input(c,5)
+	assert(h.house_item==20)
+	h.input(c,0)
+	assert(h.visitors.phase=="door" and h.visitors.id==8)
+	h.input(c,3)
+	for guest in [0,1,2,3,4,8]:
+		h.visitors.begin(h,c,guest)
+		h.input(c,0)
+		for frame in 55: h.tick(c,.05)
+		assert(h.visitors.phase=="chat")
+		var origin:Transform3D=h.actor.transform
+		var at:Vector3=h.visitors.model.position
+		h.start_alarm(c,5+guest%3)
+		for frame in 64: h.tick(c,.05)
+		assert(h.alarm.threat.model and h.visitors.model)
+		assert(h.actor.position.distance_to(origin.origin)>.8 and h.visitors.model.position.distance_to(at)>.8)
+		assert(h.alarm.guest_spoke)
+		if guest==8:
+			while h.alarm.threat.id>=0: h.tick(c,.05)
+		else: h.input(c,3)
+		assert(h.actor.transform.is_equal_approx(origin) and h.visitors.phase=="chat")
+		h.visitors.stop(h)
+		await process_frame
+	h.memory.moments["dark_on"]=true
+	h.visitors.dark_delay=0.
+	assert(h.visitors.due(h.memory,0,.01,false,true) in [5,6,7])
+	h.start_alarm(c,5)
+	h.tick(c,.1)
+	assert(h.alarm.sound_origin.length()>1. and not h.alarm.threat.model and "слышал" in h.caption.text)
+	h.input(c,3)
+	print("ALARM_OK COLLECTION_OK PRIVATE_OK")
 	assert(h.actor.motion.life.study.index<0 and not h.travel)
 	check_motion(h)
 	h.switch(c,2)

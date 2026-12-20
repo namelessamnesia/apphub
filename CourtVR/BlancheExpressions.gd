@@ -269,8 +269,11 @@ func choose(event:String,life)->int:
 	var low:bool=life.mood<-.18 or life.tired
 	var close:bool=history!=null and history.affection>=3
 	var supported:bool=history!=null and ("comfort" in history.recent or "hug" in history.recent)
+	if event.begins_with("alarm_"): return 33
+	if event.begins_with("portrait_"): return int(event.get_slice("_",1))
+	if event.begins_with("private_"): return 15 if event=="private_stop" else 47
 	if event.begins_with("visitor_"):
-		return 33 if int(event.get_slice("_",1))>=5 else 14
+		return 33 if int(event.get_slice("_",1)) in [5,6,7] else 14
 	if event.begins_with("ball_"): return 16 if event=="ball_miss" else 12
 	if event.begins_with("us_"):
 		if event in ["us_pause","us_quiet","us_night"]: return 15 if not low else 4
@@ -370,7 +373,8 @@ func begin(event:String,life):
 
 func tick(dt:float,life):
 	age+=dt
-	var active:bool=current>=0 and not life.asleep and (life.duration>0. or life.speaking)
+	var idle=life.posture.idle
+	var active:bool=current>=0 and not life.asleep and (life.duration>0. or life.speaking or (idle.kind>=idle.NECK and idle.amount>.12))
 	var fast:=current in [33,39,40,41,45,49,54,71,90,100,110]
 	var a:=accent if active else 0.
 	direct(dt,a,life)

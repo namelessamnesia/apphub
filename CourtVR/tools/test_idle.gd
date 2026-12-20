@@ -68,7 +68,7 @@ func run():
 	life.occupied=false
 	idle.delay=0.
 	posture.advance(life,.05)
-	assert(idle.kind in [Idle.HAIR,Idle.COLLAR,Idle.HIP])
+	assert(idle.kind in [Idle.HAIR,Idle.COLLAR,Idle.HIP,Idle.NECK,Idle.CHIN,Idle.KISS,Idle.TEMPLE,Idle.HAIR_UP])
 	life.speaking=true
 	for step in 10: posture.advance(life,.05)
 	assert(idle.kind==Idle.NONE)

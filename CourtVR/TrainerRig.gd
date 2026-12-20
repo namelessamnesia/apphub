@@ -824,6 +824,13 @@ func hardware(id:int,active:String):
 func at_home(dt:float):
 	targets.clear()
 	toe_targets.clear()
+	if motion.life.alarm_pose>=0:
+		var study=motion.life.study
+		var old:float=study.age
+		study.age=motion.life.alarm_time
+		study.sample_pose(self,motion.life.alarm_pose)
+		study.age=old
+		return
 	if motion.life.study.index>=0:
 		motion.life.study.pose(self,motion.life)
 		return
