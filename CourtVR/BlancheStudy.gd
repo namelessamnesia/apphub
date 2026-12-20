@@ -27,7 +27,38 @@ var requested:=-1
 var leaving:=false
 var landing:=false
 
+var routine:=-1
+var part:=0
+var away:=0.
+
+func start_dance(actor,choice:int):
+	select(actor,Dance.FIRST+int(Dance.SETS[choice][0]))
+	routine=choice
+	part=0
+	away=0.
+
+func observe(actor,eye:Vector3,forward:Vector3,dt:float):
+	if routine<0: return
+	# Use world space so a pirouette cannot be mistaken for a distracted viewer.
+	var chest:Vector3=actor.skeleton.to_global(actor.point("Chest"))
+	var delta:=chest-eye
+	var home:Vector3=actor.get_parent().to_global(origin.origin) if actor.get_parent() is Node3D else origin.origin
+	var near:=Vector2(delta.x,delta.z).length()<.62 or Vector2(eye.x-home.x,eye.z-home.z).length()<.48
+	if forward.dot(delta.normalized())<.35: away+=dt
+	else: away=0.
+	if near or away>=2.5: close(actor)
+
+func advance_dance(actor):
+	if routine<0 or not settled() or age<Dance.length(index-Dance.FIRST): return
+	part+=1
+	if part==Dance.SETS[routine].size():
+		close(actor)
+	else:
+		index=Dance.FIRST+int(Dance.SETS[routine][part])
+		requested=index
+
 func select(actor,id:int):
+	routine=-1
 	if index<0:
 		origin=actor.transform
 		transfer=Transfer.new()
@@ -43,6 +74,7 @@ func select(actor,id:int):
 	requested=index
 
 func close(_actor):
+	routine=-1
 	leaving=true
 	requested=Transfer.ROOM
 
@@ -71,6 +103,7 @@ func yaw_for(id:int,seconds:float)->float:
 
 func tick(actor,dt:float)->String:
 	var life=actor.motion.life
+	advance_dance(actor)
 	var current:=transfer.current
 	if (current in range(50,60) or current==Dance.LEAP) and not transfer.moving():
 		var local:=fposmod(age,2.2)
@@ -109,7 +142,9 @@ func tick(actor,dt:float)->String:
 	var title:String=TITLES[index/10].split("|")[index%10]
 	var prefix:="Переход  " if not settled() else ""
 	if leaving: return "Возвращаюсь"
-	return "%s%02d / %d   %s\nКурки  Листать    A  Группа    Y  Назад"%[prefix,index+1,TITLES.size()*10,title]
+	if routine>=0:
+		return "Танец  %d / %d   %s\nY  Закончить"%[part+1,Dance.SETS[routine].size(),title]
+	return "%s%02d / %d   %s\nКурки  Листать    A  Группа    R3 / D  Танец    Y  Назад"%[prefix,index+1,TITLES.size()*10,title]
 
 func displayed()->int:
 	return transfer.next if transfer.moving() else transfer.current

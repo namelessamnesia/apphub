@@ -5,6 +5,14 @@ const FIRST=110
 const LEAP=115
 const TITLES="Диско|Балетный поворот|Чарльстон|Хип-хоп|Фламенко|Гран-жете|Сальса|Шаг на пятку|Джазовый мах|Поп-шаг"
 
+# Two short phrases. Each move ends on a full cycle, including the landing.
+const SETS=[[0,7,2,3,9],[4,6,1,8,5]]
+static func length(k:int)->float:
+	match k:
+		1: return 2.6
+		5: return 2.2
+	return 3.2
+
 static func yaw(k:int,t:float)->float:
 	if k==1: return TAU*smoothstep(.18,2.18,fposmod(t,2.6))
 	return [.04,0.,-.35,.05,-.27,.03,.24,.04,.04,-.12][k]

@@ -32,6 +32,21 @@ var restock:=""
 var invite_time:=0.
 var reading:=0.
 var next_action:=0.
+var dance_delay:=0.
+var next_dance:=0
+
+func dance():
+	actor.motion.life.study.start_dance(actor,next_dance)
+	next_dance=1-next_dance
+	dance_delay=150.
+	next_action=maxf(next_action,24.)
+	silence=maxf(silence,12.)
+	phone_delay=maxf(phone_delay,12.)
+	chat_delay=maxf(chat_delay,12.)
+	habit_delay=maxf(habit_delay,12.)
+	height=0.
+	launch=-1.
+	room_breath.stop()
 
 func build(c):
 	var cottage:=memory.house==0
@@ -275,7 +290,12 @@ func input(c,code:int):
 	if not travel and mode==0 and code!=2:
 		var study=actor.motion.life.study
 		if study.index>=0:
+			if study.leaving: return
+			if study.routine>=0:
+				if code in [3,10]: study.close(actor)
+				return
 			match code:
+				7: dance()
 				0: study.select(actor,(study.index/10+1)*10)
 				4,5: study.select(actor,study.index+(1 if code==4 else -1))
 				3,10: study.close(actor)
@@ -408,9 +428,22 @@ func jump(y:float,dt:float)->bool:
 			return ok
 	return false
 
+func move_viewer(c,cam:Camera3D,dt:float):
+	if c.active and mode==0:
+		var stick:Vector2=c.right_hand.get_vector2("primary")
+		if stick.length()>.22:
+			var delta:=Vector3(stick.x,0,-stick.y)*minf(dt,.05)*.8
+			var next:Vector3=cam.global_position+delta
+			var width:=.48 if memory.house==0 else 1.65
+			if Vector2(next.x,next.z).length()>.30 and absf(next.x)<width and next.z>-.93 and next.z<1.32: c.origin.position+=delta
+
 func tick(c,dt:float):
 	var study=actor.motion.life.study
 	if study.index>=0:
+		if study.routine>=0:
+			var eye:Camera3D=c.get_viewport().get_camera_3d()
+			move_viewer(c,eye,dt)
+			study.observe(actor,eye.global_position,-eye.global_basis.z,dt)
 		caption.text=study.tick(actor,dt)
 		var phase:float=actor.motion.breath_phase
 		if phase>=0. and c.history.sound_on():
@@ -437,13 +470,8 @@ func tick(c,dt:float):
 	pending-=dt
 	invite_time-=dt
 	next_action-=dt
-	if c.active and mode==0:
-		var stick:Vector2=c.right_hand.get_vector2("primary")
-		if stick.length()>.22:
-			var delta:=Vector3(stick.x,0,-stick.y)*minf(dt,.05)*.8
-			var next:Vector3=cam.global_position+delta
-			var width:=.48 if memory.house==0 else 1.65
-			if Vector2(next.x,next.z).length()>.30 and absf(next.x)<width and next.z>-.93 and next.z<1.32: c.origin.position+=delta
+	dance_delay=maxf(0.,dance_delay-dt)
+	move_viewer(c,cam,dt)
 	var points:=[Vector3.INF,Vector3.INF]
 	var closed:=[false,false]
 	var viewer:Vector3=actor.skeleton.to_local(cam.global_position)
@@ -549,6 +577,13 @@ func tick(c,dt:float):
 				next_action=randf_range(24.,42.)
 				if not senses.visible and mode in [1,2,3] and props.stage=="": start_reading(c)
 				elif not senses.visible: pass
+				elif (mode==0 and dance_delay<=0. and not late and memory.mood>=.1
+						and not senses.close and Vector2(viewer.x,viewer.z).length()>.7
+						and viewer.z>.5 and props.stage=="" and interrupted==""
+						and invite_time<=0. and life.reach_out<.01 and life.duration<=0.
+						and not life.tired and not life.speaking and launch<0.):
+					dance()
+					return
 				elif memory.mood<-.34 and randf()<.42: say(c,"quiet")
 				elif mode==2 and randf()<.49: props.soda(memory.drink,false)
 				elif mode==1 and randf()<.24: start_reading(c)

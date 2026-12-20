@@ -51,6 +51,7 @@ static func parent(id:int)->int:
 
 static func route(a:int,b:int)->int:
 	if a==b: return a
+	if a in range(110,120) and b in range(110,120): return b
 	# From the side, push up directly onto the forearm instead of rolling
 	# all the way onto the back before sitting up.
 	if a==SIDE and b not in [20,21,22,23,24,25,26,27,28,29,87,88,96,104,105]: return RECLINE
