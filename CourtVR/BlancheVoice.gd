@@ -74,6 +74,7 @@ func speak(group:String,life,enabled:bool):
 	target.beat=-1.
 	target.cooldown=maxf(target.cooldown,4.)
 	if reward: target.affection=1.
+	if group=="go": greeted=true
 	stream=CLIPS[current][0]
 	track=Marshalls.base64_to_raw(CLIPS[current][1])
 	elapsed=0.

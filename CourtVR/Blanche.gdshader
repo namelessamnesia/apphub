@@ -155,7 +155,7 @@ void vertex() {
         float rounding=articulation.y;
         VERTEX+=COLOR.r*(lateral*(.0019*corner*sign(f.x)*articulation.z-.000044*f.x*lip*rounding)
                         +head_out*.0026*lip*rounding
-                        -head_up*.0017*lip*articulation.x*smoothstep(267.,300.,f.y));
+                        -head_up*.0012*lip*articulation.x*smoothstep(267.,300.,f.y));
         float motion = .00055*expression.z+.0038*mood.x;
         VERTEX+=COLOR.r*head_up*(grin*(.0041*corner+.002*cheek)-lip*.0022*mood.x*smoothstep(273.,305.,f.y));
         VERTEX += COLOR.r*(head_up*(-jaw*motion-brow*.0014*expression.y)+head_out*cheek*.00086*expression.y);
@@ -241,11 +241,21 @@ void fragment() {
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));
         float width=max(0.,1.-pow(abs(mouth.x)/(86.-34.*articulation.y),2.));
         float puff=gesture.z*(1.-smoothstep(0.,27.,abs(mouth.x)));
-        float opening=width*(14.+9.*articulation.x)*mood.x+4.*puff;
+        float opening=width*(14.+2.5*articulation.x)*mood.x+4.*puff;
         float gap=(1.-smoothstep(opening,opening+2.,abs(seam-opening*.48)))*smoothstep(.0,.3,width);
-        skin=mix(skin,vec3(.073,.019,.017),gap*smoothstep(.0,.14,max(mood.x,puff)));
-        float teeth=gap*smoothstep(6.,14.,opening)*(1.-smoothstep(2.,6.,seam))*articulation.z;
-        skin=mix(skin,vec3(.43,.32,.26),.73*teeth);
+        // Shade the cavity relative to the moving lip edges; keep the corners in shadow.
+        if (gap>.001) {
+            float depth=clamp((seam+.52*opening)/max(2.*opening,.1),0.,1.);
+            float vowel=smoothstep(.09,.48,articulation.x);
+            float tongue=smoothstep(.44,.91,depth)*width*vowel;
+            vec3 inside=mix(vec3(.073,.019,.017),vec3(.30,.075,.069),tongue);
+            float reveal=(.27+.14*articulation.z-.11*articulation.y)*width;
+            float enamel=(1.-smoothstep(reveal-.07,reveal+.09,depth))*vowel;
+            enamel*=smoothstep(.2,.75,width)*smoothstep(3.,10.,opening);
+            float ridge=.94-.11*pow(abs(sin(mouth.x*.155+1.57)),10.);
+            inside=mix(inside,vec3(.55,.43,.35)*ridge,.82*enamel);
+            skin=mix(skin,inside,gap*smoothstep(.0,.14,max(mood.x,puff)));
+        }
         skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));
