@@ -27,6 +27,7 @@ jobs:
         with:
           path: CourtVR/voice/home/*.wav
           key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
+          restore-keys: xenia-24k-20f5bb49cdde21b106401e0ddc8834ac093359ece9a240a28cd35855730f5fa7
       - uses: actions/cache@v4
         if: steps.voices.outputs.cache-hit != 'true'
         with:

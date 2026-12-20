@@ -1,6 +1,8 @@
 extends Node3D
 const PLACES=["Встретиться","Сесть на диван","Чай за столом","Полежать рядом","Спокойной ночи"]
 const OPEN=["welcome","sofa","tea","rest","night"]
+var phone:=preload("res://BlanchePhone.gd").new()
+var phone_delay:=12.
 var mode:=-1
 var saved:=Transform3D.IDENTITY
 var caption:=Label3D.new()
@@ -92,6 +94,7 @@ func enter(c,index:int):
 	if not actor.setup(): return false
 	add_child(room)
 	add_child(props)
+	add_child(phone)
 	camera.add_child(caption)
 	caption.position=Vector3(0,-.31,-1.08)
 	caption.font_size=33
@@ -105,6 +108,7 @@ func enter(c,index:int):
 	return true
 
 func switch(c,index:int):
+	phone.close()
 	var first:=mode<0
 	browsing=false
 	interrupted=""
@@ -190,6 +194,7 @@ func say(c,event:String):
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
 func input(c,code:int):
+	if code in [6,7] and phone.phase!="": phone.close()
 	if code==2:
 		c.close_home()
 	elif code in [8,9]: browse(1 if code==9 else -1)
@@ -198,6 +203,16 @@ func input(c,code:int):
 		if mode==4:
 			switch(c,3)
 		elif cool>0.: return
+		elif phone.phase in ["read","ask"]:
+			if c.voice.talking: c.voice.silence()
+			wait=0.
+			if code==3:
+				phone.change("lower")
+				story_id=-1
+			else:
+				story_id=phone.id
+				phone.change("show")
+				say(c,"memo_%d_a"%story_id)
 		elif browsing:
 			if code==3: browsing=false
 			else: answer(c,0)
@@ -317,6 +332,14 @@ func tick(c,dt:float):
 			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
 	signals(c,dt,cam,viewer,points)
+	if life.touch.active and phone.phase!="":
+		if phone.phase=="read": story_id=-1
+		phone.close()
+	match phone.update(dt,c.voice.talking):
+		"ask": say(c,"phone_ask")
+		"tell": say(c,"memo_%d_a"%phone.id)
+	if phone.gaze.is_finite(): life.attention=phone.gaze
+	if mode!=4 and not c.voice.talking and phone.phase=="": phone_delay-=dt
 	if cool>0.:
 		cool-=dt
 		if cool<=0.:
@@ -340,6 +363,7 @@ func tick(c,dt:float):
 			life.mood=memory.mood
 	if not c.voice.talking:
 		if queued!="": say(c,queued)
+		elif phone.phase!="": pass
 		elif mode==4 and clock>4.:
 			life.asleep=true
 			sleepy=true
@@ -350,6 +374,11 @@ func tick(c,dt:float):
 			if restock!="" and props.stage=="":
 				props.soda(restock,false)
 				restock=""
+			elif phone_delay<=0. and props.stage=="" and invite_time<=0. and interrupted=="":
+				phone_delay=randf_range(55.,95.)
+				next_action=randf_range(20.,32.)
+				phone.start(Album.pick(memory,[14,16].pick_random()),true)
+				memory.record("phone_read",str(phone.id))
 			elif next_action<=0.:
 				next_action=randf_range(24.,42.)
 				if not senses.visible and mode in [1,2,3] and props.stage=="": start_reading(c)
@@ -361,7 +390,7 @@ func tick(c,dt:float):
 					proposal=memory.suggest(mode)
 					say(c,proposal)
 					pending=15.
-			elif silence<=0. and senses.visible:
+			elif silence<=0. and senses.visible and props.stage=="":
 				if mode==3: say(c,"quiet")
 				else:
 					topic=randi_range(0,Album.TOPICS.size()-1)
@@ -371,6 +400,7 @@ func tick(c,dt:float):
 	life.reading=props.stage=="book"
 	life.reach_out=lerpf(life.reach_out,1. if invite_time>0. and not life.touch.active else 0.,1.-exp(-dt*5.))
 	actor.apply_pose(0,0.,0,dt)
+	phone.animate(actor,viewer)
 	var result:=props.animate(actor,dt,points,closed,viewer)
 	if result=="take":
 		restock=memory.drink
@@ -395,12 +425,14 @@ func tick(c,dt:float):
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"
 	if story_id>=0: prompt="A  А дальше?    Y  Да ладно?"
+	if story_id in phone.CHOICES: prompt="A  %s    Y  %s"%phone.CHOICES[story_id]
+	if phone.phase in ["read","ask"]: prompt="A  Покажи    Y  Потом"
 	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›    A  Спросить    Y  Закрыть"
 	if interrupted!="": prompt="A  Продолжить"
 	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
-	var info:=interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
+	var info:=phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if sleepy: caption.text=""
 
@@ -444,6 +476,7 @@ func plan(key:String,delay:float):
 func browse(step:int):
 	if mode==4 or cool>0.: return
 	if browsing: topic=posmod(topic+step,Album.TOPICS.size())
+	phone.close()
 	browsing=true
 	tension=0
 	interrupted=""
@@ -466,7 +499,16 @@ func answer(c,choice:int):
 		story_id=Album.pick(memory,topic)
 		memory.topic=topic
 		memory.record("selected",Album.TOPICS[topic])
-		plan("memo_%d_a"%story_id,randf_range(.24,.62))
+		if story_id in phone.CARDS:
+			phone_delay=randf_range(55.,95.)
+			phone.start(story_id,false)
+		else: plan("memo_%d_a"%story_id,randf_range(.24,.62))
+	elif story_id in phone.CHOICES:
+		var suffix:="b" if choice==0 else "c"
+		plan("memo_%d_%s"%[story_id,suffix],.32)
+		memory.record("phone_choice",str(story_id)+suffix)
+		story_id=-1
+		tension=0
 	elif choice==0:
 		tension=0
 		plan("memo_%d_b"%story_id,randf_range(.28,.67))
@@ -496,7 +538,7 @@ func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
 	if mode in [1,2] and senses.close:
 		life.startle=maxf(life.startle,.36)
 	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
-	if mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
+	if mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (phone.phase=="" and story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
 		if alert=="space" and c.voice.talking:
 			interrupted=last_event
 			c.voice.silence()

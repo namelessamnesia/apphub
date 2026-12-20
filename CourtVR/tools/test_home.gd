@@ -61,7 +61,7 @@ func test():
 			assert(index not in drawn)
 			drawn.append(index)
 			for tail in ["a","b"]: assert(deck.LINES.has("memo_%d_%s"%[index,tail]))
-	assert(drawn.size()==116)
+	assert(drawn.size()==148)
 	var sense:=preload("res://BlanchePresence.gd").new()
 	var missing:=[Vector3.INF,Vector3.INF]
 	var event:=""
@@ -82,6 +82,32 @@ func test():
 	await process_frame
 	c.select_menu()
 	var h=c.home
+	h.switch(c,1)
+	h.topic=16
+	h.answer(c,0)
+	for step in range(90):
+		h.tick(c,.05)
+		assert(h.actor.validate_pose())
+		if step==35: assert(h.phone.gaze.is_finite())
+	assert(h.phone.phase=="show" and h.last_event=="memo_%d_a"%h.story_id)
+	h.switch(c,0)
+	h.phone_delay=0.
+	h.wait=-1.
+	h.tick(c,.04)
+	assert(h.phone.phase=="read")
+	h.input(c,3)
+	assert(h.phone.phase=="lower")
+	for code in [0,3]:
+		h.switch(c,1)
+		h.phone.start(135,true)
+		for step in range(80): h.tick(c,.05)
+		assert(h.phone.phase=="ask")
+		h.input(c,0)
+		assert(h.last_event=="memo_135_a")
+		h.input(c,code)
+		assert(h.pending_line==("memo_135_b" if code==0 else "memo_135_c"))
+	for id in h.phone.CHOICES: assert(deck.LINES.has("memo_%d_c"%id))
+	h.phone_delay=60.
 	for m in range(5):
 		h.switch(c,m)
 		c.voice.silence()

@@ -21,4 +21,4 @@ for group, lines in re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").
                 f.writeframes(pcm)
         count += 1
 print("BANK_OK", count, flush=True)
-assert count == 472
+assert count == 560
