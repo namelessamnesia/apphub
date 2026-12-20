@@ -15,17 +15,42 @@ func run():
 	cam.position=Vector3(.54,1.61,1.7)
 	var life=rig.motion.life
 	var closed:=false
+	var winked:=false
+	var kissed:=false
+	var released:=false
+	var smiled:=false
 	for frame in range(320):
 		rig.apply_pose(0,frame/320.,0,1./72.)
 		assert(rig.validate_pose())
 		assert(life.eyes.is_finite())
-		if life.blink>.98: closed=true
+		var g:Vector4=rig.motion.face.get_shader_parameter("gesture")
+		if g.x>.98:
+			assert(life.blink==0. and g.w==0.)
+			winked=true
+		if g.w>.98: closed=true
+		if winked and g.y>.98: kissed=true
+		if kissed and g.z>.98: released=true
+		if released and life.smile>.95: smiled=true
+	assert(smiled)
 	assert(closed and life.eyes.x<life.eyes.z and life.eyes.x>0.)
 	rig.motion.breath_phase=.66
+	life.next_blink=life.time+.2
+	var blinked:=false
 	for frame in range(320):
 		rig.apply_pose(29,.55,0,1./72.)
+		if life.blink>.98: blinked=true
+	assert(blinked)
 	assert(life.curls[1]>.7 and life.curls[6]<.25)
-	assert(life.fatigue>0.)
+	assert(life.fatigue>0. and life.gesture.length()<.001)
+	for hz in [36,72,90]:
+		var control=preload("res://BlancheLife.gd").new()
+		var other_eye:=false
+		for k in range(19*hz):
+			control.respond(1./hz,true)
+			if control.gesture.x<-.98: other_eye=true
+		assert(other_eye)
+		for k in range(hz): control.respond(1./hz,false)
+		assert(control.gesture.length()<.001 and control.smile<.001)
 	for frame in range(90): rig.apply_pose(29,.55,1,1./72.)
 	assert(life.curls[6]>.7 and life.curls[1]<.25)
 	print("BLANCHE_LIFE_OK")

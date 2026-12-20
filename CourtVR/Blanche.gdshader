@@ -5,6 +5,7 @@ uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D guides : filter_linear, repeat_enable;
 uniform vec4 focus;
+uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform vec3 mood; // jaw opening, exertion, greeting
 uniform mat3 hand_l;
 uniform mat3 hand_r;
@@ -140,10 +141,15 @@ void vertex() {
         float brow = 1.-smoothstep(.25,1.,length((socket+vec2(0.,89.))/vec2(126.,63.)));
         float jaw = 1.-smoothstep(.25,1.,length((f-vec2(0.,355.))/vec2(182.,137.)));
         float cheek = 1.-smoothstep(.2,1.,length((socket-vec2(0.,83.))/vec2(119.,88.)));
-        float lip = 1.-smoothstep(.17,1.,length((f-vec2(0.,302.))/vec2(110.,62.)));
-        float corner=smoothstep(31.,85.,abs(f.x))*lip;
+        float lip = 1.-smoothstep(.17,1.,length((f-vec2(0.,273.))/vec2(141.,82.)));
+        float corner=1.-smoothstep(.1,1.,length(vec2(abs(f.x)-83.,f.y-279.)/vec2(79.,68.)));
+        float grin=mood.z*(1.+.17*gesture.x*sign(f.x));
+        vec3 lateral=cross(head_up,head_out);
+        VERTEX+=COLOR.r*(lateral*(.0016*grin*corner*sign(f.x)-.000082*f.x*lip*gesture.y)
+                        +head_out*(.0058*lip*gesture.y+.0011*cheek*grin)
+                        +head_up*(.0018*brow*max(0.,-gesture.x*sign(f.x))));
         float motion = .00055*expression.z+.0038*mood.x;
-        VERTEX+=COLOR.r*head_up*(mood.z*(.0021*corner+.0013*cheek)-lip*.0022*mood.x*smoothstep(268.,294.,f.y));
+        VERTEX+=COLOR.r*head_up*(grin*(.0041*corner+.002*cheek)-lip*.0022*mood.x*smoothstep(273.,305.,f.y));
         VERTEX += COLOR.r*(head_up*(-jaw*motion-brow*.0014*expression.y)+head_out*cheek*.00086*expression.y);
     }
 }
@@ -184,13 +190,14 @@ void fragment() {
         vec3 sclera=vec3(.46,.355,.309)*(.75+.24*smoothstep(-18.,12.,eye.y));
         float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
         skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
-        float lid = mix(.105*mood.y,1.,expression.x);
+        float wink=max(0.,gesture.x*sign(p.x));
+        float lid=mix(.105*mood.y+.075*mood.z,1.,max(max(expression.x,gesture.w),wink));
         float arc = max(0.,1.-pow(abs(eye.x)/65.,2.));
         float line_y = eye.y+eye.x*.083;
         float lash = mix(-24.,21.,lid)*sqrt(arc);
         float closed = smoothstep(0.,.19,lid)*smoothstep(.0,.23,arc)
                      *smoothstep(-39.,-23.,line_y)*(1.-smoothstep(lash,lash+4.,line_y));
-        vec3 lid_skin = texture(portrait,UV2+vec2(0.,(-42.-eye.y*.22)/1254.)).rgb;
+        vec3 lid_skin = texture(portrait,UV2+vec2(0.,(-40.-eye.y*.78)/1254.)).rgb;
         skin = mix(skin,lid_skin,closed*.97);
         skin *= 1.-.68*exp(-.18*(line_y-lash)*(line_y-lash))*lid*smoothstep(.0,.28,arc);
         eyes *= 1.-lid;
@@ -198,9 +205,10 @@ void fragment() {
         float seam=mouth.y-.00062*mouth.x*mouth.x;
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.,49.))));
         float width=max(0.,1.-pow(abs(mouth.x)/86.,2.));
-        float opening=width*14.*mood.x;
+        float puff=gesture.z*(1.-smoothstep(0.,27.,abs(mouth.x)));
+        float opening=width*14.*mood.x+6.*puff;
         float gap=(1.-smoothstep(opening,opening+2.,abs(seam-opening*.48)))*smoothstep(.0,.3,width);
-        skin=mix(skin,vec3(.055,.012,.011),gap*smoothstep(.0,.14,mood.x));
+        skin=mix(skin,vec3(.055,.012,.011),gap*smoothstep(.0,.14,max(mood.x,puff)));
         skin+=vec3(.018,.003,.002)*mood.y*exp(-dot(eye-vec2(24.,97.),eye-vec2(24.,97.))*.00016);
         base = mix(base,skin,face);
         hair = (1.-face)*smoothstep(.52,.83,base.g/max(.001,base.r));

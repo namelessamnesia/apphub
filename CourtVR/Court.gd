@@ -916,6 +916,28 @@ func photos():
 		proof.resize(880,550)
 		var jpeg:=Marshalls.raw_to_base64(proof.save_jpg_to_buffer(.94))
 		for n in range(0,jpeg.length(),3000): print("LIFE%d "%shot_index+jpeg.substr(n,3000))
+	# Sample the real controller at fixed times, independent of renderer speed.
+	set_process(false)
+	live_coach=0
+	trainer()
+	ex=0
+	phase=0.
+	pose()
+	var center:Vector3=detailed_trainer.to_global(detailed_trainer.point("Head")+Vector3(0,.065,.045))
+	overview.position=center+Vector3(0.,.01,.66)
+	overview.look_at(center)
+	overview.fov=25.
+	var tick:=0
+	for stamp in [10,72,105,150,199,239]:
+		while tick<stamp:
+			pose(1./72.)
+			tick+=1
+		await RenderingServer.frame_post_draw
+		var portrait:Image=get_viewport().get_texture().get_image()
+		portrait.resize(880,550)
+		var encoded:=Marshalls.raw_to_base64(portrait.save_jpg_to_buffer(.95))
+		for n in range(0,encoded.length(),3000): print("FACE%d "%stamp+encoded.substr(n,3000))
+	set_process(true)
 	# Sample new exercise families in the same renderer used for the other previews.
 	live_coach=2
 	trainer()

@@ -19,6 +19,52 @@ var near_time:=0.
 const WEIGHTS=[27,33,34,35,36,37,46,47,48,49,50,52,53,55,56,57,58,59,60,63,76,77,78,79,80]
 const ONE_HAND=[29,30,31,54,64]
 
+# Signed wink, pucker, release and bilateral lid closure.
+var gesture:=Vector4.ZERO
+var smile:=0.
+var tilt:=0.
+var glance_x:=0.
+var contact:=0.
+var cooldown:=0.
+var beat:=-1.
+var sequence:=0
+var handed:=1.
+
+func pulse(t:float,a:float,b:float,c:float,d:float)->float:
+	return smoothstep(a,b,t)*(1.-smoothstep(c,d,t))
+
+func respond(dt:float,available:bool):
+	cooldown=maxf(0.,cooldown-dt)
+	if not available:
+		contact=0.
+		beat=-1.
+		var decay:=exp(-dt*15.)
+		gesture*=decay
+		smile*=decay
+		tilt*=decay
+		glance_x*=decay
+		return
+	contact+=dt
+	if beat<0.:
+		if contact<.7 or cooldown>0. or blink>.01: return
+		beat=0.
+		handed=1. if sequence%2==0 else -1.
+		cooldown=16.+3.*sin(sequence*2.3)
+	beat+=dt
+	var kiss:=sequence%3==0
+	var wink:=sequence%3!=2
+	var t:=beat
+	glance_x=-handed*.115*pulse(t,0.,.12,.35,.49)
+	tilt=handed*.084*pulse(t,.14,.66,.96,1.49)
+	gesture.x=handed*pulse(t,.61,.71,.83,1.01) if wink else 0.
+	gesture.y=pulse(t,1.15,1.64,1.96,2.29) if kiss else 0.
+	gesture.z=pulse(t,1.92,2.07,2.14,2.36) if kiss else 0.
+	gesture.w=pulse(t,1.54,1.76,1.94,2.16) if kiss else 0.
+	smile=pulse(t,.2,.75,.98,1.37)*.78+pulse(t,2.19,2.63,3.04,3.68) if kiss else pulse(t,.22,.86,1.42,2.14)
+	if t>=(3.7 if kiss else 2.15):
+		beat=-1.
+		sequence+=1
+
 func setup(rig):
 	curls.resize(10)
 	var hoop:=TorusMesh.new()
@@ -90,6 +136,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if present and not seen and near_time<=0.:
 		greeting=1.
 		near_time=9.
+	respond(dt,present and not working and absf(target.x)<.52*target.z and absf(target.y)<.52*target.z)
 	seen=present
 	near_time=maxf(0.,near_time-dt)
 	greeting=maxf(0.,greeting-dt*.45)
@@ -98,17 +145,21 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	var scan:=side*(.088*(smoothstep(3.4,3.51,glance)-smoothstep(4.04,4.15,glance))-.108*(smoothstep(7.9,8.01,glance)-smoothstep(8.45,8.56,glance)))
 	var aim:=Vector2(atan2(target.x,target.z),atan2(target.y,target.z)) if present else Vector2.ZERO
 	aim=aim.clamp(Vector2(-.42,-.21),Vector2(.42,.21))
-	aim+=Vector2(scan,.007*sin(time*3.2)-.024*fatigue)
+	aim+=Vector2(glance_x if beat>=0. else scan,.007*sin(time*3.2)-.024*fatigue)
 	if ground: aim*=.22
 	look=look.lerp(aim,1.-exp(-dt*34.))
 	nod=nod.lerp(aim*(.36 if working else .56),1.-exp(-dt*5.))
 	var offset:=(look-nod).clamp(Vector2(-.18,-.092),Vector2(.18,.092))
 	var vergence:=clampf(.027/target.z-.009,0.,.044) if present else 0.
 	eyes=Vector4(offset.x-vergence,-offset.y,offset.x+vergence,-offset.y)
+	# Avoid a spontaneous blink closing the other eye during a wink.
+	if beat>=0. and beat<1.05:
+		next_blink=maxf(next_blink,time+.32)
+	if gesture.w>.9: next_blink=time+3.1
 	var elapsed:=time-next_blink
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
-	return Quaternion.from_euler(Vector3(-nod.y,nod.x,-.018*sin(PI*greeting)))
+	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y,nod.x,tilt-.018*sin(PI*greeting)))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -133,7 +184,9 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var strain:=clampf(.64*m.exertion+.62*fatigue,0.,1.)
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.54-.46*cos(TAU*(cycle-.19))),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
-	m.face.set_shader_parameter("mood",Vector3(jaw,strain,sin(greeting*PI)*(1.-strain)))
+	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
+	m.face.set_shader_parameter("gesture",gesture)
+	m.face.set_shader_parameter("mood",Vector3(jaw*(1.-gesture.y),strain,warmth))
 	for i in range(2):
 		var hand:Basis=rig.skeleton.get_bone_global_pose(rig.bones["LHand" if i==0 else "RHand"]).basis
 		m.body.set_shader_parameter("hand_l" if i==0 else "hand_r",hand)
