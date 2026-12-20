@@ -1,6 +1,8 @@
 extends RefCounted
 const SAVE="user://blanche_home.cfg"
 const EVENTS="user://blanche_events.jsonl"
+var topic:=0
+var day:=""
 var visits:=0
 var mood:=.35
 var house:=0
@@ -28,7 +30,7 @@ func restore():
 	place=clampi(place,0,4)
 
 func fields()->Array:
-	return ["house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last"]
+	return ["topic","day","house","place","mood","affection","visits","jumps","page","recent","drink","last_proposal","seen","last_time","decks","last"]
 
 func record(kind:String,detail:String=""):
 	last_time=int(Time.get_unix_time_from_system())

@@ -674,7 +674,7 @@ func button(key,side):
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
 		if home:
-			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6,KEY_D:7}
+			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6,KEY_D:7,KEY_UP:8,KEY_DOWN:9}
 			if keys.has(e.keycode): home.input(self,keys[e.keycode])
 			return
 		if workout_mode:

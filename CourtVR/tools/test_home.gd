@@ -19,6 +19,7 @@ class TestCourt extends "res://Court.gd":
 		dashboard=preload("res://TrainingMenu.gd").new()
 		dashboard.attach(self)
 		menu_open=true
+		history._dates.set_value("settings","movement",false)
 		history._dates.set_value("settings","sound",false)
 		history._dates.set_value("settings","voice",false)
 	func _process(_delta): pass
@@ -43,6 +44,34 @@ func test():
 				assert(clip.format==AudioStreamWAV.FORMAT_16_BITS and not clip.stereo)
 				assert(clip and absf(c.voice.envelope(clip).size()/150.-clip.get_length())<.03)
 		if seen.size()>1: assert(deck.draw(key)!=seen.back())
+	var Album=preload("res://BlancheAlbum.gd")
+	assert(Album.calendar({"month":12,"day":20})=="dec")
+	assert(Album.calendar({"month":12,"day":31})=="endyear")
+	assert(Album.calendar({"month":1,"day":1})=="newyear")
+	assert(Album.calendar({"month":5,"day":14})=="birthday")
+	assert(Album.calendar({"month":2,"day":2})=="")
+	var memory=preload("res://BlancheMemory.gd").new()
+	var drawn:=[]
+	for topic in range(Album.TOPICS.size()):
+		var n:=0
+		for record in Album.INDEX:
+			if record[0]==topic: n+=1
+		for k in range(n):
+			var index:int=Album.pick(memory,topic)
+			assert(index not in drawn)
+			drawn.append(index)
+			for tail in ["a","b"]: assert(deck.LINES.has("memo_%d_%s"%[index,tail]))
+	assert(drawn.size()==116)
+	var sense:=preload("res://BlanchePresence.gd").new()
+	var missing:=[Vector3.INF,Vector3.INF]
+	var event:=""
+	for k in range(660):
+		var sample:=sense.tick(1./72.,Vector3.ZERO,Vector3.BACK,Vector3.FORWARD,missing,false,true,false)
+		if sample!="": event=sample
+	assert(event=="stare")
+	sense.cooldown=0.
+	assert(sense.tick(.02,Vector3.ZERO,Vector3.BACK*.22,Vector3.FORWARD,missing,true,true,false)=="")
+	assert(sense.tick(.02,Vector3.ZERO,Vector3.BACK*.22,Vector3.FORWARD,missing,false,true,false)=="space")
 	c.menu_tab=11
 	c.menu_index=3
 	c.dashboard.refresh(c)
@@ -84,6 +113,20 @@ func test():
 	c.select_menu()
 	h=c.home
 	assert(h.memory.house==1)
+	h.browse(1)
+	h.input(c,0)
+	for k in range(18): h.tick(c,.05)
+	assert(h.last_event.ends_with("_a"))
+	h.input(c,3)
+	for k in range(16): h.tick(c,.05)
+	h.input(c,3)
+	for k in range(16): h.tick(c,.05)
+	assert(h.last_event=="pause" and h.cool>0.)
+	for k in range(190): h.tick(c,.05)
+	assert(h.last_event=="repair")
+	h.input(c,0)
+	for k in range(16): h.tick(c,.05)
+	assert(h.last_event.ends_with("_b"))
 	h.switch(c,1)
 	h.input(c,6)
 	assert(h.props.stage=="book" and h.memory.page==1)
@@ -95,7 +138,11 @@ func test():
 	for i in range(75): h.tick(c,.02)
 	var result=h.props.animate(h.actor,.02,[h.props.handoff,Vector3.INF],[true,false],h.actor.skeleton.to_local(c.get_viewport().get_camera_3d().global_position))
 	assert(result=="take")
-	assert(h.props.animate(h.actor,.02,[Vector3.INF,Vector3.INF],[false,false],Vector3.ZERO)=="returned")
+	assert(h.props.animate(h.actor,.02,[Vector3.INF,Vector3.INF],[false,false],Vector3.ZERO)=="released")
+	for k in range(60): h.tick(c,.02)
+	assert(h.props.stage=="down")
+	var at:Vector3=h.actor.skeleton.to_local(h.props.item.global_position)
+	assert(h.props.animate(h.actor,.02,[at,Vector3.INF],[true,false],Vector3.ZERO)=="pickup")
 	h.props.soda("Coca-Cola",false)
 	for i in range(240): h.tick(c,.02)
 	assert(h.props.stage=="")

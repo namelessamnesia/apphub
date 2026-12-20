@@ -143,8 +143,9 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 		var t:=clampf(elapsed/maxf(track.size()/150.,.1),0.,1.)
 		energy=lerpf(energy,life.speech.x,1.-exp(-dt*11.))
 		var inflection:=.021*sin(PI*t)+.012*sin(TAU*t+contour)-.028*smoothstep(.68,.98,t)
-		pitch_scale=lerpf(pitch_scale,base_pitch+inflection+.026*(energy-.3),1.-exp(-dt*12.))
-		volume_db=-3.35-softness*3.+1.5*energy-.65*smoothstep(.8,1.,t)
+		pitch_scale=lerpf(pitch_scale,base_pitch-.017*evening-.014*nearness+inflection+.026*(energy-.3),1.-exp(-dt*12.))
+		attenuation_filter_cutoff_hz=lerpf(14500.,5100.,off_axis)
+		volume_db=-3.35-softness*3.-4.2*nearness-3.*off_axis-evening+1.5*energy-.65*smoothstep(.8,1.,t)
 	else:
 		life.speech=life.speech.lerp(Vector3.ZERO,1.-exp(-dt*30.))
 
@@ -152,6 +153,11 @@ const Dialogue=preload("res://BlancheDialogue.gd")
 var dialogue:=Dialogue.new()
 var alternator:={}
 var softness:=0.
+var nearness:=0.
+var evening:=0.
+var off_axis:=0.
+var cache:={}
+var lru:=[]
 
 func line(group:String,life,enabled:bool)->String:
 	var i:=dialogue.draw(group)
@@ -160,8 +166,15 @@ func line(group:String,life,enabled:bool)->String:
 	var path:="res://voice/home/"+group+str(i)+".wav"
 	if not enabled or not ResourceLoader.exists(path): return text
 	if talking: silence()
-	var clip:AudioStreamWAV=load(path)
-	track=envelope(clip)
+	if not cache.has(path):
+		var audio:AudioStreamWAV=load(path)
+		cache[path]=[audio,envelope(audio)]
+		if lru.size()>=8: cache.erase(lru.pop_front())
+	lru.erase(path)
+	lru.append(path)
+	var clip:AudioStreamWAV=cache[path][0]
+	track=cache[path][1]
+	life.duration=maxf(life.duration,clip.get_length()+.55)
 	stream=clip
 	target=life
 	life.speaking=true
@@ -172,7 +185,10 @@ func line(group:String,life,enabled:bool)->String:
 	reward=group in ["train_done","train_set"]
 	kiss_after=false
 	softness=1. if group in ["cheek","night","rest","comfort","quiet","linger","hard"] else 0.
+	if life.style in ["fear","sad"]: softness=.94
 	base_pitch=randf_range(.985,1.014)-softness*.046+(.028 if group in ["pat","laugh","train_done"] else 0.)
+	if life.style=="fun": base_pitch+=.028
+	if life.style=="think": base_pitch-=.019
 	contour=randf_range(-.36,.36)
 	pitch_scale=base_pitch
 	volume_db=-3.-softness*3.

@@ -164,6 +164,14 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if touch.owner!=[-1,-1] and not touch.hugging:
 		aim=aim.lerp(Vector2(touch.side*.28,-.25),.42+.36*sin(time*2.))
 	if ground: aim*=.22
+	if attention.is_finite() and home_pose>=0:
+		var hand_target:Vector3=head.affine_inverse()*attention
+		aim=aim.lerp(Vector2(atan2(hand_target.x,maxf(hand_target.z,.05)),atan2(hand_target.y,maxf(hand_target.z,.05))).limit_length(.46),.72)
+	if duration>0. and speaking:
+		var thoughtful:=smoothstep(.32,.91,sin(time*1.8))
+		if style=="sad": aim.y-=.127*thoughtful
+		elif style=="think": aim+=Vector2(-.145,.071)*thoughtful
+		elif style=="fear": aim.x+=.075*sin(time*5.)
 	if reading: aim=Vector2(.082*sin(time*3.),-.32)
 	elif asleep: aim=Vector2.ZERO
 	elif feeling==10 and duration>0.: aim.y-=.09
@@ -176,17 +184,19 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if beat>=0. and beat<1.05:
 		next_blink=maxf(next_blink,time+.32)
 	if gesture.w>.9: next_blink=time+3.1
+	if duration>0. and style=="fear": next_blink=minf(next_blink,time+1.4)
 	var elapsed:=time-next_blink
 	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,.202,elapsed))
 	if elapsed>.21: next_blink=time+3.42+1.05*sin(time*1.62)-.5*fatigue
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
 	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y,touch.caress*.69)))
+	blink=maxf(blink,startle*.89)
 	if asleep: blink=1.
 	var attitude:=.13*touch.caress*touch.side+.12*affect.w
 	if feeling==3 and duration>0.: attitude+=.13*sin(time*3.)*affect.x
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
-	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
+	return Quaternion.from_euler(Vector3(-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x,tilt+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -254,10 +264,14 @@ var duration:=0.
 var affect:=Vector4.ZERO
 var asleep:=false
 var home_pose:=-1
+var attention:=Vector3.INF
+var startle:=0.
+var style:="soft"
 var reading:=false
 var reach_out:=0.
 var mood:=.3
 func feel(event:String):
+	style=preload("res://BlancheAlbum.gd").tone(event)
 	var options:Array={
 		"jump":[6,8,3],"again":[3,9],"offer":[1,2],"sip":[7,5],"invite_hug":[2,7],
 		"invite_read":[5,6],"invite_rest":[7,10],"take":[9,5],"hello":[1,2],"welcome":[1,9],"laugh":[3],"story":[5,8,9],"hard":[11,12,13],
@@ -267,5 +281,9 @@ func feel(event:String):
 		"train_pause":[4,6,10],"train_mid":[4,6,8],"train_set":[1,5,9],"train_done":[1,3,9],
 		"train_start":[1,2],"train_next":[0,6,8],"go":[6],"done":[3],"set":[9],"next":[5]
 	}.get(event,[0,2])
+	if event.begins_with("memo_"):
+		options={"fun":[3,5,9],"soft":[0,2,7],"sad":[11,13],"fear":[6,13],"think":[4,6,8]}[style]
+	if event in ["space","guard","pause","drop"]: options=[11,13]
+	if event=="stare": options=[5,8,9]
 	feeling=options.pick_random()
 	duration=5. if event=="hard" else randf_range(2.2,3.6)

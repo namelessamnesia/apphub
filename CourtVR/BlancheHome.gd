@@ -67,6 +67,10 @@ func build(c):
 func enter(c,index:int):
 	memory.enabled=DisplayServer.get_name()!="headless"
 	memory.restore()
+	topic=clampi(memory.topic,0,Album.TOPICS.size()-1)
+	add_child(room_breath)
+	room_breath.unit_size=.78
+	room_breath.max_distance=5.
 	memory.visits+=1
 	c.voice.dialogue.decks=memory.decks
 	c.voice.dialogue.last=memory.last
@@ -102,6 +106,13 @@ func enter(c,index:int):
 
 func switch(c,index:int):
 	var first:=mode<0
+	browsing=false
+	interrupted=""
+	story_id=-1
+	tension=0
+	cool=0.
+	pending_line=""
+	senses=preload("res://BlanchePresence.gd").new()
 	var woke:=mode==4
 	props.clear()
 	proposal=""
@@ -154,6 +165,14 @@ func switch(c,index:int):
 		if memory.page>0 and memory.page<5: greeting="return_book"
 		elif "take" in memory.recent: greeting="return_soda"
 		elif "hug" in memory.recent: greeting="return_hug"
+	if first and mode!=4:
+		var now:=Time.get_datetime_dict_from_system()
+		var today:="%04d-%02d-%02d"%[now.year,now.month,now.day]
+		var occasion:=Album.calendar(now)
+		if memory.day!=today and occasion!="":
+			memory.day=today
+			greeting=occasion
+	if mode!=0: foley(c,3,actor.point("Hips"))
 	say(c,greeting)
 
 func say(c,event:String):
@@ -161,6 +180,7 @@ func say(c,event:String):
 		queued=event
 		return
 	queued=""
+	last_event=event
 	status=c.voice.line(event,actor.motion.life,c.history.voice_on())
 	memory.record(event,status)
 	actor.motion.life.mood=memory.mood
@@ -172,10 +192,19 @@ func say(c,event:String):
 func input(c,code:int):
 	if code==2:
 		c.close_home()
+	elif code in [8,9]: browse(1 if code==9 else -1)
 	elif code in [4,5]: switch(c,mode+(1 if code==4 else -1))
 	elif code==0 or code==3:
 		if mode==4:
 			switch(c,3)
+		elif cool>0.: return
+		elif browsing:
+			if code==3: browsing=false
+			else: answer(c,0)
+		elif interrupted!="" and code==0:
+			plan(interrupted,.38)
+			interrupted=""
+		elif story_id>=0: answer(c,code)
 		elif proposal!="":
 			var chosen:=proposal
 			proposal=""
@@ -203,12 +232,19 @@ func input(c,code:int):
 			else: read_next(c)
 		elif conversation=="hard": say(c,"comfort")
 		elif conversation=="story": say(c,"laugh" if code==3 else "listen")
-		else: say(c,"hard" if code==3 else "story")
+		elif code==3: say(c,"hard")
+		else: browse(0)
 	elif code==6:
+		story_id=-1
+		browsing=false
+		pending_line=""
 		if mode==4: return
 		if props.stage=="book": props.clear()
 		elif mode in [1,2,3]: start_reading(c)
 	elif code==7 and mode<3:
+		story_id=-1
+		browsing=false
+		pending_line=""
 		props.clear()
 		proposal=""
 		conversation="drink"
@@ -275,14 +311,27 @@ func tick(c,dt:float):
 				points[i]=actor.skeleton.to_local(c.player_hands.to_global(c.player_hands.palms[i]))
 				closed[i]=c.player_hands.closed[i]
 		life.touch.update(actor,minf(dt,.05),points,closed if props.stage=="" else [false,false],viewer)
-		if life.touch.response!="" and mode!=4:
+		if life.touch.response!="" and mode!=4 and cool<=0.:
 			proposal=""
 			if life.touch.hugging or life.touch.caress>0.: props.clear()
 			if life.touch.hugging: invite_time=0.
 			say(c,"comfort" if conversation=="hard" else life.touch.response)
-	if mode==0 and jump(cam.global_position.y,dt) and not life.touch.hugging:
+	signals(c,dt,cam,viewer,points)
+	if cool>0.:
+		cool-=dt
+		if cool<=0.:
+			tension=0
+			plan("repair",.5)
+	if pending_line!="":
+		line_delay-=dt
+		if line_delay<=0. and not c.voice.talking:
+			say(c,pending_line)
+			pending_line=""
+	if mode==0 and cool<=0. and jump(cam.global_position.y,dt) and not life.touch.hugging:
 		say(c,"jump" if memory.jumps==0 or randf()<.54 else "again")
-	if proposal!="" and pending<0.: proposal=""
+	if proposal!="" and pending<0.:
+		proposal=""
+		if mode!=4 and not c.voice.talking: plan("quiettime",.55)
 	if mode!=4 and not c.voice.talking and wait<0.:
 		decay+=dt
 		if decay>10.:
@@ -297,23 +346,28 @@ func tick(c,dt:float):
 		elif props.stage=="book":
 			reading-=dt
 			if reading<=0.: read_next(c)
-		elif mode!=4 and not life.touch.active and proposal=="" and conversation=="" and props.stage=="" and wait<0.:
-			if restock!="":
+		elif mode!=4 and not browsing and cool<=0. and story_id<0 and pending_line=="" and not life.touch.active and proposal=="" and conversation=="" and props.stage in ["","down"] and wait<0.:
+			if restock!="" and props.stage=="":
 				props.soda(restock,false)
 				restock=""
 			elif next_action<=0.:
 				next_action=randf_range(24.,42.)
-				if memory.mood<-.34 and randf()<.42: say(c,"quiet")
+				if not senses.visible and mode in [1,2,3] and props.stage=="": start_reading(c)
+				elif not senses.visible: pass
+				elif memory.mood<-.34 and randf()<.42: say(c,"quiet")
 				elif mode==2 and randf()<.49: props.soda(memory.drink,false)
 				elif mode==1 and randf()<.24: start_reading(c)
 				else:
 					proposal=memory.suggest(mode)
 					say(c,proposal)
 					pending=15.
-			elif silence<=0.: say(c,"quiet" if mode==3 else "story")
+			elif silence<=0. and senses.visible:
+				if mode==3: say(c,"quiet")
+				else:
+					topic=randi_range(0,Album.TOPICS.size()-1)
+					answer(c,0)
 	c.voice.follow(dt,actor,"",false,c.history.voice_on())
-	if not c.voice.talking and c.history.sound_on(): c.breath_player.follow(fposmod(clock/5.,1.),5.,0,true)
-	else: c.breath_player.silence()
+	if c.voice.talking and room_breath.playing: room_breath.stop()
 	life.reading=props.stage=="book"
 	life.reach_out=lerpf(life.reach_out,1. if invite_time>0. and not life.touch.active else 0.,1.-exp(-dt*5.))
 	actor.apply_pose(0,0.,0,dt)
@@ -321,7 +375,17 @@ func tick(c,dt:float):
 	if result=="take":
 		restock=memory.drink
 		say(c,"take")
-	elif result=="sip": say(c,"sip")
+	elif result=="sip":
+		foley(c,1,actor.point("Head"))
+		say(c,"sip")
+	elif result=="drop":
+		foley(c,2,actor.skeleton.to_local(props.item.global_position))
+		life.attention=actor.skeleton.to_local(props.item.global_position)
+		senses.attention=life.attention
+		senses.held=1.35
+		life.startle=.58
+		memory.record(result,str(props.item.global_position.snapped(Vector3.ONE*.1)))
+		say(c,"drop")
 	elif result!="": memory.record(result)
 	var prompt:="A  Поговорить    Y  Как ты?"
 	if conversation=="hard": prompt="A  Поддержать"
@@ -330,14 +394,21 @@ func tick(c,dt:float):
 	if proposal!="": prompt="A  Давай    Y  Позже"
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"
+	if story_id>=0: prompt="A  А дальше?    Y  Да ладно?"
+	if browsing: prompt="‹ "+Album.TOPICS[topic]+" ›    A  Спросить    Y  Закрыть"
+	if interrupted!="": prompt="A  Продолжить"
+	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
-	var info:=clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
-	caption.text=(status if wait>0. or c.voice.talking else "")+"\n"+(help if info else "")
+	var info:=interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
+	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if sleepy: caption.text=""
 
 func leave(c):
 	memory.record("exit")
+	c.voice.nearness=0.
+	c.voice.off_axis=0.
+	c.voice.evening=0.
 	c.voice.silence()
 	c.breath_player.silence()
 	if c.player_hands: c.player_hands.sample(false)
@@ -346,3 +417,124 @@ func leave(c):
 	caption.free()
 	c.world.show()
 	c.dashboard.sprite.hide()
+
+const Album=preload("res://BlancheAlbum.gd")
+var senses:=preload("res://BlanchePresence.gd").new()
+var topic:=0
+var browsing:=false
+var stick_ready:=false
+var story_id:=-1
+var tension:=0
+var cool:=0.
+var pending_line:=""
+var line_delay:=0.
+var last_event:=""
+var interrupted:=""
+var previous_hug:=false
+var fatigue_check:=0.
+var late:=false
+var room_breath:=AudioStreamPlayer3D.new()
+var breath_half:=-1
+var breath_time:=0.
+
+func plan(key:String,delay:float):
+	pending_line=key
+	line_delay=delay
+
+func browse(step:int):
+	if mode==4 or cool>0.: return
+	if browsing: topic=posmod(topic+step,Album.TOPICS.size())
+	browsing=true
+	tension=0
+	interrupted=""
+	proposal=""
+	conversation=""
+	queued=""
+	pending_line=""
+	story_id=-1
+	props.clear()
+
+func answer(c,choice:int):
+	if cool>0.: return
+	if c.voice.talking:
+		c.voice.silence()
+		memory.record("interrupted",last_event)
+	queued=""
+	browsing=false
+	conversation=""
+	if story_id<0:
+		story_id=Album.pick(memory,topic)
+		memory.topic=topic
+		memory.record("selected",Album.TOPICS[topic])
+		plan("memo_%d_a"%story_id,randf_range(.24,.62))
+	elif choice==0:
+		tension=0
+		plan("memo_%d_b"%story_id,randf_range(.28,.67))
+		story_id=-1
+	else:
+		var style:String=Album.INDEX[story_id][1]
+		tension+=1
+		if tension>=2:
+			plan("pause",.48)
+			cool=9.
+			memory.mood-=.27
+		elif style in ["fear","sad"]: plan("guard",.65)
+		elif style=="think": plan("perspective",.41)
+		else: plan("doubt",.22)
+
+func signals(c,dt:float,cam:Camera3D,viewer:Vector3,points:Array):
+	var life=actor.motion.life
+	var sk:Skeleton3D=actor.skeleton
+	var head:Vector3=actor.point("Head")+Vector3(0,.07,.048)
+	var forward:Vector3=sk.global_basis.inverse()*(-cam.global_basis.z)
+	var contact:bool=life.touch.active or invite_time>0.
+	var alert:=senses.tick(dt,head,viewer,forward,points,contact,mode==0,cam.global_basis.z.y>.75)
+	life.startle=senses.startle
+	life.attention=senses.attention
+	if props.stage=="carried": life.attention=sk.to_local(props.item.global_position)
+	if mode==0: actor.position.z=-senses.retreat
+	if mode in [1,2] and senses.close:
+		life.startle=maxf(life.startle,.36)
+	if senses.floor_time>1. and not life.reading: life.attention=Vector3(viewer.x,.1,viewer.z)
+	if mode!=4 and alert!="" and cool<=0. and not browsing and (alert=="space" or (story_id<0 and conversation=="" and proposal=="" and props.stage!="book")):
+		if alert=="space" and c.voice.talking:
+			interrupted=last_event
+			c.voice.silence()
+		if not c.voice.talking and pending_line=="":
+			plan(alert,.26 if alert in ["space","wave"] else .66)
+	if c.active:
+		var axis:float=c.left_hand.get_vector2("primary").x
+		if absf(axis)<.28: stick_ready=true
+		if stick_ready and absf(axis)>.7:
+			browse(1 if axis>0. else -1)
+			stick_ready=false
+	for i in range(4): c.motion_audio.lock[i]=maxf(0.,c.motion_audio.lock[i]-dt)
+	if c.history.movement_on():
+		if alert=="space" and mode==0: foley(c,0,actor.point("LFoot"))
+		if previous_hug!=life.touch.hugging: foley(c,3,actor.point("Chest"))
+	previous_hug=life.touch.hugging
+	fatigue_check-=dt
+	if fatigue_check<=0.:
+		var h:int=Time.get_time_dict_from_system().hour
+		late=h>=22 or h<6
+		fatigue_check=45.
+	c.voice.nearness=1.-smoothstep(.27,.94,senses.distance)
+	c.voice.evening=1. if late else 0.
+	var face:Basis=sk.get_bone_global_pose(actor.bones.Head).basis
+	c.voice.off_axis=1.-smoothstep(-.4,.75,face.z.dot(head.direction_to(viewer)))
+	var period:=6. if life.asleep else 3.55 if life.startle>.04 or cool>0. else 4.86
+	breath_time=fposmod(breath_time+dt/period,1.)
+	var half:=int(breath_time>=.5)
+	room_breath.global_position=sk.to_global(head)
+	if not c.voice.talking and c.history.sound_on():
+		if half!=breath_half:
+			room_breath.stream=(c.breath_player.INHALE if half==0 else c.breath_player.EXHALE).pick_random()
+			room_breath.volume_db=-29.+4.*c.voice.nearness
+			room_breath.pitch_scale=clampf(4./period,.81,1.15)
+			room_breath.play()
+	else: room_breath.stop()
+	breath_half=half
+
+func foley(c,kind:int,at:Vector3):
+	if c.history.movement_on():
+		c.motion_audio.emit_contact(kind,c.motion_audio.to_local(actor.skeleton.to_global(at)),.69,1.,-14.)
