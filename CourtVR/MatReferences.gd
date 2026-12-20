@@ -20,11 +20,11 @@ static func frame(r,k:int,t:float):
 	if k in [5,19]:
 		for sign_side in [-1.,1.]:
 			var hand:="L" if sign_side>0 else "R"
-			var at:=Vector3(sign_side*(.295 if k==5 else .17),.075,.18 if k==5 else .37)
+			var at:=Vector3(sign_side*(.295 if k==5 else .17),.038,.205 if k==5 else .37)
 			r.targets.erase(hand+"Hand")
 			r.wrist_ik(hand,at,Vector3(sign_side*.76,0,-1),Quaternion(Vector3.RIGHT,-PI/2.))
 	if k in [7,8,16,17]:
-		var end:=Vector3(-.123*s,.197,-.99)
+		var end:=Vector3(-.123*s,.230,-.99)
 		var pole:=Vector3(0,-1.,.2)
 		if k==8 or k==17:
 			end+=Vector3(-.16*s,.115,.41)*wave
@@ -54,4 +54,4 @@ static func frame(r,k:int,t:float):
 			var limb:="L" if a>0 else "R"
 			var w:=smoothstep(0.,.7,wave) if a>0 else smoothstep(.3,1.,wave)
 			r.targets.erase(limb+"Hand")
-			r.wrist_ik(limb,Vector3(a*.19,.075,.18+.255*w),Vector3(a*.22,-w,-1.),Quaternion(Vector3.RIGHT,-PI/2.))
+			r.wrist_ik(limb,Vector3(a*.214,.038,.205+.255*w),Vector3(a*.22,-w,-1.),Quaternion(Vector3.RIGHT,-PI/2.))

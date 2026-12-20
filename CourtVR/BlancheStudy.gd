@@ -209,7 +209,6 @@ func pose(r,life):
 		transfer.waypoint(r,id)
 	else:
 		sample_pose(r,id)
-		Relax.align_hands(r)
 		# Keep the head at the same end of the mat through a back-to-front roll.
 		if id in [167,169,171,173,177,179] or (id in range(120,140) and id not in [132,133,134]) or id in range(24,30) or id in [88,95,100,101,102,103,106,107]:
 			var flip:=Quaternion(Vector3.UP,PI)
@@ -221,6 +220,9 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
+	if id==24:
+		Relax.pose(r,9,age)
+		return
 	if id>=180:
 		if id>=200: Relax.together(r,id,age)
 		else: Relax.pose(r,id-180,age)
@@ -273,13 +275,14 @@ func sample_pose(r,id:int):
 	var lean:=0.
 	if gait:
 		lean=[.13,.5,.29,.23,.22,.14,.24,.1,.16,-.13][k] if run else .034
-		hips+=Vector3(-.047*sin(a),-.062-.032*cos(2*a),0)
-		if id in [41,49]: hips.y-=.115
+		hips+=Vector3(-.035*cos(a),-.043+.017*cos(2*a),0)
+		if id in [41,49]: hips.y-=.062
 		torso+=Vector3(lean,.13*sin(a),.2*sin(age*2.) if id==46 else 0.)
 	elif id>=20:
 		q=Quaternion(Vector3.RIGHT,-PI/2 if k<4 else PI/2)*Quaternion(Vector3.UP,PI/2 if k in [4,5,6] else 0.)
-		hips=Vector3(0,.158 if k in [4,5,6] else .125,.14 if k<4 else -.14)
+		hips=Vector3(0,.224 if k in [4,5,6] else .125,.14 if k<4 else -.14)
 		if k==9: torso.x=-.87
+		if k>=7: hips.y=.158
 		if k==4: torso.z=-.47
 	elif id>=10:
 		hips=Vector3(0,.535 if k<4 else (.27 if k==9 else .126),0)
@@ -304,19 +307,27 @@ func sample_pose(r,id:int):
 		if gait:
 			var swing:=s*sin(a)
 			var lift:=maxf(0.,s*cos(a))
-			var stride:=.31 if run else .205
+			var stride:=.265 if run else .185
 			if id==49: stride*=.64
 			foot.z+=stride*swing
-			foot.y+=lift*(.32 if run else .082)
+			foot.y+=lift*lift*(.235 if run else .075)
 			if id==47:
 				foot.y+=.16*maxf(swing,0.)
 				foot.z+=.09*maxf(swing,0.)
 			if id==48: foot.x-=s*.17*lift
 			if id==46: foot.x+=s*.125
-			rot=Quaternion(Vector3.RIGHT,.58*lift-.19*swing)
-			wrist=Vector3(.25*s,1.18-.17*swing if run else .96+.05*swing*swing,.22-.32*swing if run else .07-.23*swing)
-			angle=-1.32 if run else -.41+.34*swing
-			if id==39 and s>0: wrist=Vector3(.119,1.59,.07)
+			rot=Quaternion(Vector3.RIGHT,(.72 if run else .32)*lift*lift-.12*swing)
+			# Opposite arm/leg swing, with the elbow leading the hand.
+			if id!=39 or s<0:
+				var drive:=(-.73 if run else -.41)*swing
+				var bend:=(1.41 if run else .39)-.13*swing
+				var upper:=Vector3(.13*s,-cos(drive),sin(drive))
+				var fore:=Vector3(-.1*s,-cos(drive+bend),sin(drive+bend))
+				r.ankle_ik(side,foot,rot,knee,false)
+				r.arm_directions(side,upper,fore)
+				continue
+			wrist=Vector3(.119,1.59,.07)
+			angle=-2.25
 		elif id>=20:
 			foot=Vector3(.12*s,-.82,0)
 			wrist=Vector3(.235*s,.016,.04)
@@ -331,7 +342,7 @@ func sample_pose(r,id:int):
 				foot=Vector3(.13,-.14,-.26)
 				wrist=foot
 			if k==8: foot=Vector3(.13*s,-.42,-.41)
-			if k==9: wrist=Vector3(.255*s,.175,.04)
+			if k==9: wrist=Vector3(.255*s,.235,.04)
 			if k in [4,5,6] and s<0:
 				wrist=Vector3(-.084,.57,.28)
 				pole=Vector3(.04,-.2,1.)
@@ -345,7 +356,7 @@ func sample_pose(r,id:int):
 			pole=q*pole
 			rot=q
 		elif id>=10:
-			foot=Vector3(.13*s,.098,.43 if k<4 else .82)
+			foot=Vector3(.13*s,.125,.43 if k<4 else .82)
 			knee=Vector3(.2*s,1,1)
 			wrist=hips+Vector3(.15*s,.116,.24)
 			angle=-1.35
@@ -393,7 +404,8 @@ func sample_pose(r,id:int):
 		if id in [4,13,36] and s>0:
 			wrist=hips+Vector3(.42+.087*sin(6*age),.665,.16)
 			angle=-2.96
-		r.ankle_ik(side,foot,rot,knee,false)
+		if id==19: Relax.kneel(r,side,.135*s)
+		else: r.ankle_ik(side,foot,rot,knee,false)
 		r.wrist_ik(side,wrist,pole,q*Quaternion(Vector3.RIGHT,angle))
 
 func jump(r,k:int):

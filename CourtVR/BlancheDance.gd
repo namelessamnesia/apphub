@@ -91,7 +91,7 @@ static func pose(r,k:int,t:float):
 				arm=Vector3(.46,1,.14) if s>0 else Vector3(-.53,-.13,.85)
 				fore=Vector3(-.82,.61,.24) if s>0 else Vector3(.89,.13,.64)
 			5:
-				foot+=Vector3(.746*s*sin(1.59*split),.776*(1.-cos(1.59*split)),.05*s*split)+Vector3.UP*maxf(shift.y,0.)
+				foot+=Vector3(.746*s*sin(1.07*split),.776*(1.-cos(1.07*split)),.05*s*split)+Vector3.UP*maxf(shift.y,0.)
 				pitch=.77*split
 				planted=split<.001
 				arm=Vector3(s,-.85+.96*split,.13)

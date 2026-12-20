@@ -1,4 +1,5 @@
 extends Node3D
+const Mechanics=preload("res://BlancheKinematics.gd")
 ## Imported trainer: shared deforming mesh, planted feet and a two-segment ponytail.
 const MODEL = "res://assets/blanche.gltf"
 var blend_from:Array[Quaternion]=[]
@@ -126,6 +127,7 @@ func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0
 			skeleton.set_bone_pose_rotation(i,blend_from[i].slerp(skeleton.get_bone_pose_rotation(i),t))
 		skeleton.force_update_all_bone_transforms()
 		if t>=1.: blend_from.clear()
+	if motion.life: Mechanics.finish(self)
 	motion.update(self,exercise,active_side,phase,dt)
 
 func primary_pose(exercise: int, phase: float, active_side: int) -> void:
@@ -201,8 +203,18 @@ func solve_link(first: String, middle: String, last: String, target: Vector3, po
 	if delta.length_squared() < 0.000001: axis = Vector3.DOWN
 	var a := rest_point(first).distance_to(rest_point(middle))
 	var b := rest_point(middle).distance_to(rest_point(last))
-	var length := clampf(delta.length(), absf(a-b)+0.0001, a+b-0.0001)
+	var minimum:=absf(a-b)+.0001
+	if motion.life and middle.ends_with("Shin"):
+		minimum=.15
+	if motion.life and middle.ends_with("Forearm"):
+		minimum=sqrt(a*a+b*b+2.*a*b*cos(2.54))
+	var length := clampf(delta.length(), minimum, a+b-0.0001)
+	# Blend toward a stable anatomical pole near collinearity.
 	var bend := pole - axis * pole.dot(axis)
+	if bend.length_squared()<.0025:
+		var fallback:=Vector3.BACK if middle.ends_with("Shin") else Vector3.FORWARD
+		if absf(axis.z)>.94: fallback=Vector3.RIGHT if first.begins_with("L") else Vector3.LEFT
+		bend+=(fallback-axis*axis.dot(fallback))*(.05-bend.length())
 	if bend.length_squared()<0.00001: bend = axis.cross(Vector3.RIGHT)
 	if bend.length_squared()<0.00001: bend = axis.cross(Vector3.FORWARD)
 	bend = bend.normalized()
@@ -233,12 +245,18 @@ func ankle_ik(side: String, at: Vector3, rot: Quaternion, pole: Vector3, planted
 
 func wrist_ik(side: String, at: Vector3, pole: Vector3, rot: Quaternion, planted: bool = false) -> void:
 	solve_link(side+"UpperArm",side+"Forearm",side+"Hand",at,pole)
+	if motion.life and at.y<.10 and absf(rot.y)<.2:
+		var contact:=1.-smoothstep(.06,.10,at.y)
+		rot=rot.slerp(Mechanics.support(side,.12),contact)
 	world_rotation(side+"Hand",rot)
 	if planted: targets[side+"Hand"]=at
 
 func arm_directions(side: String, upper: Vector3, fore: Vector3) -> void:
 	aim(side+"UpperArm",side+"Forearm",upper)
 	aim(side+"Forearm",side+"Hand",fore)
+	if motion.life:
+		# Keep the unloaded hand in line with the forearm.
+		skeleton.set_bone_pose_rotation(bones[side+"Hand"],Quaternion.IDENTITY)
 
 func smooth_curve(u: float) -> float:
 	u=clampf(u,0.0,1.0)
@@ -385,13 +403,13 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		# Solve the shoulder arc around a fixed knee or foot. The hands stay
 		# planted while the chest and pelvis descend on the same beat.
 		var down:=smooth_curve(p/.49) if p<.49 else 1.-smooth_curve((p-.515)/.485)
-		var pitch:=1.32+.245*down
-		if exercise==42: pitch=1.332+.22*down
-		if scap: pitch=1.322+.024*down
-		if knees: pitch=1.054+.377*down
+		var pitch:=1.408+.130*down
+		if exercise==42: pitch=1.414+.116*down
+		if scap: pitch=1.408+.024*down
+		if knees: pitch=1.205+.179*down
 		if plank: pitch=1.486
 		q=Quaternion(Vector3.RIGHT,pitch)
-		var ankle:=Vector3(.123,.197,-.99)
+		var ankle:=Vector3(.123,.230,-.99)
 		hips=ankle-q*(rest_point("LFoot")-base)
 		hips.x=0.
 		if knees:
@@ -430,9 +448,9 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				aim(side+"UpperArm",side+"Forearm",at-point(side+"UpperArm"))
 				targets[side+"Forearm"]=at
 				aim(side+"Forearm",side+"Hand",Vector3(0,0.0,1))
-				world_rotation(side+"Hand",Quaternion(Vector3.RIGHT,-PI/2.0))
+				world_rotation(side+"Hand",Mechanics.support(side))
 			else:
-				wrist_ik(side,Vector3(s*(.051 if exercise==42 else .19),0.075,0.18),Vector3(s*(.32 if exercise==42 else .72),0,-1),Quaternion(Vector3.RIGHT,-PI/2.0),true)
+				wrist_ik(side,Vector3(s*(.078 if exercise==42 else .214),.025,.205),Vector3(s*(.56 if exercise==42 else .52),-.08,-1),Mechanics.support(side,-.32 if exercise==42 else .12),true)
 	# Supine routines.
 	elif exercise in [9,13,15,81]:
 		var h := .162+.175*smooth_curve(minf(p,1.-p)*2.38) if exercise in [9,81] else .17
@@ -448,7 +466,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 				aim(side+"Thigh",side+"Shin",Vector3(s*.06,.77,.64))
 				aim(side+"Shin",side+"Foot",Vector3(0,.73,.69))
 				world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,-.88))
-				wrist_ik(side,Vector3(s*.246,.055,-.053),Vector3(s,-1,0),Quaternion(Vector3.RIGHT,-PI/2.0),true)
+				wrist_ik(side,Vector3(s*.26,.025,-.022),Vector3(s,-.36,0),Mechanics.support(side,.08),true)
 			elif exercise==15:
 				var lift := t if side==side_active else 0.0
 				var thigh_dir := Vector3(s*0.07,0.96,0.23).lerp(Vector3(s*0.07,0.20,0.97),lift)
@@ -459,7 +477,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			else:
 				ankle_ik(side,at,Quaternion.IDENTITY,Vector3(s*0.18,1,0),true)
 				if exercise in [9,81]:
-					wrist_ik(side,Vector3(s*.246,.055,-.053),Vector3(s,-1,0),Quaternion(Vector3.RIGHT,-PI/2.0),true)
+					wrist_ik(side,Vector3(s*.26,.025,-.022),Vector3(s,-.36,0),Mechanics.support(side,.08),true)
 				else:
 					wrist_ik(side,Vector3(s*0.045,0.28+0.009*t,-0.15 if s>0 else -0.31),Vector3(s*0.9,-0.1,0.5),Quaternion(Vector3.RIGHT,-PI*0.5+0.05*sin(angle)))
 		# Lay the ponytail along the floor instead of leaving it under the neck.
@@ -472,7 +490,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 func all_fours(id: int,p: float,sgn: float):
 	var arc := -cos(TAU*p) if id==17 else 0.
 	var reach := smooth_curve(minf(p,1.-p)*2.6) if id==25 else 0.
-	var shift := .049*sin(TAU*p) if id==16 else (-.06 if id==87 else 0.)
+	var shift := .033*sin(TAU*p) if id==16 else (-.025+.012*sin(TAU*p) if id==87 else 0.)
 	var twist := .73*sgn*pulse(p) if id==18 else 0.
 	var flat := Quaternion(Vector3.RIGHT,PI*.5)
 	var hips := Vector3(0,0,-.16+shift)
@@ -481,8 +499,8 @@ func all_fours(id: int,p: float,sgn: float):
 	var thigh_length := rest_point("LThigh").distance_to(rest_point("LShin"))
 	var horizontal := Vector2(.104-offset.x,-.16-hips.z-offset.z)
 	hips.y=.065-offset.y+sqrt(maxf(0.,thigh_length*thigh_length-horizontal.length_squared()))
-	var spine := Quaternion(Vector3.RIGHT,PI*.5-.19*arc)
-	var chest := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.16*arc)
+	var spine := Quaternion(Vector3.RIGHT,PI*.5+.082-.135*arc)
+	var chest := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.082+.095*arc)
 	var neck := Quaternion(Vector3.BACK,twist)*Quaternion(Vector3.RIGHT,PI*.5+.52*arc)
 	setup_body(hips,flat,spine,chest,neck)
 	for side in ["L","R"]:
@@ -491,17 +509,17 @@ func all_fours(id: int,p: float,sgn: float):
 		var knee := Vector3(s*.104,.065,-.16)
 		var d := (knee-point(side+"Thigh")).normalized()
 		aim(side+"Thigh",side+"Shin",d.slerp(Vector3.FORWARD,leg_lift))
-		aim(side+"Shin",side+"Foot",Vector3(0,.17*(1.-leg_lift),-1))
+		aim(side+"Shin",side+"Foot",Vector3(0,.25*(1.-leg_lift),-1))
 		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,1.92-.80*leg_lift))
 		if leg_lift==0.: targets[side+"Shin"]=knee
 		if id==18 and s==sgn:
 			wrist_ik(side,point("Head")+chest*Vector3(s*.076,0,-.07),chest*Vector3(s,.2,.45),chest)
 		else:
-			var palm := Vector3(s*.163,.075,.239)
+			var palm := Vector3(s*.176,.031,.259)
 			var lift := reach if s!=sgn else 0.
 			var shoulder := point(side+"UpperArm")
 			var arm := (palm-shoulder).slerp(Vector3(0,0,.429),lift)
-			var hand := Quaternion(Vector3.RIGHT,PI*.5 if id==87 else -PI*.5)
+			var hand := Mechanics.support(side,.42 if id==87 else .10).slerp(Quaternion(Vector3.RIGHT,-PI*.5),lift)
 			wrist_ik(side,shoulder+arm,Vector3(s*.24,0,-1),hand,lift==0.)
 
 func mat_pose(id: int,p: float):
@@ -521,7 +539,13 @@ func mat_pose(id: int,p: float):
 		var direction := Vector3(s*.04,sin(elevation),cos(elevation)*(-1. if prone else 1.))
 		aim(side+"Thigh",side+"Shin",direction)
 		aim(side+"Shin",side+"Foot",direction+Vector3(0,-.046,0))
-		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,tilt+elevation))
+		if raised:
+			# Follow the sagittal arc continuously as the legs reach vertical.
+			var axis:Vector3=point(side+"Foot")-point(side+"Shin")
+			var ref:Vector3=rest_point(side+"Foot")-rest_point(side+"Shin")
+			var arc:=Quaternion(Vector3.RIGHT,tilt-elevation)
+			world_rotation(side+"Shin",Quaternion(arc*ref.normalized(),axis.normalized())*arc)
+		world_rotation(side+"Foot",Quaternion(Vector3.RIGHT,tilt-elevation if raised else tilt+elevation))
 		if raised:
 			wrist_ik(side,Vector3(s*.09,.07,-.012),Vector3(s,-.4,.2),base)
 		else:
@@ -569,7 +593,7 @@ func extend_pose(id:int,p:float,sign_side:float):
 		if id==66: lift=.046*t
 		if id==67: lift=.34*(1.-smooth_curve(p/.84 if p<.84 else (1.-p)/.16))
 		if id in [72,73]:
-			lift=(.43 if id==72 else 1.52*reach)*smooth_curve(p/.32 if p<.32 else (1.-p)/.68)
+			lift=(.348 if id==72 else 1.52*reach)*smooth_curve(p/.32 if p<.32 else (1.-p)/.68)
 		hips=Vector3(0,bar_y-reach-torso+lift,-.043-.096*sin(PI*minf(1.,lift/.42)))
 		if id==73: hips.z=-.05-.18*sin(PI*lift/(1.52*reach))
 		if id in [74,75]:

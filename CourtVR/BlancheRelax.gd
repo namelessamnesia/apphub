@@ -11,9 +11,9 @@ const BODY=[
 	Vector4(.418,1.76,.25,0),Vector4(.418,1.89,-.15,.06),Vector4(.371,2.08,-.18,0),
 	Vector4(.253,.12,-.22,.89),Vector4(.265,.03,0,-.07),Vector4(.26,.04,-.39,0),
 	Vector4(.432,.32,.22,.17),Vector4(.436,.07,0,1.27),Vector4(.162,.59,.12,0),
-	Vector4(.214,0,0,0),Vector4(.263,.1,-.52,.02),Vector4(.13,-.71,-.21,0),
+	Vector4(.214,0,0,0),Vector4(.263,.1,-.52,.02),Vector4(.13,-1.04,-.21,0),
 	Vector4(.418,1.76,.43,0),Vector4(.105,.17,-.24,0),Vector4(.432,.32,.51,0),
-	Vector4(.214,0,0,0),Vector4(.13,-.68,-.09,0),Vector4(.253,.04,-.53,-.07),
+	Vector4(.214,0,0,0),Vector4(.13,-1.04,-.09,0),Vector4(.253,.04,-.53,-.07),
 	Vector4(.161,1.26,.38,0),Vector4(.161,1.46,.12,0)]
 const LOOK=[-.0,-.2,-.25,-.14,0.,-.86,.14,.14,.12,0.,-.91,-.76,.76,-.93,.83,0.,-.84,-.83,.84,.67]
 
@@ -58,12 +58,12 @@ static func pose(r,k:int,t:float):
 		var knee:=Vector3(.08*s,-.32,1)
 		var shoe:=Quaternion(Vector3.RIGHT,2.22)
 		var wrist:=Vector3(.142*s,hip.y-.039,.233)
-		var pole:=Vector3(s,-1,-.4)
+		var pole:=Vector3(s*.48,-.28,-1.)
 		var palm:=-1.32
 		var hair:=false
 		match k:
 			0,1,2,12:
-				wrist=Vector3(.18*s,.049,.437)
+				wrist=Vector3(.18*s,.039,.437)
 				if k==1 and s<0: wrist=Vector3(-.185,.059,.635+.034*sin(t*1.7))
 				if k==2:
 					wrist=Vector3(.041*s,.073,.613)
@@ -126,7 +126,8 @@ static func pose(r,k:int,t:float):
 					if s>0:
 						foot=Vector3(.163,.105,.798)
 						shoe=Quaternion(Vector3.RIGHT,-1.14)
-					wrist=Vector3(.226*s,.082,-.232)
+					wrist=Vector3(.26*s,.033,-.19)
+					pole=Vector3(.15*s,0,-1.)
 			17:
 				if s>0:
 					wrist=head+Vector3(.118,.018,-.05)
@@ -137,23 +138,6 @@ static func pose(r,k:int,t:float):
 		var rotation:=Quaternion(Vector3.RIGHT,palm)
 		if hair: rotation=Quaternion(Vector3.DOWN,Vector3(-.6*s,.75,.12).normalized())
 		r.wrist_ik(side,wrist,pole,rotation)
-
-# Spread axial rotation along the forearm without moving either endpoint.
-static func align_hands(r):
-	for side in ["L","R"]:
-		var arm:String=side+"Forearm"
-		var hand:String=side+"Hand"
-		var fore:Quaternion=r.skeleton.get_bone_global_pose(r.bones[arm]).basis.get_rotation_quaternion()
-		var palm:Quaternion=r.skeleton.get_bone_global_pose(r.bones[hand]).basis.get_rotation_quaternion()
-		var weight:=smoothstep(1.05,1.36,fore.angle_to(palm))
-		if weight<=0.: continue
-		var axis:Vector3=(r.point(hand)-r.point(arm)).normalized()
-		var delta:=palm*fore.inverse()
-		if delta.w<0: delta=-delta
-		var roll:=2.*atan2(axis.dot(Vector3(delta.x,delta.y,delta.z)),delta.w)
-		fore=Quaternion(axis,weight*clampf(roll,-1.15,1.15))*fore
-		r.world_rotation(arm,fore)
-		r.world_rotation(hand,fore.slerp(palm,1.32/maxf(1.32,fore.angle_to(palm))))
 
 # Anchor in the actor parent's coordinates once. Head turns must never drag the model.
 var anchor:=Transform3D.IDENTITY
@@ -181,9 +165,9 @@ static func together(r,id:int,t:float):
 	if k==3:
 		pose(r,15 if s>0 else 9,t)
 		return
-	var hip:=Vector3(0,.254 if k==1 else (.105 if k==0 else .131),0)
-	var lean:float=[.08,.05,-.51,0.,-.69][k]
-	var chest:=Quaternion.from_euler(Vector3(lean+.009*sin(1.56*t),(.52 if k==2 else .21)*s,-.07*s))
+	var hip:=Vector3(0,.254 if k==1 else (.105 if k==0 else .134),0)
+	var lean:float=[.08,.05,-1.04,0.,-.92][k]
+	var chest:=Quaternion.from_euler(Vector3(lean+.009*sin(1.56*t),(.27 if k==2 else (.05 if k==4 else .21))*s,-.07*s))
 	var head:=Quaternion.from_euler(Vector3(-.22,.51*s,.06*s))
 	r.setup_body(hip,Quaternion.IDENTITY,Quaternion.IDENTITY.slerp(chest,.53),chest,chest*head)
 	for side in ["L","R"]:
@@ -196,7 +180,8 @@ static func together(r,id:int,t:float):
 		if k==1:
 			wrist=Vector3(.142*d,.217,.233)
 		elif (k==2 and d*s<0) or k==4:
-			wrist=Vector3(.212*d,.082,-.231)
+			wrist=Vector3(.26*d,.031,-.137)
+			pole=Vector3(.15*d,0,-1.)
 			foot=Vector3(.17*d,.105,.798)
 			shoe=Quaternion(Vector3.RIGHT,-1.14)
 		if k==1: kneel(r,side,.135*d)

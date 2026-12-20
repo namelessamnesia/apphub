@@ -38,7 +38,7 @@ static func pose(r,study,k:int,t:float):
 				r.ankle_ik("R",hip+Vector3(-.12,-.032,.81),Quaternion(Vector3.RIGHT,-PI/2),Vector3.UP,false)
 			29:
 				r.wrist_ik("R",head+Vector3(-.085,-.036,.12),Vector3.DOWN,Quaternion(Vector3.RIGHT,-2.7))
-				r.wrist_ik("L",head+Vector3(.14,-.15,.12),Vector3.RIGHT,Quaternion(Vector3.RIGHT,-1.4))
+				r.wrist_ik("L",head+Vector3(.14,-.07,.12),Vector3.RIGHT,Quaternion(Vector3.RIGHT,-1.4))
 		return
 	var hips:Vector3=r.rest_point("Hips")
 	hips.y-=.032
@@ -102,6 +102,7 @@ static func pose(r,study,k:int,t:float):
 		if k in [3,13,14,17]: bend=-1.55
 		r.ankle_ik(side,foot,Quaternion(Vector3.RIGHT,pitch),Vector3(.12*s,0,1),false)
 		r.wrist_ik(side,wrist,pole,Quaternion.from_euler(Vector3(bend,-.17*s,.12*s)))
+		if k==13 or (k==3 and s<0): r.Mechanics.gesture(r,side)
 
 static func rest_pose(r,study,k:int,wave:float):
 	study.sample_pose(r,[10,24,16,24,11,21,15,27,17,25][k])
