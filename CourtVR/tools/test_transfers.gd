@@ -18,7 +18,7 @@ func sample(dt:float):
 		var info:="%d -> %d %s"%[study.transfer.current,study.transfer.next,bone]
 		assert(p.is_finite() and p.y>=-.01,info+" height "+str(p.y))
 		# Separate the ballistic part of a jump from the transfer itself.
-		if study.transfer.current in range(50,60) and not study.transfer.moving():
+		if (study.transfer.current in range(50,60) or study.transfer.current==115) and not study.transfer.moving():
 			assert(distance/dt<9.,info+" jump speed "+str(distance/dt))
 			continue
 		peak=maxf(peak,distance/dt)
@@ -34,15 +34,15 @@ func reach(id:int,hz:int):
 
 func run():
 	var count:=0
-	for a in range(-1,110):
-		for b in range(-1,110):
+	for a in range(-1,120):
+		for b in range(-1,120):
 			var at:=a
 			for hop in 32:
 				if at==b: break
 				at=Transfer.route(at,b)
 			assert(at==b)
 			if a>=0 and b>=0 and a!=b: count+=1
-	assert(count==11990)
+	assert(count==14280)
 	rig=preload("res://TrainerRig.gd").new()
 	root.add_child(rig)
 	assert(rig.setup())
@@ -51,7 +51,14 @@ func run():
 	rig.apply_pose(0,0.,0,.01)
 	study=life.study
 	var origin:Transform3D=rig.transform
-	for id in [0,11,16,21,25,27,88,19,0,90,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,8,55]: reach(id,72)
+	for id in [0,11,16,21,25,27,88,19,0,90,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,8,55]: reach(id,72)
+	reach(115,72)
+	for frame in 46: sample(1./72.)
+	study.select(rig,109)
+	sample(1./72.)
+	assert(study.landing and study.transfer.current==115)
+	reach(109,72)
+	reach(55,72)
 	for frame in 46: sample(1./72.)
 	study.select(rig,24)
 	sample(1./72.)

@@ -69,10 +69,10 @@ static func chair(id:int)->bool:
 	return id in range(10,14) or id==CHAIR
 
 static func vertical(id:int)->bool:
-	return id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
+	return id in range(110,120) or id in range(90,95) or id in [ROOM,TURN_CHAIR,TURN_MAT] or id in range(0,10) or id in range(30,84)
 
 static func low(id:int)->bool:
-	return id>=95 or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
+	return id in range(95,110) or id in [RECLINE,SIDE] or id in range(20,30) or id in [87,88,89]
 
 static func frame(id:int,yaw:float,origin:Transform3D)->Transform3D:
 	if id==ROOM: return origin
@@ -107,6 +107,7 @@ func prepare(r,id:int,dest:Transform3D,passing:bool):
 	elif low(current) or low(next): duration=maxf(duration,.98)
 	elif current in range(30,50) and next in range(30,50): duration=maxf(.52,duration-.08)
 	elif current in [8,78,82] or next in [8,78,82]: duration=maxf(1.08,duration)
+	if current>=110 or next>=110: duration=maxf(duration,1.25)
 	if 27 in [current,next] and 26 in [current,next]: duration=1.68
 	if passing and steps==0: duration*=.8
 	source=snapshot(r)

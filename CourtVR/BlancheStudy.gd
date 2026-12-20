@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Keep the order of the reference sheets. All targets are in skeleton space.
+const Dance=preload("res://BlancheDance.gd")
 const TITLES=[
 	"Стоя|Руки на поясе|Руки скрещены|Руки за спиной|Привет|В сторону|Победа|Готовность|Бедро|Наклон",
 	"Сидя|Нога на ногу|Вперёд|Привет сидя|С опорой сзади|По-турецки|Обнять колени|Ноги вбок|Одно колено|На пятках",
@@ -12,7 +13,8 @@ const TITLES=[
 	"Приветственный наклон|Восстановление|Наклон от таза|Складка|Ладонь к колену|Наклон с захватом|Мельница|К прямой ноге|Ласточка|Прогиб",
 	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка",
 	"Дерево|Воин I|Воин II|Орёл|Танцор|Собака мордой вниз|Боковая планка на ладони|Мост|Лодка|Поза сидя",
-	"С колен|Отжимание|Узкий упор|Планка на предплечьях|Боковая планка|Опускание таза|Рука и нога|Кошка и корова|Мёртвый жук|Ягодичный мост"]
+	"С колен|Отжимание|Узкий упор|Планка на предплечьях|Боковая планка|Опускание таза|Рука и нога|Кошка и корова|Мёртвый жук|Ягодичный мост",
+	Dance.TITLES]
 const MAT=[6,7,42,8,20,21,25,17,15,9]
 var index:=-1
 var age:=0.
@@ -50,6 +52,7 @@ func settled()->bool:
 func yaw_for(id:int,seconds:float)->float:
 	var k:=id%10
 	var yaw:=0.
+	if id>=Dance.FIRST: return Dance.yaw(k,seconds)
 	if id>=90:
 		yaw=[.14,-1.18,.07,.11,1.25,1.24,.08,1.3,.96,.1][k] if id<100 else 1.18
 	elif id>=70:
@@ -69,7 +72,7 @@ func yaw_for(id:int,seconds:float)->float:
 func tick(actor,dt:float)->String:
 	var life=actor.motion.life
 	var current:=transfer.current
-	if current in range(50,60) and not transfer.moving():
+	if (current in range(50,60) or current==Dance.LEAP) and not transfer.moving():
 		var local:=fposmod(age,2.2)
 		landing=local>.31 and local<1.18
 	else: landing=false
@@ -113,12 +116,12 @@ func displayed()->int:
 
 func exercise_id()->int:
 	if index<0 or transfer.moving(): return -1
-	if index>=100: return MAT[index-100]
+	if index in range(100,Dance.FIRST): return MAT[index-100]
 	return int({95:40,96:20,97:9,98:23,99:89}.get(index,-1))
 
 func breath_period()->float:
 	if index<0 or transfer.moving(): return 4.4
-	if index>=100: return 5. if exercise_id() in [17,25,15] else 4.
+	if index in range(100,Dance.FIRST): return 5. if exercise_id() in [17,25,15] else 4.
 	return 6. if index>=90 else 4.4
 
 func on_floor()->bool:
@@ -150,6 +153,9 @@ func pose(r,life):
 
 func sample_pose(r,id:int):
 	var k:=id%10
+	if id>=Dance.FIRST:
+		Dance.pose(r,k,age)
+		return
 	if id>=100:
 		var exercise:int=MAT[k]
 		var period:=5. if exercise in [17,25,15] else 4.

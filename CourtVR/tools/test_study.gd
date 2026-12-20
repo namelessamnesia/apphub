@@ -10,7 +10,7 @@ func run():
 	var life=rig.motion.life
 	life.home_pose=0
 	var study=life.study
-	for i in 110:
+	for i in 120:
 		study.select(rig,i)
 		for step in 450:
 			if study.settled(): break
@@ -19,6 +19,11 @@ func run():
 		var lowest:=2.
 		for frame in (130 if i>=70 else 94 if i>=60 else 45):
 			assert(study.tick(rig,.05)!="")
+			if i>=110:
+				assert(study.exercise_id()==-1 and not study.on_floor())
+				assert(rig.motion.breath_phase<0.)
+				for toe in rig.toe_targets:
+					assert(rig.point(toe).distance_to(rig.toe_targets[toe])<.002)
 			for key in rig.bones:
 				var p:Vector3=rig.point(key)
 				assert(p.is_finite())
