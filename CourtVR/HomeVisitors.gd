@@ -29,6 +29,22 @@ var stride:=0.
 var caption:=""
 var clips:={}
 var again:=false
+var guest_voice:AudioStreamPlayer3D
+var pattern:=[]
+var cursor:=0
+
+func speak(c,which:int):
+	if not c.history.voice_on() or not model: return
+	var path:="res://voice/home/guestline_%d_%d.wav"%[id,which]
+	if not ResourceLoader.exists(path): return
+	if not is_instance_valid(guest_voice):
+		guest_voice=AudioStreamPlayer3D.new()
+		model.add_child(guest_voice)
+		guest_voice.position.y=1.48
+	guest_voice.pitch_scale=[1.,.98,.94,1.105,.89][id]
+	guest_voice.stream=load(path)
+	guest_voice.play()
+
 
 func due(m,mode:int,dt:float,free:bool)->int:
 	if mode==4: return -1
@@ -157,6 +173,27 @@ func input(h,c,code:int):
 	if id>=5:
 		if code in [3,0]: stop(h)
 		return
+	if phase=="reply" and code==7:
+		if is_instance_valid(guest_voice): guest_voice.stop()
+		pattern=[randi()%2,randi()%2,randi()%2,randi()%2]
+		cursor=0
+		phase="watch"
+		age=0.
+		return
+	if phase in ["watch","echo","score"]:
+		if code==3:
+			phase="leave"
+			age=0.
+		elif phase=="echo" and code in [4,5]:
+			var correct:bool=pattern[cursor]==code-4
+			if correct: cursor+=1
+			if not correct or cursor==pattern.size():
+				var key:="guest_win" if correct else "guest_miss"
+				h.say(c,key)
+				caption=("Точно! Четыре из четырёх" if correct else "Верных шагов · "+str(cursor))+"    Y  Закончить"
+				phase="score"
+				age=0.
+		return
 	if phase=="door" and code==0:
 		if not load_model(h):
 			stop(h)
@@ -168,6 +205,7 @@ func input(h,c,code:int):
 	elif phase=="chat" and code in [0,3]:
 		choice=1 if code==0 else 2
 		h.memory.record("visitor_answer",str(id)+"/"+str(choice))
+		speak(c,choice+2)
 		phase="reply"
 		age=0.
 	elif (phase=="reply" and code in [0,3]) or (phase=="chat" and code in [4,5]) or (phase!="leave" and code==3):
@@ -250,6 +288,19 @@ func tick(h,c,dt:float,viewer:Vector3):
 			caption=(RETURN[id] if again else INTRO[id])+"\nY  Попрощаться"
 			if age>2.6 and not c.voice.talking:
 				phase="chat"
+				speak(c,0)
+				age=0.
+		elif phase in ["watch","echo","score"]:
+			animate(1.,0.,dt,viewer)
+			if phase=="watch":
+				var n:=mini(3,int(age/.9))
+				caption="Запомни · %d / 4   "%[n+1]+(("→" if pattern[n]==0 else "←") if fposmod(age,.9)<.72 else "·")
+				if age>=3.6:
+					phase="echo"
+					age=0.
+			elif phase=="echo": caption="Повтори курками · %d / 4     Y  Закончить"%cursor
+			if age>(7. if phase=="score" else 30.):
+				phase="leave"
 				age=0.
 		elif phase=="leave":
 			animate(1.-smoothstep(0.,2.35,age),1.,dt,viewer)
@@ -261,7 +312,7 @@ func tick(h,c,dt:float,viewer:Vector3):
 			animate(1.,0.,dt,viewer)
 			var line:Array=CHAT[id]
 			caption=NAMES[id]+" · "+line[0]+"\nA  "+line[1]+"    Y  "+line[2]+"    Курок  Попрощаться"
-			if phase=="reply": caption=NAMES[id]+" · "+line[choice+2]+"\nA  Попрощаться"
+			if phase=="reply": caption=NAMES[id]+" · "+line[choice+2]+"\nR3  Игра на память    A  Попрощаться"
 			if age>(22. if phase=="chat" else 7.):
 				phase="leave"
 				age=0.

@@ -70,6 +70,7 @@ static func note(m,event:String):
 		m.moments.erase(key)
 		m.moments[key]=m.visits
 		m.moments["latest"]=key
+		m.moments["local_day"]=Time.get_date_string_from_system()
 	elif event=="story_listened":
 		m.moments["listens"]=int(m.moments.get("listens",0))+1
 		if m.moments.listens>=3: m.moments["us_listen"]=m.visits
@@ -81,6 +82,13 @@ func greeting(m,hour:int,now:int)->String:
 	if m.mood<-.25: return "us_quiet"
 	if previous_time>0 and gap<300: return "us_soon"
 	if previous_time>0 and gap>=3*86400: return "us_long"
+	var stamp:String=m.moments.get("local_day","")
+	var latest:String=m.moments.get("latest","")
+	if stamp.length()==10 and latest in MOMENTS.values():
+		var today:=Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system())
+		var then:=Time.get_unix_time_from_datetime_string(stamp)
+		var recall:="yesterday_"+latest.trim_prefix("us_")
+		if today-then==86400 and recall not in m.recent: return recall
 	var keys:Array=m.moments.keys()
 	keys.reverse()
 	keys.push_front(m.moments.get("latest",""))

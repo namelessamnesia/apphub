@@ -57,7 +57,7 @@ func log_exercise(session: Session, exercise: int, coach: String):
 	var rows := results()
 	var sets := mini(2,int(item.sets)) if session.program else int(item.sets)
 	var sides := 2 if item.side else 1
-	var reps := int(item.lo)*sets*sides if item.metric=="REPS" else 0
+	var reps := int(item.lo)*sets*sides-session.last_saved if item.metric=="REPS" else 0
 	var title: String = Session.plan_name(session.day) if session.day>=0 else ("Стоя" if session.standing else "Всё тело") if session.program else "Свободная"
 	rows.push_front([Time.get_datetime_string_from_system(false,true).left(16),coach,title,item.name,sets,sides,reps,roundi(session.last_work_seconds),session.finished and session.total_finished==session.plan.size() and session.program,session.last_real])
 	if rows.size()>500: rows.resize(500)

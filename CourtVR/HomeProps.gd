@@ -41,6 +41,7 @@ func book(c):
 func animate(rig,dt:float,points:Array,closed:Array,viewer:Vector3)->String:
 	if stage=="": return ""
 	age+=dt
+	if stage in ["clean","tea","breakfast"]: return table_work(rig)
 	var sk:Skeleton3D=rig.skeleton
 	var t:=smoothstep(0.,.76,age)
 	var head:Transform3D=sk.get_bone_global_pose(rig.bones.Head)
@@ -113,3 +114,48 @@ func animate(rig,dt:float,points:Array,closed:Array,viewer:Vector3)->String:
 				return "take"
 	return ""
 
+
+var utensil:Node3D
+var pot:Node3D
+var fill:Node3D
+func prepare(c,kind:String):
+	clear()
+	stage=kind
+	item=Node3D.new()
+	add_child(item)
+	utensil=Node3D.new()
+	item.add_child(utensil)
+	if stage=="clean":
+		c.block(utensil,"75b9b2",0,0,0,.152,.018,.098)
+		return
+	pot=Node3D.new()
+	item.add_child(pot)
+	var tea:=stage=="tea"
+	c.oval(pot,"efe7ce",0,0,0,.145 if tea else .236,.119 if tea else .103,.145 if tea else .236)
+	fill=c.oval(pot,"ae592d" if tea else "f4c677",0,.052,0,.105 if tea else .198,.014,.105 if tea else .198)
+	if not tea:
+		for i in 7:
+			c.oval(pot,["e95b50","9eb84a","744077"][i%3],.055*cos(i),.064,.055*sin(i),.032,.026,.032)
+	c.block(utensil,"c1c8c7",0,.075,0,.012,.166,.012)
+	c.oval(utensil,"a2b1b3",0,0,0,.034,.012,.047)
+
+func table_work(rig)->String:
+	var sk:Skeleton3D=rig.skeleton
+	var center:=Vector3(-.06,.79,.385)
+	var mix_time:=smoothstep(.0,.85,age)*(1.-smoothstep(5.,6.,age))
+	var at:=center
+	if stage=="clean":
+		at+=Vector3(.145*sin(4.1*age),-.069,.041*cos(2.*age))
+	else:
+		pot.global_transform=sk.global_transform*Transform3D(Basis.IDENTITY,center-Vector3.UP*.025)
+		at+=Vector3(.03*cos(age*5.),.029,.03*sin(age*5.))
+		var support:=center+Vector3(.119,.038,-.018)
+		rig.wrist_ik("L",rig.point("LHand").lerp(support,mix_time),Vector3(.62,-1,-.2),Quaternion(Vector3.RIGHT,-1.42))
+	var grip:=Vector3(-.018,.07 if stage=="clean" else .134,-.035)
+	rig.wrist_ik("R",rig.point("RHand").lerp(at+grip,mix_time),Vector3(-.62,-1,-.2),Quaternion(Vector3.RIGHT,-1.65))
+	utensil.global_transform=sk.global_transform*Transform3D(Basis.IDENTITY,rig.point("RHand")-grip)
+	if age>=6.:
+		var finished:=stage
+		clear()
+		return finished
+	return ""

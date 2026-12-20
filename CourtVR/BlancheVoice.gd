@@ -138,7 +138,11 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 	elif not idle or not life.seen: waiting=0.
 	if talking:
 		elapsed=maxf(elapsed,get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
-		life.speech=shape(track,elapsed)
+		var mouth_now:=shape(track,elapsed)
+		var next:=shape(track,elapsed+.025)
+		var aim:=mouth_now.lerp(next,.24)
+		var response:float=62. if aim.x>life.speech.x else 43.
+		life.speech=life.speech.lerp(aim,1.-exp(-dt*response))
 		# Follow recorded vowels and soften phrase endings. Lip timing stays on the stream clock.
 		var t:=clampf(elapsed/maxf(track.size()/150.,.1),0.,1.)
 		energy=lerpf(energy,life.speech.x,1.-exp(-dt*11.))

@@ -113,7 +113,11 @@ func move_to(c,index:int,automatic:bool=false):
 	if not automatic: routine.cancel()
 	var target:=posmod(index,5)
 	if target==mode or travel: return
-	travel=Travel.new(mode,target,memory.house)
+	var blocker:=Vector3.INF
+	if c.active:
+		blocker=house.to_local(c.get_viewport().get_camera_3d().global_position)
+		blocker.y=Travel.anchor(mode,memory.house==1).y
+	travel=Travel.new(mode,target,memory.house,blocker)
 	phone.close()
 	props.clear()
 	c.voice.silence()
@@ -196,6 +200,7 @@ func enter(c,index:int):
 	actor=preload("res://TrainerRig.gd").new()
 	add_child(actor)
 	if not actor.setup(): return false
+	apply_style()
 	add_child(room)
 	add_child(props)
 	add_child(phone)
@@ -324,6 +329,7 @@ func update_routine(c,life,dt:float):
 			var activity:=routine.after_walk
 			routine.after_walk=""
 			if activity=="dance": dance()
+			elif activity in ["tea","breakfast","clean"]: props.prepare(c,activity)
 			elif activity=="book": start_reading(c)
 			else: props.soda(memory.drink,false)
 		elif routine.action!="":
@@ -408,6 +414,14 @@ func pair_input(c,code:int):
 						routine.preview("book")
 						start_activity(c)
 
+const LOOKS=["Молочный","Лаванда","Мята"]
+const HAIR_STYLES=["Хвост","Высокий хвост","Хвост набок"]
+func apply_style():
+	var tint:Vector3=[Vector3.ONE,Vector3(.63,.48,.94),Vector3(.34,.86,.74)][memory.moments.get("kit",0)]
+	actor.motion.body.set_shader_parameter("kit_tint",tint)
+	actor.motion.face.set_shader_parameter("kit_tint",tint)
+	actor.motion.hair_style=int(memory.moments.get("style",0))
+
 func open_house(c):
 	c.voice.silence()
 	room_breath.stop()
@@ -430,8 +444,19 @@ func house_input(c,code:int):
 		together.open(memory)
 		return
 	if code in [4,5,8,9]:
-		house_item=posmod(house_item+(1 if code in [4,9] else -1),15)
+		house_item=posmod(house_item+(1 if code in [4,9] else -1),20)
 	if code!=0: return
+	if house_item in [15,16]:
+		var look:="kit" if house_item==15 else "style"
+		memory.moments[look]=(int(memory.moments.get(look,0))+1)%3
+		apply_style()
+		memory.record("look",look)
+		return
+	if house_item>=17:
+		house_menu=false
+		routine.preview(["breakfast","tea","clean"][house_item-17])
+		start_activity(c)
+		return
 	if house_item>=13:
 		var key:="visits_on" if house_item==13 else "dark_on"
 		memory.moments[key]=not memory.moments.get(key,true)
@@ -449,10 +474,13 @@ func house_caption()->String:
 	var title:=""
 	if house_item<5: title="Мяч · "+balls.LABELS[house_item]
 	elif house_item<13: title=("Позвать · " if house_item<10 else "Погасить свет · ")+visitors.NAMES[house_item-5]
+	elif house_item==15: title="Форма · "+LOOKS[memory.moments.get("kit",0)]
+	elif house_item==16: title="Волосы · "+HAIR_STYLES[memory.moments.get("style",0)]
+	elif house_item>=17: title=["Приготовить завтрак","Заварить чай","Протереть стол"][house_item-17]
 	else:
 		var key:="visits_on" if house_item==13 else "dark_on"
 		title=("Гости" if house_item==13 else "Отключения света")+" · "+("Вкл" if memory.moments.get(key,true) else "Выкл")
-	return "Дом  %d / 15   ‹ %s ›\nКурки  Листать    A  Выбрать    Y  Закрыть"%[house_item+1,title]
+	return "Дом  %d / 20   ‹ %s ›\nКурки  Листать    A  Выбрать    Y  Закрыть"%[house_item+1,title]
 
 func input(c,code:int):
 	if house_menu:
@@ -923,6 +951,7 @@ func tick(c,dt:float):
 					answer(c,0)
 	c.voice.follow(dt,actor,"",false,c.history.voice_on())
 	if c.voice.talking and room_breath.playing: room_breath.stop()
+	life.object_grip=props.stage
 	life.reading=props.stage=="book"
 	life.occupied=phone.phase!="" or props.stage not in ["","down"]
 	life.tired=late or memory.mood<-.34
@@ -974,6 +1003,7 @@ func tick(c,dt:float):
 	var info:=invite_time>0. or phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if routine.action!="": caption.text=routine.hint()
+	if props.stage in ["breakfast","tea","clean"]: caption.text=routine.LABELS[props.stage]
 	if sleepy: caption.text=""
 
 func leave(c):

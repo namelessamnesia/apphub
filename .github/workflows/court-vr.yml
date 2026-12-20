@@ -26,8 +26,8 @@ jobs:
         id: voices
         with:
           path: CourtVR/voice/home/*.wav
-          key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
-          restore-keys: xenia-24k-20f5bb49cdde21b106401e0ddc8834ac093359ece9a240a28cd35855730f5fa7
+          key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py','CourtVR/HomeVisitors.gd') }}
+          restore-keys: xenia-24k-ed6f8ae7546e59b93ec695496c44b7e87b5d0e56b71d4f82289a9ee496dde704
       - uses: actions/cache@v4
         if: steps.voices.outputs.cache-hit != 'true'
         with:
@@ -77,6 +77,8 @@ jobs:
           timeout 40s /tmp/godot --headless --xr-mode off --path . -s tools/test_course.gd > /tmp/course-check 2>&1
           timeout 15s /tmp/godot --headless --xr-mode off --path . -s tools/test_performance.gd | grep PERFORMANCE_OK
           timeout 15s /tmp/godot --headless --xr-mode off --path . -s tools/test_sensor.gd | grep SENSOR_OK
+          timeout 50s /tmp/godot --headless --xr-mode off --path . -s tools/test_additions.gd 2> /tmp/add-err | grep ADDITIONS_OK || { cat /tmp/add-err; exit 1; }
+          ! grep "SCRIPT ERROR" /tmp/add-err || exit 1
           grep COURSE_OK /tmp/course-check
           timeout 30s /tmp/godot --headless --xr-mode off --path . -s tools/test_speech.gd > /tmp/speech-check 2>&1
           grep VOICE_OK /tmp/speech-check

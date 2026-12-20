@@ -24,13 +24,20 @@ def lessons():
 
 home = re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M)
 clips = [(f"{group}{i}", text) for group, lines in home for i,text in enumerate(json.loads(lines))]
-assert len(clips) == 1002
+assert len(clips) == 1012
+guests = json.loads(Path("HomeVisitors.gd").read_text().split("const CHAT=")[1].split("const RETURN=")[0])
+speakers = {}
+for i, row in enumerate(guests):
+    for j in (0,3,4):
+        key = f"guestline_{i}_{j}"
+        speakers[key] = ["baya","kseniya","xenia","baya","kseniya"][i]
+        clips.append((key,row[j]))
 clips.extend(lessons())
 for key, text in clips:
     target = dest / f"{key}.wav"
     if not target.exists():
         with torch.inference_mode():
-            voice = model.apply_tts(text=text.replace("…", "."), speaker="xenia", sample_rate=24000)
+            voice = model.apply_tts(text=text.replace("…", "."), speaker=speakers.get(key,"xenia"), sample_rate=24000)
         assert voice.numel() > 5000 and voice.abs().max() > 0.01
         pcm = (voice * (26000 / voice.abs().max())).short().numpy().tobytes()
         with wave.open(str(target), "wb") as f:
@@ -38,4 +45,4 @@ for key, text in clips:
             f.writeframes(pcm)
     count += 1
 print("BANK_OK", count, flush=True)
-assert count == len(clips) and count == 1298
+assert count == len(clips) and count == 1323

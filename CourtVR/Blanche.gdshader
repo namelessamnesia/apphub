@@ -22,6 +22,7 @@ uniform float curl[10];
 uniform bool sport=false;
 uniform bool body = false;
 uniform vec3 left_load;
+uniform vec3 kit_tint=vec3(1.0);
 uniform vec3 right_load;
 uniform float breath_m;
 uniform vec2 follow_m;
@@ -108,12 +109,12 @@ void vertex() {
     } else if (body) {
         // Baked anatomical masks follow skinned vertices through every exercise.
         if (COLOR.a>.98 && COLOR.b>.98) {
-            int digit=int(round(COLOR.r*5.));
+            int digit=clamp(int(round(COLOR.r*5.)),0,4);
             bool left=UV2.x>.5;
             float side=left?1.:-1.;
             float amount=curl[digit+(left?0:5)];
             float t=COLOR.g;
-            float angle=t*amount*(digit==0?.68:1.52);
+            float angle=mix(t,smoothstep(.04,1.,t),.38)*amount*(digit==0?.68:1.52);
             vec3 bend=vec3(-side*sin(angle)*t*.063,(1.-cos(angle))*t*.061,0.);
             if (digit==0) bend=vec3(side*.009, .006,-.021)*amount*t;
             VERTEX+=(left?hand_l:hand_r)*bend;
@@ -335,8 +336,9 @@ void fragment() {
         hair*=1.-band;
         base*=1.-.115*hair;
     }
+    base*=mix(vec3(1.),kit_tint,clamp(cloth,0.,1.));
     ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
-    ROUGHNESS = clamp(mix(.56,.87,cloth)+grain*.10-.32*eyes+.055*hair-.14*lips,.22,.95);
+    ROUGHNESS = clamp(mix(.59,.87,cloth)+grain*.075-.32*eyes+.055*hair-.14*lips,.22,.95);
     SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips;
     RIM = (.045+.048*cloth+.09*hair)*edge;
     RIM_TINT = .78;

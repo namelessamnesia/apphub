@@ -89,6 +89,7 @@ func test():
 	h.visitors.dark_delay=1000.
 	h.routine.delay=1000.
 	check_friends(c,h,deck)
+	assert(h.actor.motion.life.study.index<0 and not h.travel)
 	check_motion(h)
 	check_cues(h,deck)
 	check_routes()
@@ -260,6 +261,12 @@ func check_friends(c,h,deck):
 			assert(friends.choose(date,.3)!=who)
 		assert(friends.choose(date,.3)==-1)
 	for i in range(3): assert(friends.progress[i].step==4)
+	date.day=10
+	for i in range(3):
+		var next_id:int=friends.choose(date,.3)
+		assert(next_id>=0 and deck.LINES.has("news_%d_4"%next_id))
+		friends.finish(m,next_id,date)
+	assert(friends.choose(date,.3)==-1)
 	h.switch(c,0)
 	h.next_action=1000.
 	h.phone.open_chat(h.memory.friends,0)

@@ -1,7 +1,7 @@
 extends RefCounted
 
-const PLACES={"sofa":1,"book":1,"drink":2,"rest":3,"stand":0}
-const LABELS={"sofa":"Отдохнуть на диване","book":"Почитать на диване","drink":"Выпить у стола","rest":"Полежать","stand":"Встать"}
+const PLACES={"breakfast":2,"tea":2,"clean":2,"sofa":1,"book":1,"drink":2,"rest":3,"stand":0}
+const LABELS={"breakfast":"Приготовить завтрак","tea":"Заварить чай","clean":"Протереть стол","sofa":"Отдохнуть на диване","book":"Почитать на диване","drink":"Выпить у стола","rest":"Полежать","stand":"Встать"}
 var delay:=randf_range(38.,55.)
 var action:=""
 var remaining:=0.
@@ -19,6 +19,10 @@ func choose(mode:int,late:bool,mood:float,page:int)->String:
 	if mode==4: return ""
 	if book_pause<=0. and page>0 and page<5 and last!="book" and mode!=3: return "book"
 	if (late or mood<-.34) and mode!=3 and last!="rest": return "rest"
+	var hour:int=Time.get_time_dict_from_system().hour
+	if mode<3 and hour in range(6,11) and last=="" and mood>0.: return "breakfast"
+	if mode==2 and last in ["breakfast","tea","drink"]: return "clean"
+	if mode<3 and hour in range(18,22) and last=="": return "tea"
 	var options:Array
 	match mode:
 		0: options=["sofa","drink","book"]
@@ -48,7 +52,7 @@ func commit(mode:int)->int:
 	var target:int=PLACES[action]
 	last=action
 	cancel()
-	if last in ["drink","book"]:
+	if last in ["drink","book","tea","clean","breakfast"]:
 		after_walk=last
 		remaining=1.2 if mode!=target else 0.
 	return target

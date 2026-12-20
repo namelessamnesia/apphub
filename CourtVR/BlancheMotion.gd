@@ -11,6 +11,7 @@ var face: ShaderMaterial
 var exertion := 0.0
 var press:=0.
 var bracing:=0.
+var hair_style:=0
 var swing := Vector2.ZERO
 var swing_rate := Vector2.ZERO
 var last_axis := Vector3.BACK
@@ -205,18 +206,20 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
 	var aim:=Vector2(.055 if ex in [0,2,5] else .015,0.)+drive*.045
 	aim+=Vector2(-turn_rate.y*.062,turn_rate.x*.09)-Vector2(0.,orientation.x.y*.38)
+	if hair_style==1: aim.x+=.145
+	if hair_style==2: aim.y-=.16
 	if floor_pose: aim=Vector2.ZERO
 	var force:=clampf(-acceleration.y+.25*acceleration.z,-5.,5.)
 	var steps:=maxi(1,ceili(delta*120.))
 	var h:=delta/steps
 	for i in range(steps):
-		swing_rate+=h*(145.*(cloth_target-swing)-14.*swing_rate)
+		swing_rate+=h*(151.*(cloth_target-swing)-17.*swing_rate)
 		swing=(swing+h*swing_rate).limit_length(.018)
 		spring_speed+=h*(-Vector2(impulse.y,impulse.x)*.28-275.*spring-22.*spring_speed)
 		spring=(spring+h*spring_speed).limit_length(.004)
 		lag_rate+=h*(115.*(aim-lag)-13.*lag_rate)
 		lag=(lag+h*lag_rate).limit_length(.21)
-		end_rate+=h*(79.*(lag-end_lag)-10.*end_rate)
+		end_rate+=h*(82.*(lag-end_lag)-12.*end_rate)
 		end_lag=(end_lag+h*end_rate).limit_length(.18)
 		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
 		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))

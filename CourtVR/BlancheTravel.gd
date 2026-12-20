@@ -91,7 +91,7 @@ func turn_to(yaw:float):
 	for i in range(n):
 		steps.append(Transform3D(Basis(Vector3.UP,from+delta*(i+1)/n),prev.origin))
 
-func _init(a:int,b:int,house:int):
+func _init(a:int,b:int,house:int,blocker:Vector3=Vector3.INF):
 	start=a
 	end=b
 	studio=house==1
@@ -104,7 +104,13 @@ func _init(a:int,b:int,house:int):
 	if a>b: route.reverse()
 	steps.append(standing(a))
 	route.append(standing(b).origin)
-	for dest in route:
+	var safe:=[]
+	var previous_point:=standing(a).origin
+	for goal in route:
+		safe.append_array(around(previous_point,goal,blocker))
+		safe.append(goal)
+		previous_point=goal
+	for dest in safe:
 		var here:Vector3=steps.back().origin
 		var diff:Vector3=dest-here
 		turn_to(atan2(diff.x,diff.z))
@@ -284,3 +290,18 @@ func pose(rig):
 		hand=hand.lerp(seat_relative*Vector3(.237*s,.577,.093),pressure)
 		var current:=sk.get_bone_global_pose(rig.bones[side+"Hand"]).basis.get_rotation_quaternion()
 		rig.wrist_ik(side,points[side+"Hand"].lerp(hand,blend),Vector3(.54*s,-1,-.33),current.slerp(Quaternion(Vector3.RIGHT,-.13-.27*stride-.23*swing*s-1.2*sit-1.79*lie-.19*pressure),blend))
+
+# Work in house coordinates. Leave stairs, pivots and the furniture anchors fixed.
+static func around(a:Vector3,b:Vector3,blocker:Vector3)->Array:
+	if not blocker.is_finite() or absf(a.y-b.y)>.06 or absf(blocker.y-a.y)>.25: return []
+	var axis:=Vector3(b.x-a.x,0.,b.z-a.z)
+	var span:=axis.length()
+	if span<1.18: return []
+	axis/=span
+	var along:=axis.dot(blocker-a)
+	if along<.52 or span-along<.52: return []
+	var normal:=axis.cross(Vector3.UP)
+	var offset:=normal.dot(blocker-a)
+	if absf(offset)>.4: return []
+	var shift:=normal*(-.43 if offset>0. else .43)
+	return [a.lerp(b,(along-.32)/span)+shift,a.lerp(b,(along+.32)/span)+shift]

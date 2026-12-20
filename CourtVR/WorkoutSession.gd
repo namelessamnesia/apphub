@@ -103,6 +103,9 @@ var ease:=false
 var advice:=""
 var real_reps:=0
 var last_real:=0
+var reduction:=0
+var saved_reps:=0
+var last_saved:=0
 
 func observe(y:float,dt:float,count:bool,adapt:bool,pace:bool):
 	var supported:bool=item().id in ["bodyweight_squat","calf_raise"]
@@ -114,7 +117,7 @@ func observe(y:float,dt:float,count:bool,adapt:bool,pace:bool):
 		sensor.clear()
 		return
 	accepted=sensor.sample(y,dt,item().id=="bodyweight_squat")
-	if accepted: real_reps+=1
+	if count and accepted: real_reps+=1
 	ease=adapt and sensor.cadence>period()*1.25
 	if pace and sensor.cadence>0.:
 		if sensor.cadence<period()*.72: advice="Не спеши, двигайся плавно"
@@ -125,7 +128,7 @@ func item() -> Dictionary:
 	return CATALOG[exercise]
 
 func target() -> int:
-	return int(item().lo)
+	return maxi(1,int(item().lo)-reduction)
 
 func target_sets() -> int:
 	return mini(2,int(item().sets)) if program else int(item().sets)
@@ -146,6 +149,8 @@ func period() -> float:
 func reset_exercise():
 	sensor.clear()
 	real_reps=0
+	reduction=0
+	saved_reps=0
 	measured=false
 	accepted=false
 	ease=false
@@ -226,8 +231,10 @@ func finish_side():
 		rest=8.0
 		return
 	active_side=0
+	saved_reps+=reduction
 	sets+=1
 	if sets>=target_sets():
+		last_saved=saved_reps
 		last_real=real_reps
 		last_work_seconds=work_seconds
 		completed=true
@@ -240,6 +247,8 @@ func finish_side():
 			repeats=target() if item().metric=="REPS" else 0
 			remaining=0
 		return
+	reduction=mini(2,int(item().lo)/5) if ease else 0
+	remaining=target()
 	rest=float(item().rest)+(15. if ease else 0.)
 
 func tick(dt: float):

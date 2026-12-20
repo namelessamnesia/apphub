@@ -14,6 +14,7 @@ var speech:=Vector3.ZERO
 var affection:=0.
 var relaxed:=0.
 var time:=0.
+var object_grip:=""
 var blink:=0.
 var next_blink:=2.85
 var curls:=PackedFloat32Array()
@@ -205,7 +206,7 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	if duration>0. and style=="fear": next_blink=minf(next_blink,time+1.4)
 	var elapsed:=time-next_blink
 	var reopen:=.202+.059*fatigue+(.054 if tired else 0.)
-	blink=smoothstep(0.,.061,elapsed)*(1.-smoothstep(.084,reopen,elapsed))
+	blink=smoothstep(0.,.056,elapsed)*(1.-smoothstep(.089,reopen+.016,elapsed))
 	if elapsed>reopen: next_blink=time+gaze.rng.randf_range(2.5,4.65)-.5*fatigue
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
 	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y*(1.-face_cues.strength),touch.caress*.69)))
@@ -290,6 +291,8 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 			var index:=5*i+j
 			var value:=.085+.017*j+.038*sin(1.77*time+index)+.04*strain
 			value=lerpf(value,.61+.027*j-.39*touch.embrace,touch.weights[i])
+			if object_grip=="book": value=.19 if j==0 else .35+.035*j
+			if i==1 and object_grip in ["offer","sip","tea","breakfast"]: value=.55 if j==0 else .71+.034*j
 			if grasp: value=.82+.045*sin(index+time)+.02*j
 			elif ex in [6,7,8,12,16,17,18,20,21,22,25,32,40,42,43,44,45,84,87] and rig.point("LHand" if i==0 else "RHand").y<.16: value=0.
 			curls[index]=lerpf(curls[index],value,1.-exp(-dt*(15.+j)))

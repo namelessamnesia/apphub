@@ -124,7 +124,7 @@ func _draw():
 	elif tab==11:
 		var flags:=[history.voice_on(),history.sound_on(),history.movement_on(),history.hands_on()]
 		for i in 4: flags.append(history.option(i))
-		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш","Счёт по шлему","Адаптация отдыха","Подсказки по темпу","Музыка танца"]
+		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш","Счёт по шлему","Адаптация нагрузки","Подсказки по темпу","Музыка танца"]
 		txt("Звук, руки и тренировки",48,263,38,PAPER,1030,true)
 		for i in range(8):
 			var y:=278+53*i
