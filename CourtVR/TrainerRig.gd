@@ -8,6 +8,7 @@ var skeleton: Skeleton3D
 var bones := {}
 var rests := {}
 var ready_model := false
+var preview_depth:=1.0
 var motion := preload("res://BlancheMotion.gd").new()
 var targets := {}
 var toe_targets := {}
@@ -319,7 +320,7 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 		if exercise==5:
 			hips += Vector3(-0.045*sgn*t,-0.255*t,-0.15*t)
 		if exercise==10:
-			q=Quaternion(Vector3(0,0,1),sgn*0.24)
+			q=Quaternion(Vector3(0,0,1),sgn*preview_depth*(.34+.018*sin(angle)))
 		if exercise==2:
 			var sway := .065*sin(angle)
 			setup_body(hips,Quaternion(Vector3.UP,-sway),Quaternion(Vector3.UP,sway*.35),Quaternion(Vector3.UP,sway),Quaternion.IDENTITY)
@@ -358,17 +359,19 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 					arm_directions(side,Vector3(s*0.18,-0.94,0.18*t),Vector3(s*0.10,-0.63,0.7*t))
 				10:
 					if side==side_active:
-						arm_directions(side,Vector3(s*0.34,0.91,0.1),Vector3(-s*0.26,0.96,0.12))
+						arm_directions(side,q*Vector3(s*.11,.98,.07),q*Vector3(-s*.25,.93,.08))
 					else:
-						arm_directions(side,Vector3(-sgn*0.24,-0.96,0),Vector3(-sgn*0.14,-0.98,0))
+						arm_directions(side,Vector3(-sgn*.18,-.96,0),Vector3(sgn*.18,-.98,.11))
 				11:
 					var center := Vector3(s*0.056,1.20,0.31)
 					wrist_ik(side,center+Vector3(0.012*s*cos(angle),0.025*sin(angle),0.012*cos(angle)),Vector3(s,-0.8,-0.5),Quaternion(Vector3.FORWARD,0.36*sin(angle))*Quaternion(Vector3.RIGHT,-PI*0.5))
 				14:
+					var draw:=.015*cos(angle)+.12*(1.-preview_depth)
 					if side==side_active:
-						wrist_ik(side,Vector3(-s*0.15,1.27,0.21),Vector3(s*0.5,-0.6,0.5),Quaternion(Vector3.RIGHT,-1.1))
+						arm_directions(side,Vector3(-s,.015,.49+draw),Vector3(-s,.04,.035))
 					else:
-						wrist_ik(side,Vector3(s*0.065,1.24,0.25),Vector3(s,-0.9,0.6),Quaternion(Vector3.RIGHT,-1.1))
+						var elbow:Vector3=point("Chest")+Vector3(.065*s,.065,.226+draw)
+						wrist_ik(side,elbow,Vector3(s,-1,.47),Quaternion(Vector3.RIGHT,-2.65))
 	# Floor positions, with planted hands or elbows. Hips travel around the fixed
 	# base of support; never use a standing animation under a floor exercise name.
 	elif exercise in [6,7,8,12,42]:
@@ -566,9 +569,9 @@ func extend_pose(id:int,p:float,sign_side:float):
 		hips=Vector3(0,.155,0)
 	elif seated:
 		hips=Vector3(0,.163 if id not in [38,39] else .118,0)
-		q=Quaternion(Vector3.RIGHT,-.61 if id==27 else .55 if id==88 else .03)
+		q=Quaternion(Vector3.RIGHT,-.61 if id==27 else .09+preview_depth*(.46+.026*sin(TAU*p)) if id==88 else .03)
 	elif id in [40,45,84]:
-		q=Quaternion(Vector3.RIGHT,2.29 if id!=84 else 1.82)
+		q=Quaternion(Vector3.RIGHT,2.29 if id!=84 else 1.82+.018*sin(TAU*p))
 		hips=Vector3(0,.685-(.116*t if id==45 else 0.),0) if id!=84 else Vector3(0,.268,-.20)
 	elif id==41:
 		q=Quaternion(Vector3.RIGHT,PI)
@@ -581,7 +584,7 @@ func extend_pose(id:int,p:float,sign_side:float):
 		hips+=Vector3(0,-.41,-.04)
 		q=Quaternion(Vector3.RIGHT,1.12)
 	elif id in [29,31,85]:
-		bend=sign_side*(.38 if id==85 else -.30*t if id==29 else .85*t)
+		bend=sign_side*(.38*preview_depth if id==85 else -.30*t if id==29 else .85*t)
 		q=Quaternion(Vector3.BACK,bend)
 		if id==31: hips+=Vector3(.09*sign_side*t,-.12*t,0.)
 	elif id in [54,55,56,60,79,80]:
@@ -780,7 +783,7 @@ func arm_pose(id:int,side:String,s:float,main:bool,t:float,p:float,q:Quaternion,
 		78: palm=center+chest*Vector3(s*.063,.045,.23)
 		79,80: palm=shoulder+Vector3(s*.066,-reach+.038,.154-.15*t)
 		86: palm=shoulder+Vector3(.39*s,-.064,0.)
-		88: palm=Vector3(.107*s,.205,.604)
+		88: palm=Vector3((.095 if main else -.095)*s+.089*s,.205,.305+.299*preview_depth)
 	wrist_ik(side,palm,pole,rot,anchor)
 
 func hardware(id:int,active:String):

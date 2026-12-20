@@ -8,7 +8,9 @@ const TITLES=[
 	"С пятки|Перенос веса|Бодрый шаг|Навстречу|Отход|Оглядка|Привет на ходу|Прогулка|Поворот|Поправить волосы",
 	"Трусцой|Старт|Спринт|Набегание|Ускорение от меня|Оглядка на бегу|Смена направления|Высокое колено|Скрестный шаг|Торможение",
 	"Отталкивание|Вверх|Звезда|Группировка|Победный прыжок|Вбок|С поворотом|Колено вверх|В длину|Приземление",
-	"Четверть приседа|До параллели|Глубокий присед|Сумо|Казачий присед|Пистолет|Разножка|Руки вверх|Узкая стойка|Перед прыжком"]
+	"Четверть приседа|До параллели|Глубокий присед|Сумо|Казачий присед|Пистолет|Разножка|Руки вверх|Узкая стойка|Перед прыжком",
+	"Приветственный наклон|Восстановление|Наклон от таза|Складка|Ладонь к колену|Наклон с захватом|Мельница|К прямой ноге|Ласточка|Прогиб",
+	"Плечо|Трицепс|Передняя поверхность бедра|Икра|Низкий выпад|Бабочка|Скручивание сидя|Колено к груди|Сфинкс|Поза ребёнка"]
 var index:=-1
 var age:=0.
 var origin:=Transform3D.IDENTITY
@@ -23,7 +25,7 @@ func select(actor,id:int):
 		bench.mesh=box
 		bench.position=Vector3(0,.22,-.015)
 		actor.add_child(bench)
-	index=posmod(id,70)
+	index=posmod(id,TITLES.size()*10)
 	bench.visible=index in range(10,14)
 	age=0.
 	actor.motion.life.touch.reset()
@@ -39,7 +41,9 @@ func tick(actor,dt:float)->String:
 	age+=dt
 	var k:=index%10
 	var yaw:=0.
-	if index>=60:
+	if index>=70:
+		yaw=[.32,0.,1.25,-1.2,.03,.12,0.,-.52,-1.4,1.13,.3,-.2,.68,1.13,1.24,.03,-.28,-1.32,1.27,1.22][index-70]
+	elif index>=60:
 		yaw=[.58,-1.38,.37,0.,0.,1.33,-1.13,.35,-.67,1.37][k]
 	elif index>=50:
 		yaw=[1.25,0.,0.,-.65,0.,.14,0.,-1.2,1.23,.52][k]
@@ -51,10 +55,17 @@ func tick(actor,dt:float)->String:
 	elif index>=10: yaw=.46
 	actor.transform=Transform3D(Basis(Vector3.UP,yaw),Vector3(0,0,-1.15))
 	actor.apply_pose(0,0.,0,dt)
-	return "%02d / 70   %s\nКурки  Листать    A  Группа    Y  Назад"%[index+1,TITLES[index/10].split("|")[k]]
+	return "%02d / 90   %s\nКурки  Листать    A  Группа    Y  Назад"%[index+1,TITLES[index/10].split("|")[k]]
 
 func pose(r,_life):
 	var k:=index%10
+	if index>=70:
+		match index:
+			80: r.animate_extra(14,age/5.,0)
+			82: standing_quad(r)
+			89: r.animate_extra(84,age/5.,0)
+			_: mobility(r,index)
+		return
 	if index>=60:
 		squat(r,k)
 		return
@@ -282,3 +293,145 @@ func squat(r,k:int):
 			8: wrist=hips+Vector3(-.134*s,.398,.23)
 			9: wrist=hips+Vector3(.264*s,.183,-.297*u)
 		r.wrist_ik(side,wrist,Vector3(s,-1,-.25),Quaternion(Vector3.RIGHT,-2.78 if k==7 else -1.46))
+
+func standing_quad(r):
+	var hips:Vector3=r.rest_point("Hips")+Vector3(-.083,-.018,0.)
+	var q:=Quaternion.IDENTITY
+	r.setup_body(hips,q,q,q,q)
+	r.ankle_ik("R",r.rest_point("RFoot"),q,Vector3(-.1,0,1))
+	r.ankle_ik("L",Vector3(.064,.704,-.31),Quaternion(Vector3.RIGHT,1.68),Vector3(.14,0,1),false)
+	r.wrist_ik("L",r.point("LFoot"),Vector3(.67,-1,-.5),Quaternion(Vector3.RIGHT,.61))
+	r.arm_directions("R",Vector3(-.47,.04,1),Vector3(-.22,0,1))
+
+func mobility(r,id:int):
+	# Ease into a hold, keeping the planted contacts in skeleton space.
+	var t:=fposmod(age,6.4)
+	var u:=smoothstep(0.,1.69,t)*(1.-smoothstep(4.64,6.35,t))
+	var breath:=.012*sin(age*TAU/4.4)
+	var hips:Vector3=r.rest_point("Hips")
+	var pitch:=breath
+	var roll:=0.
+	var twist:=0.
+	var q:=Quaternion.IDENTITY
+	var width:=.12
+	match id:
+		70: pitch+=.45*u
+		71:
+			width=.28
+			pitch+=.93*u
+			hips+=Vector3(0,-.04-.136*u,-.128*u)
+		72,73:
+			pitch+=(1.22 if id==72 else 2.37)*u
+			hips+=Vector3(0,-.037*u,-.146*u)
+		74,75:
+			roll=(.48 if id==74 else -.55)*u
+			if id==74:
+				width=.224
+				hips.y-=.015
+		76:
+			width=.403
+			hips.y-=.085
+			pitch+=.92*u
+			roll=.61*u
+			twist=-.74*u
+		77:
+			pitch+=1.16*u
+			hips+=Vector3(.077,-.142,-.029)
+		78:
+			pitch+=1.52*u
+			hips+=Vector3(.096,-.016,0.)
+		79: pitch-=.49*u
+		83:
+			hips+=Vector3(0,-.162,.08*u)
+			pitch+=.16*u
+		84:
+			hips=Vector3(0,.449,0.)
+		85: hips=Vector3(0,.133,-.11)
+		86:
+			hips=Vector3(0,.137,-.24)
+			twist=.86*u
+		87:
+			hips=Vector3(0,.132,0)
+			q=Quaternion(Vector3.RIGHT,-PI/2)
+		88:
+			hips=Vector3(0,.136,-.143)
+			q=Quaternion(Vector3.RIGHT,PI/2)
+			pitch=-.57-.063*u
+	var chest:=q*Quaternion.from_euler(Vector3(pitch,twist,roll))
+	var neck:=chest
+	if id in [70,71,72,77,88]: neck*=Quaternion(Vector3.RIGHT,-.45*pitch if id!=88 else -.48)
+	if id==86: neck*=Quaternion(Vector3.UP,.42*u)
+	r.setup_body(hips,q,q.slerp(chest,.68),chest,neck)
+	for side in ["L","R"]:
+		var s:=1. if side=="L" else -1.
+		var foot:Vector3=r.rest_point(side+"Foot")
+		foot.x=width*s
+		var rot:=q
+		var knee:=Vector3(.14*s,0,1)
+		var shoulder:Vector3=r.point(side+"UpperArm")
+		var wrist:=shoulder+Vector3(.057*s,-.55,.07)
+		var pole:=Vector3(.58*s,-1,-.29)
+		var angle:=-.21
+		match id:
+			70,72: wrist=hips+Vector3(.055*s,.055,-.146)
+			71: wrist=wrist.lerp(Vector3(.27*s,.49,.206),u)
+			73: wrist=shoulder+Vector3(.04*s,-.61,0)
+			74:
+				if s>0: wrist=hips+Vector3(.17,.127,.04)
+			75:
+				wrist=shoulder+chest*Vector3(-s*.21,.56,.06)
+				angle=-2.86
+			76:
+				wrist=shoulder+Vector3(.03*s,.61*s,.02)
+				angle=-PI if s>0 else 0.
+			77:
+				foot.z=.36 if s<0 else -.136
+				if s<0:
+					rot=Quaternion(Vector3.RIGHT,-.39)
+					foot.y+=.04
+				wrist=wrist.lerp(Vector3(-.124+.066*s,.243,.314),u)
+			78:
+				wrist=shoulder+chest*Vector3(.03*s,.57,.064)
+				angle=-1.65
+				if s<0:
+					foot=hips+Vector3(-.095,-.785*cos(pitch),-.786*sin(pitch))
+					rot=Quaternion(Vector3.RIGHT,pitch)
+					knee=chest*Vector3(0,0,1)
+			79: wrist=hips+Vector3(.136*s,.104,-.12)
+			81:
+				wrist=r.point("Head")+Vector3(.025*s,-.085 if s>0 else .055,-.105)
+				pole=Vector3(s*.46,1,.014)
+			83:
+				foot.z=s*.377
+				wrist=hips+Vector3(.166*s,.082,.036)
+			84:
+				foot.z=.424 if s>0 else -.61
+				if s<0:
+					knee=Vector3(0,-1,0)
+					rot=Quaternion(Vector3.RIGHT,1.78)
+					foot.y=.172
+				wrist=shoulder+Vector3(.04*s,.61,.034)
+				angle=-3.
+			85:
+				foot=Vector3(.075*s,.106,.312)
+				knee=Vector3(s,.18,.075)
+				wrist=foot+Vector3(.018*s,.07,.018)
+				angle=-1.04
+			86:
+				foot=Vector3(-.163 if s>0 else -.12,.102,.189 if s>0 else .54)
+				knee=Vector3(.1,1,1)
+				wrist=Vector3(.306,.076,-.44) if s>0 else Vector3(-.058,.46,.042)
+			87:
+				foot=Vector3(.117*s,.103,-.786)
+				knee=Vector3(.06*s,1,0)
+				if s>0: foot=foot.lerp(Vector3(.103,.572,-.134),.75+.25*u)
+				wrist=Vector3(.088+.063*s,.409,-.014)
+				pole=Vector3(s,.35,0)
+			88:
+				foot=Vector3(.124*s,.164,-.936)
+				knee=Vector3(0,-1,0)
+				wrist=Vector3(.186*s,.07,.52)
+				pole=Vector3(.18*s,-1,-.64)
+				angle=-1.5
+		r.ankle_ik(side,foot,rot,knee,false)
+		r.wrist_ik(side,wrist,pole,Quaternion(Vector3.RIGHT,angle))

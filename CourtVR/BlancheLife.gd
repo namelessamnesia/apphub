@@ -237,7 +237,7 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 		var sign_x:=1. if i==0 else -1.
 		rings[i].transform=h*Transform3D(Basis.from_euler(Vector3(-sway.x,.49*sign_x,sway.y)),Vector3(sign_x*.068,.044,.009))
 	locks.transform=h*Transform3D(Basis.from_euler(Vector3(sway.x*.059,0.,sway.y*.067)),Vector3.ZERO)
-	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS
+	locks.visible=not ex in preload("res://WorkoutSession.gd").FLOOR_IDS and study.index not in range(20,30) and study.index<85
 	var strain:=clampf(.64*m.exertion+.62*fatigue,0.,1.)
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.54-.46*cos(TAU*(cycle-.19))),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)

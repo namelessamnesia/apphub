@@ -1313,6 +1313,7 @@ void fragment(){
 
 
 func sync_workout():
+	if is_instance_valid(detailed_trainer): detailed_trainer.preview_depth=1.
 	lesson.reset()
 	if voice and voice.current.begins_with("tech_"): voice.silence()
 	motion_audio.silence()
@@ -1555,10 +1556,13 @@ func workout_process(dt: float):
 	var teaching:bool=blanche and voice!=null and session.paused and not session.finished and session.rest<=0. and session.countdown<=0. and session.phase==0. and session.repeats==0 and session.sets==0 and session.remaining==session.target() and not lesson.finished
 	if blanche:
 		var life=detailed_trainer.motion.life
+		detailed_trainer.preview_depth=1.
 		life.resting=idle and not teaching and ex in [0,1,2,3,4,11,13] and phase==0.
 		if teaching:
 			lesson.advance(dt,session.item(),voice,life,history.voice_on())
 			phase=lesson.phase
+			if ex in [10,14,85,88] and not lesson.finished:
+				detailed_trainer.preview_depth=1.-absf(2.*phase-1.)
 	if voice:
 		if blanche:
 			var event:=BlancheSpeech.completion(old_sets,old_total,session)

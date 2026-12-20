@@ -89,6 +89,7 @@ func tension(rig,side: String,ex: int) -> Vector3:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
 	if life and life.study.index>=0:
+		if life.study.index>=70: return Vector3(quad,calf,arm)*.36
 		if life.study.index>=60: return Vector3(quad,.27*quad,.32*arm)
 		if life.study.index<30: return Vector3(quad,calf,arm)*.28
 		var planted:=1.-smoothstep(.008,.09,heel)
@@ -134,7 +135,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_head=head
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
-	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and life.study.index in range(20,30))
+	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and (life.study.index in range(20,30) or life.study.index>=85))
 	var reaction:=Quaternion.IDENTITY
 	if life:
 		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)

@@ -10,15 +10,15 @@ func run():
 	var life=rig.motion.life
 	life.home_pose=0
 	var study=life.study
-	for i in 70:
+	for i in 90:
 		study.select(rig,i)
 		var lowest:=2.
-		for frame in (94 if i>=60 else 45):
+		for frame in (130 if i>=70 else 94 if i>=60 else 45):
 			assert(study.tick(rig,.05)!="")
 			for key in rig.bones:
 				var p:Vector3=rig.point(key)
 				assert(p.is_finite())
-				if i>=60 and key in ["LToe","RToe"] and not (i==65 and key=="RToe"):
+				if i in range(60,70) and key in ["LToe","RToe"] and not (i==65 and key=="RToe"):
 					assert(absf(p.y-rig.rest_point(key).y)<.002)
 				if not ("Pony" in key): lowest=minf(lowest,p.y)
 		assert(lowest>-.01, str(i)+" below ground "+str(lowest))
