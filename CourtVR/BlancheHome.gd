@@ -64,7 +64,9 @@ func build(c):
 		add_child(house)
 		for part in house.find_children("*","MeshInstance3D",true,false):
 			part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if c.graphics.balanced and part.name.begins_with("Parallax foliage"): part.hide()
+			if c.graphics.balanced:
+				part.lod_bias=.4
+				if part.name.begins_with("Parallax foliage"): part.hide()
 	house.transform=Travel.view(mode,not cottage)
 	if mode==2:
 		# Low table in the lounge. The existing furniture stays in the baked scene.

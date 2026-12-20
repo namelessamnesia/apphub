@@ -156,7 +156,7 @@ func court():
 	sun.light_energy=.82
 	sun.shadow_bias=.045
 	sun.shadow_normal_bias=1.25
-	sun.shadow_enabled=true
+	sun.shadow_enabled=not (active and graphics.balanced)
 	sun.directional_shadow_max_distance=9 if graphics.balanced else 25
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	if place==7:
@@ -1510,11 +1510,11 @@ func leave_preview():
 		if is_instance_valid(voice): voice.silence()
 
 func workout_process(dt: float):
+	if graphics.panel: graphics.sample()
 	if home:
 		home.tick(self,minf(dt,.05))
 		return
 	leave_preview()
-	if graphics.panel: graphics.sample()
 	if is_instance_valid(stadium): stadium.session_time(session.elapsed)
 	if menu_open:
 		motion_audio.silence()
