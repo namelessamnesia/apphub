@@ -1347,7 +1347,7 @@ func menu_items() -> Array:
 			var id:=WorkoutSession.course_id(date)
 			items.append(-3-id if id>=0 else 0)
 		return items
-	if menu_tab==11: return [0,1,2,3]
+	if menu_tab==11: return range(8)
 	if menu_tab==9: return range(maxi(1,history.results().size()))
 	if menu_tab==8: return [-10,-11,-12,-13,-14,-15,-16]
 	if menu_tab==6: items.append(-3-WorkoutSession.YOGA_PLAN)
@@ -1449,6 +1449,7 @@ func select_menu(restart: bool = false):
 			1: history.toggle_sound()
 			2: history.toggle_movement()
 			3: history.toggle_hands()
+			_: history.flip(menu_index-4)
 		return
 	if menu_tab==9:
 		history.toggle_sound()
@@ -1542,6 +1543,11 @@ func workout_process(dt: float):
 	var old_finished:=session.finished
 	var old_sets:=session.sets
 	var old_total:=session.total_finished
+	if active:
+		var tracker:=XRServer.get_tracker(&"/user/head") as XRPositionalTracker
+		var head_pose:=tracker.get_pose(&"default") if tracker else null
+		var y:=head_pose.transform.origin.y if head_pose and head_pose.has_tracking_data and head_pose.tracking_confidence!=XRPose.XR_TRACKING_CONFIDENCE_NONE else INF
+		session.observe(y,dt,history.option(0),history.option(1),history.option(2))
 	session.tick(minf(dt,0.15))
 	if old_total!=session.total_finished:
 		history.log_exercise(session,old_ex,COACHES[YOGA_COACH if uses_yogi(old_ex) else coach])
@@ -1612,6 +1618,10 @@ func workout_process(dt: float):
 	var count: String
 	if data.metric=="HOLD": count="%d с / %d с"%[ceili(session.remaining),session.target()]
 	else: count="%d / %d повт. по темпу"%[session.repeats,session.target()]
+	if session.measured:
+		count="%d / %d · %s"%[session.repeats,session.target(),session.sensor.status]
+	if moving and session.advice!="": state=session.advice
+	if moving and session.ease: state+=" · отдых +15 с"
 	var step_index: int=int(ui_clock/9.0)%data.steps.size()
 	if session.paused: step_index=0
 	var technique: String=data.steps[step_index]

@@ -52,6 +52,7 @@ func attach(host:Node3D):
 func refresh(host):
 	var token:=str(host.classic_yoga)+"%d/%d/%d/%d/%s/%s/%s"%[host.menu_tab,host.menu_index,host.coach,host.place,host.graphics.profile(),host.history.sound_on(),host.history.movement_on()]
 	token+=str(host.history.voice_on())+str(host.history.hands_on())
+	for i in 4: token+=str(host.history.option(i))
 	if state==token and sprite.visible: return
 	state=token
 	tab=host.menu_tab
@@ -122,17 +123,15 @@ func _draw():
 		action="К Бланш"
 	elif tab==11:
 		var flags:=[history.voice_on(),history.sound_on(),history.movement_on(),history.hands_on()]
-		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш"]
-		txt("Звук и руки",48,273,44,PAPER,1030,true)
-		for i in range(4):
-			var y:=292+102*i
-			box(48,y,1104,98,SOFT if i==index else CARD,19)
-			if i==index: box(48,y+11,8,76,MINT,4)
-			txt(names[i],87,y+63,36,MINT if i==index else PAPER,735,true)
-			txt("Вкл" if flags[i] else "Выкл",820,y+61,33,MUTED,165,false,HORIZONTAL_ALIGNMENT_RIGHT)
-			box(1010,y+24,100,51,MINT if flags[i] else MUTED,25)
-			draw_circle(Vector2(1084 if flags[i] else 1036,y+49),18,INK)
-		txt("Тренеры → Бланш · правый стик — подойти",50,719,31,MUTED)
+		for i in 4: flags.append(history.option(i))
+		var names:=["Голос Бланш","Дыхание","Звуки движений","Руки в VR · Бланш","Счёт по шлему","Адаптация отдыха","Подсказки по темпу","Музыка танца"]
+		txt("Звук, руки и тренировки",48,263,38,PAPER,1030,true)
+		for i in range(8):
+			var y:=278+53*i
+			box(48,y,1104,49,SOFT if i==index else CARD,12)
+			txt(names[i],76,y+35,29,MINT if i==index else PAPER,760,true)
+			txt("Вкл" if flags[i] else "Выкл",920,y+35,28,MINT if flags[i] else MUTED,175,false,HORIZONTAL_ALIGNMENT_RIGHT)
+		txt("Трекинг · приседания и подъёмы на носки",50,745,27,MUTED)
 		action="Выключить" if flags[index] else "Включить"
 	elif tab==10:
 		action=course()
@@ -229,7 +228,7 @@ func journal():
 		txt(row[3],48,509,44,PAPER,1096,true)
 		txt("%s   ·   %d подх.   ·   %d с   ·   %d повт."%[row[2],row[4],row[7],row[6]],48,570,33)
 	txt("Звуки движения    %s    ·    %s"%["вкл" if history.movement_on() else "выкл","Правый хват" if vr else "S"],48,683,32,MUTED)
-	txt("Ошибка записи" if history.save_failed else "По таймеру упражнения",48,741,28,SUN if history.save_failed else MUTED)
+	txt("Ошибка записи" if history.save_failed else "По шлему · %d всего, %d в записи"%[history.total("tracked"),int(rows[index][9]) if not rows.is_empty() and rows[index].size()>9 else 0],48,741,28,SUN if history.save_failed else MUTED)
 
 func course()->String:
 	var week_index:=int(index/7)

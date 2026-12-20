@@ -96,6 +96,31 @@ var program := true
 var total_finished := 0
 var elapsed := 0.0
 
+var sensor:=preload("res://RepSensor.gd").new()
+var measured:=false
+var accepted:=false
+var ease:=false
+var advice:=""
+var real_reps:=0
+var last_real:=0
+
+func observe(y:float,dt:float,count:bool,adapt:bool,pace:bool):
+	var supported:bool=item().id in ["bodyweight_squat","calf_raise"]
+	measured=supported and count
+	accepted=false
+	ease=false
+	advice=""
+	if not supported or not (count or adapt or pace) or paused or countdown>0. or rest>0. or finished:
+		sensor.clear()
+		return
+	accepted=sensor.sample(y,dt,item().id=="bodyweight_squat")
+	if accepted: real_reps+=1
+	ease=adapt and sensor.cadence>period()*1.25
+	if pace and sensor.cadence>0.:
+		if sensor.cadence<period()*.72: advice="Не спеши, двигайся плавно"
+		elif sensor.cadence>period()*1.25: advice="Держи удобный темп"
+		else: advice="Ровный ритм"
+
 func item() -> Dictionary:
 	return CATALOG[exercise]
 
@@ -119,6 +144,12 @@ func period() -> float:
 	return base*(2.0 if slow else 1.0)
 
 func reset_exercise():
+	sensor.clear()
+	real_reps=0
+	measured=false
+	accepted=false
+	ease=false
+	advice=""
 	work_seconds=0.
 	paused=true
 	completed=false
@@ -197,6 +228,7 @@ func finish_side():
 	active_side=0
 	sets+=1
 	if sets>=target_sets():
+		last_real=real_reps
 		last_work_seconds=work_seconds
 		completed=true
 		total_finished+=1
@@ -208,7 +240,7 @@ func finish_side():
 			repeats=target() if item().metric=="REPS" else 0
 			remaining=0
 		return
-	rest=float(item().rest)
+	rest=float(item().rest)+(15. if ease else 0.)
 
 func tick(dt: float):
 	if paused or finished: return
@@ -227,6 +259,14 @@ func tick(dt: float):
 			left-=consumed
 			elapsed-=left
 			continue
+		if measured:
+			work_seconds+=left
+			phase=fposmod(phase+left/period(),1.)
+			if accepted:
+				accepted=false
+				repeats+=1
+				if repeats>=target(): finish_side()
+			return
 		if item().metric=="HOLD":
 			var consumed := minf(remaining,left)
 			work_seconds+=consumed

@@ -82,6 +82,12 @@ func test():
 	await process_frame
 	c.select_menu()
 	var h=c.home
+	# Scripted phone and stance tests must not start an autonomous activity.
+	h.dance_delay=1000.
+	h.balls.cooldown=1000.
+	h.visitors.guest_delay=1000.
+	h.visitors.dark_delay=1000.
+	h.routine.delay=1000.
 	check_friends(c,h,deck)
 	check_motion(h)
 	check_cues(h,deck)
@@ -255,6 +261,7 @@ func check_friends(c,h,deck):
 		assert(friends.choose(date,.3)==-1)
 	for i in range(3): assert(friends.progress[i].step==4)
 	h.switch(c,0)
+	h.next_action=1000.
 	h.phone.open_chat(h.memory.friends,0)
 	assert(h.phone.body.text=="Личное сообщение")
 	h.input(c,0)

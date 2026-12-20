@@ -1,6 +1,7 @@
 extends RefCounted
 
 # A single invitation has a fixed destination. Never follow a retreating viewer.
+var space:=0.
 var stride:=0.
 var phase:=0.
 var distance:=0.
@@ -17,6 +18,8 @@ func invite():
 	waiting=true
 
 func step(viewer:Vector3,dt:float,accepted:bool,contact:bool,visible:bool)->bool:
+	var retreat:=1.-smoothstep(.27,.53,viewer.z) if visible and not contact and not accepted else 0.
+	space=lerpf(space,retreat,1.-exp(-dt*4.))
 	if waiting:
 		waiting=false
 		start_z=viewer.z+distance
@@ -35,7 +38,7 @@ func foot(s:float)->Vector3:
 
 func shift()->Vector3:
 	var wave:=sin(TAU*phase)
-	return Vector3(-.026*wave,-.026*wave*wave-.012*sin(PI*phase),0.)
+	return Vector3(-.026*wave,-.026*wave*wave-.012*sin(PI*phase)-.004*space,-.032*space)
 
 func offer(rig,viewer:Vector3,points:Array,closed:Array,allowed:bool,mood:float,dt:float):
 	var pick:=-1

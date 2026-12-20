@@ -76,6 +76,7 @@ jobs:
           grep -q PROFILES_OK /tmp/check
           timeout 40s /tmp/godot --headless --xr-mode off --path . -s tools/test_course.gd > /tmp/course-check 2>&1
           timeout 15s /tmp/godot --headless --xr-mode off --path . -s tools/test_performance.gd | grep PERFORMANCE_OK
+          timeout 15s /tmp/godot --headless --xr-mode off --path . -s tools/test_sensor.gd | grep SENSOR_OK
           grep COURSE_OK /tmp/course-check
           timeout 30s /tmp/godot --headless --xr-mode off --path . -s tools/test_speech.gd > /tmp/speech-check 2>&1
           grep VOICE_OK /tmp/speech-check

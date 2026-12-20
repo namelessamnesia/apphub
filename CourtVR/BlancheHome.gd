@@ -42,6 +42,7 @@ var routine:=preload("res://BlancheRoutine.gd").new()
 var next_action:=0.
 var dance_delay:=0.
 var next_dance:=0
+var music:=preload("res://DanceMusic.gd").new()
 
 func dance():
 	actor.motion.life.posture.idle.reset()
@@ -173,6 +174,7 @@ func enter(c,index:int):
 	together.previous_time=memory.last_time
 	topic=clampi(memory.topic,0,Album.TOPICS.size()-1)
 	add_child(room_breath)
+	add_child(music)
 	room_breath.unit_size=.78
 	room_breath.max_distance=5.
 	memory.visits+=1
@@ -671,6 +673,8 @@ func tick(c,dt:float):
 			study.observe(actor,eye.global_position,-eye.global_basis.z,dt)
 		var finale:bool=study.routine>=0 and study.part==4
 		caption.text=study.tick(actor,dt)
+		var local_head:Vector3=c.get_viewport().get_camera_3d().position
+		caption.text+=music.follow(study,local_head.x,c.history.option(3))
 		if finale and study.leaving: memory.record("dance_done")
 		var phase:float=actor.motion.breath_phase
 		if phase>=0. and c.history.sound_on():

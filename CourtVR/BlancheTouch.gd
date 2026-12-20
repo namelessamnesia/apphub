@@ -98,7 +98,9 @@ func update(rig,dt:float,points:Array,closed:Array,viewer:Vector3):
 		owner[j]=id
 		var goal:Vector3=wrist
 		if hugging:
-			goal=Vector3(viewer.x+s*.175,center.y-.13,viewer.z+.035)
+			var shoulder_height:=clampf(viewer.y-.28,center.y-.31,center.y+.08)
+			goal=Vector3(viewer.x+s*.186,shoulder_height-.04,viewer.z+.035)
+			goal=shoulder+(goal-shoulder).limit_length(.54)
 		elif id>=0:
 			goal=points[id]+Vector3(s*.01,.026,-.038)
 		var reaching:=hugging or id>=0
@@ -128,5 +130,5 @@ func pose(rig):
 		var wrist:Vector3=rig.point(key+"Hand")
 		var dest:=wrist.lerp(goals[j],amount)
 		var direction:Vector3=(dest-rig.point(key+"UpperArm")).normalized()
-		var palm:=direction.lerp(Vector3(-s*.64,0,.76),embrace).normalized()
+		var palm:=direction.lerp(Vector3(-s*.64,-.18-.08*sin(together*1.7),.76),embrace).normalized()
 		rig.wrist_ik(key,dest,Vector3(s*(.53+embrace),-.75,-.42),Quaternion.IDENTITY.slerp(Quaternion(Vector3.DOWN,palm),amount))

@@ -59,8 +59,9 @@ func log_exercise(session: Session, exercise: int, coach: String):
 	var sides := 2 if item.side else 1
 	var reps := int(item.lo)*sets*sides if item.metric=="REPS" else 0
 	var title: String = Session.plan_name(session.day) if session.day>=0 else ("Стоя" if session.standing else "Всё тело") if session.program else "Свободная"
-	rows.push_front([Time.get_datetime_string_from_system(false,true).left(16),coach,title,item.name,sets,sides,reps,roundi(session.last_work_seconds),session.finished and session.total_finished==session.plan.size() and session.program])
+	rows.push_front([Time.get_datetime_string_from_system(false,true).left(16),coach,title,item.name,sets,sides,reps,roundi(session.last_work_seconds),session.finished and session.total_finished==session.plan.size() and session.program,session.last_real])
 	if rows.size()>500: rows.resize(500)
+	_dates.set_value("journal","tracked",total("tracked")+session.last_real)
 	_dates.set_value("journal","rows",rows)
 	_dates.set_value("journal","seconds",total("seconds")+roundi(session.last_work_seconds))
 	_dates.set_value("journal","reps",total("reps")+reps)
@@ -128,4 +129,12 @@ func hands_on()->bool:
 
 func toggle_hands():
 	_dates.set_value("settings","hands",not hands_on())
+	save_failed=_dates.save(_file)!=OK
+
+const OPTIONS=["count","adapt","pace","music"]
+func option(i:int)->bool:
+	return _dates.get_value("settings",OPTIONS[i],false)==true
+
+func flip(i:int):
+	_dates.set_value("settings",OPTIONS[i],not option(i))
 	save_failed=_dates.save(_file)!=OK

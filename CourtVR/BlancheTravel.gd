@@ -176,6 +176,8 @@ func rise(m:int,t:float):
 		frame.origin=hip-frame.basis*Vector3(0,lerpf(.934,.535,r),0)
 	seat_relative=frame.affine_inverse()*seated
 	pressure=r*(1.-smoothstep(.12,.48,u)) if m!=0 else 0.
+	# Ease the pelvis off the cushion only after the feet take the load.
+	frame.origin.y-=.009*pressure*sin(PI*smoothstep(0.,.58,local))
 	for i in range(2):
 		var s:=1. if i==0 else -1.
 		var planted:=standing(m)*Vector3(.123*s,.124,-.036)
@@ -195,7 +197,7 @@ func walk(seconds:float):
 	var k:=clampi(beats.bsearch(seconds,false)-1,0,steps.size()-2)
 	var f:=clampf((seconds-beats[k])/(beats[k+1]-beats[k]),0.,1.)
 	var t:=k+f
-	var w:=smoothstep(.015,.985,f)
+	var w:=smoothstep(.055,.945,f)
 	var side:=k%2
 	if k!=last_step:
 		if k>0: footfall=1-side
@@ -220,7 +222,7 @@ func walk(seconds:float):
 	incline=clampf(rise*5.,-1.,1.)
 	stride=smoothstep(0.,1.4,t)*smoothstep(0.,1.4,steps.size()-1-t)
 	weight=arc*arc
-	roll=arc*(.26-.42*f)*step_size
+	roll=weight*(.26-.42*f)*step_size
 	# Raise the toes before the next riser, delay lowering on descent.
 	var vertical:=smoothstep(.015,.80,f) if up>0. else smoothstep(.20,.985,f)
 	moving.origin.y=lerpf(prev.origin.y,next.origin.y,vertical)+weight*(.028+.041*step_size+.095*absf(up))
@@ -229,7 +231,7 @@ func walk(seconds:float):
 		var rel:=frame.affine_inverse()*foot
 		feet[i]=rel*Vector3(.123 if i==0 else -.123,.124,-.036)
 		rotations[i]=rel.basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,roll if i==side else 0.)
-	sway=(1. if side==1 else -1.)*arc
+	sway=(1. if side==1 else -1.)*arc*(1.+.14*cos(PI*f))
 	var amplitude:=lerpf(prev.origin.distance_to(support.origin),support.origin.distance_to(next.origin),f)
 	swing=(1. if side==0 else -1.)*cos(PI*f)*stride*clampf(amplitude/.355,.14,1.)
 	sit=0.
