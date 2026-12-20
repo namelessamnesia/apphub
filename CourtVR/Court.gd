@@ -929,7 +929,7 @@ func photos():
 	overview.fov=25.
 	DirAccess.make_dir_recursive_absolute("/tmp/photos/blanche")
 	var tick:=0
-	for stamp in [10,72,105,150,199,239]:
+	for stamp in [10,72,105,150,181,199,239]:
 		while tick<stamp:
 			pose(1./72.)
 			tick+=1
