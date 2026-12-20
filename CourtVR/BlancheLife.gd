@@ -249,6 +249,8 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var exhale:=smoothstep(.48,.68,cycle)*(1.-smoothstep(.84,1.,cycle))
 	var strain:=clampf(.64*m.exertion+.62*fatigue+.13*m.press+.064*m.bracing,0.,1.)
 	if calm: strain*=.32
+	elif home_pose<0 and m.breath_phase<0.:
+		strain=clampf(.79*m.recovery.wind+.32*fatigue,0.,1.)
 	jaw=lerpf(jaw,smoothstep(.26,.9,strain)*(.14+.72*exhale)+(.09*exhale if calm else 0.),1.-exp(-dt*13.))
 	m.face.set_shader_parameter("focus",eyes)
 	var warmth:=maxf(smile,.32*sin(greeting*PI)*(1.-strain))*(1.-gesture.y)
@@ -296,6 +298,12 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 			var index:=5*i+j
 			var value:=.085+.017*j+.038*sin(1.77*time+index)+.04*strain
 			value=lerpf(value,.61+.027*j-.39*touch.embrace,touch.weights[i])
+			if study.index>=180:
+				var resting_palm:float=1.-smoothstep(.08,.15,rig.point("LHand" if i==0 else "RHand").y)
+				value=lerpf(value,.018+.008*j,resting_palm)
+				if study.index in [184,197]: value=.24+.063*j+.035*sin(time*2.+.43*j)
+				if study.index in [201,206,204,209]: value=.137+.039*j+.024*sin(time*1.32+.55*j)
+			if travel and not travel.direct: value=lerpf(value,.021+.012*j,travel.pressure)
 			if study.index==150 and i==1: value=.015 if j==1 else .29+.07*j
 			elif study.index in [143,154,157]: value=.06+.03*j+.03*sin(2.4*time+j)
 			if object_grip=="book": value=.19 if j==0 else .35+.035*j

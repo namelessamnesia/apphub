@@ -9,8 +9,8 @@ func silence():
 	if playing: stop()
 	last_half=-1
 
-func follow(phase: float, period: float, coach: int, quiet:bool=false):
-	volume_db=((-21. if phase<.5 else -18.)-(10. if quiet else 0.))
+func follow(phase: float, period: float, coach: int, quiet:bool=false,wind:float=0.):
+	volume_db=((-21. if phase<.5 else -18.)-(10.-7.*clampf(wind,0.,1.) if quiet else 0.))
 	var half := int(phase>=.5)
 	if half==last_half: return
 	last_half=half

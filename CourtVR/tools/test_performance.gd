@@ -1,6 +1,7 @@
 extends SceneTree
 
 func _initialize():
+	recovery_check()
 	var perf=preload("res://QuestPerformance.gd").new()
 	perf.balanced=true
 	assert(not perf.adapt(55.,5))
@@ -33,5 +34,37 @@ func _initialize():
 	perf.measure(1,94100000,true)
 	assert(perf.started==0 and perf.summary(1)=="")
 	perf.panel.free()
+	var guides=preload("res://GuideDynamics.gd").new()
+	guides.reduced=true
+	for i in 144:
+		guides.tick(1./72.,i==0,Vector3.RIGHT*4.,Vector3.FORWARD*6.,1.,false)
+		assert(guides.accumulated<.024)
+		for x in guides.offset: assert(x.is_finite() and x.length()<=.02901)
+	assert(guides.offset[-1].length()>.002)
+	guides.reduced=false
+	guides.tick(1./72.,false,Vector3.ZERO,Vector3.ZERO,0.,true)
+	assert(guides.accumulated==0.)
+	for x in guides.offset: assert(x.length()<.00401)
 	print("PERFORMANCE_OK")
 	quit()
+
+func recovery_check():
+	for hz in [36,72,90]:
+		var motion=preload("res://BlancheRecovery.gd").new()
+		var force:=Vector3(.84,.05,.3)
+		var dt:float=1./hz
+		for i in 45*hz:
+			motion.tick(dt,fposmod(i*dt/3.,1.),force,Vector3.ZERO,.72,false)
+		assert(motion.left.x>.62 and motion.right==Vector3.ZERO)
+		assert(motion.wind>.73 and motion.warmth>.54)
+		assert(motion.contract(force,motion.left,10.).x>force.x)
+		var before:float=motion.cycle
+		var loaded:float=motion.period
+		motion.tick(dt,-1.,Vector3.ZERO,Vector3.ZERO,0.,false)
+		assert(fposmod(motion.cycle-before,1.)<.015)
+		for i in 30*hz: motion.tick(dt,-1.,Vector3.ZERO,Vector3.ZERO,0.,false)
+		assert(motion.wind<.06 and motion.period>loaded+.9)
+		assert(motion.left.x<.2 and motion.warmth>motion.wind)
+		for i in 20*hz: motion.tick(dt,.5,force,force,.8,true)
+		assert(motion.wind<.01 and motion.cycle==.5)
+	print("RECOVERY_OK")

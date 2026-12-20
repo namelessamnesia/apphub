@@ -10,6 +10,7 @@ uniform bool skirt;
 uniform float roughness = .83;
 uniform float flexibility;
 uniform float breath;
+uniform float seated;
 uniform vec2 swing;
 uniform vec3 l_hip;
 uniform vec3 r_hip;
@@ -36,8 +37,9 @@ void vertex(){
 		float side=smoothstep(-.22,.22,sin((UV2.x-.5)*6.2831853));
 		vec2 lookup=vec2(UV2.x+.5/16.,(drop*5.+.5)/12.);
 		vec3 flow=textureLod(guides,lookup,0.).rgb;
-		VERTEX+=flexibility*drop*(flow+vec3(swing.x,0.,swing.y)*drop*.42);
 		float back=smoothstep(.22,.43,abs(UV2.x-.5));
+		float weight=1.-.84*seated*back;
+		VERTEX+=weight*flexibility*drop*(flow+vec3(swing.x,0.,swing.y)*drop*.42);
 		float panel=smoothstep(.03,.28,drop)*(1.-smoothstep(.55,.9,drop));
 		VERTEX+=panel*(mix(r_offset,l_offset,side)+NORMAL*back*mix(shape.y,shape.x,side));
 		vec3 push=clearance(VERTEX,l_hip,l_knee)+clearance(VERTEX,r_hip,r_knee);

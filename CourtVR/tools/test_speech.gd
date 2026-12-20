@@ -3,6 +3,7 @@ const Voice=preload("res://BlancheVoice.gd")
 func _initialize():
 	call_deferred("test")
 func test():
+	check_articulation()
 	var v=Voice.new()
 	root.add_child(v)
 	var life=preload("res://BlancheLife.gd").new()
@@ -46,3 +47,23 @@ func test():
 	v.free()
 	print("VOICE_OK ",count)
 	quit()
+
+func check_articulation():
+	var pcm:=AudioStreamWAV.new()
+	pcm.mix_rate=24000
+	pcm.format=AudioStreamWAV.FORMAT_16_BITS
+	var samples:=PackedByteArray()
+	samples.resize(24000*2)
+	for i in 24000:
+		var frequency:=220. if i<8000 else 3900.
+		var signal_value:=sin(TAU*frequency*i/24000.) if i<8000 or i>=16000 else 0.
+		samples.encode_s16(i*2,roundi(signal_value*16700.))
+	pcm.data=samples
+	var curve:=Voice.envelope(pcm)
+	assert(curve.size()==150)
+	var low:=Voice.shape(curve,.16)
+	var high:=Voice.shape(curve,.84)
+	assert(low.x>high.x and low.y>high.y and high.z>low.z)
+	assert(Voice.articulate(curve,.49,low,.05).length()<.15)
+	assert(Voice.articulate(curve,.625,Vector3.ZERO,.05).x==0.)
+	print("ARTICULATION_OK")

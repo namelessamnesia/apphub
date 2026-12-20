@@ -138,3 +138,20 @@ func option(i:int)->bool:
 func flip(i:int):
 	_dates.set_value("settings",OPTIONS[i],not option(i))
 	save_failed=Store.write(_dates,_file)!=OK
+
+# Use local civil dates, including today. Old rows predate sensor counts.
+func week_summary(today:String)->String:
+	var start:=Time.get_unix_time_from_datetime_string(today)
+	var seconds:=0
+	var counted:=0
+	var days:={}
+	for row in results():
+		if not row is Array or row.size()<8 or not row[0] is String: continue
+		var date:String=row[0].left(10)
+		if not date.match("????-??-??") or not date.replace("-","").is_valid_int(): continue
+		var gap:=start-Time.get_unix_time_from_datetime_string(date)
+		if gap<0 or gap>=7*86400: continue
+		days[date]=true
+		seconds+=int(row[7])
+		if row.size()>9: counted+=int(row[9])
+	return "7 дней · дней занятий %d · %d мин · по шлему %d повт."%[days.size(),seconds/60,counted]

@@ -7,7 +7,7 @@ const OPTIONS=[
 	[["","Без украшения"],["choker02","Кожа",Vector3(.137,.054,.139),Vector3(0,1.469,-.045)],["choker03","Жемчуг",Vector3(.144,.058,.147),Vector3(0,1.466,-.045)],["gold-spike-choker","Золотые шипы",Vector3(.17,.032,.164),Vector3(0,1.47,-.044)]]
 ]
 const FABRIC=preload("res://WardrobeFabric.gdshader")
-const SETS=[[1,1,1],[3,2,2],[2,1,3],[0,0,0]]
+const SETS=[[1,1,1],[3,2,2],[2,1,3],[2,2,0],[1,2,2],[3,1,1],[0,0,0]]
 var turn:=0.
 var target:=0.
 var standing:=false
@@ -96,7 +96,9 @@ func equip(actor,i:int,j:int):
 			if i==1:
 				mask[n]=Vector2(.5+atan2(p.x,p.z+.014)/TAU,clampf((item[3].y+.5*item[2].y-p.y)/item[2].y,0.,1.))
 			elif i==0:
-				mask[n]=Vector2(smoothstep(.025,.128,p.z)*(1.-smoothstep(.11,.20,absf(p.x))),0.)
+				var front:=smoothstep(.025,.128,p.z)*(1.-smoothstep(.11,.20,absf(p.x)))
+				var ribs:=smoothstep(1.08,1.22,p.y)*(1.-smoothstep(1.29,1.39,p.y))
+				mask[n]=Vector2(maxf(front,.37*ribs*(1.-smoothstep(.18,.24,absf(p.x)))),0.)
 			points[n]=p
 			normals[n]=(normals[n]/scale_by).normalized()
 			var first:int=actor.bones.Hips

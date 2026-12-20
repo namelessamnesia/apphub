@@ -136,7 +136,7 @@ func measure(house:int,now:int,focused:bool):
 	record_window(house,elapsed/1000000.,frames,slow_frames)
 	var hz:float=xr.display_refresh_rate if xr else 0.
 	var refresh:="   ·   %.0f Hz"%hz if hz>0. else ""
-	if xr and xr.get_session_state()>=3 and xr.is_foveation_supported() and adapt(rate,slow_frames):
+	if xr and adapt(rate,slow_frames) and xr.is_foveation_supported():
 		xr.foveation_level=3 if boosted else 2
 	panel.text="%s   %.1f FPS   %.1f ms%s   >20.83ms: %d"%[profile()+("+" if boosted else ""),rate,1000./rate,refresh,slow_frames]
 	if house>=0: panel.text+="\n"+summary(house)

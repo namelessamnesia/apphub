@@ -46,5 +46,11 @@ func _initialize():
 		session.toggle()
 		assert(not history.record(session))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	history._dates.set_value("journal","rows",[
+		["2026-12-31 15:34","","","",1,1,2,60,false,2],
+		["2026-12-26 10:20","","","",1,1,0,60],
+		["2026-12-25 10:20","","","",1,1,10,120,false,10],
+		["2027-01-02 11:20","","","",1,1,3,120,false,3]])
+	assert(history.week_summary("2027-01-01")=="7 дней · дней занятий 2 · 2 мин · по шлему 2 повт.")
 	print("WEEK_HISTORY_OK")
 	quit()

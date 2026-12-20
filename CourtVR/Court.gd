@@ -1415,7 +1415,8 @@ func coach_view(dt: float):
 				voice.react(touch.response,detailed_trainer.motion.life,history.voice_on())
 		voice.follow(dt,detailed_trainer,"",true,history.voice_on())
 		if history.sound_on() and not voice.talking:
-			breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
+			var recovery=detailed_trainer.motion.recovery
+			breath_player.follow(recovery.cycle,recovery.period,0,true,recovery.wind)
 		else: breath_player.silence()
 	else: breath_player.silence()
 	pose(dt)
@@ -1520,6 +1521,8 @@ func leave_preview():
 
 func workout_process(dt: float):
 	if graphics.panel: graphics.sample(home.memory.house if home else -1)
+	var model=home.actor if home else detailed_trainer
+	if is_instance_valid(model): model.motion.guides.reduced=graphics.balanced and graphics.boosted
 	if home:
 		home.tick(self,minf(dt,.05))
 		return
@@ -1606,7 +1609,8 @@ func workout_process(dt: float):
 	elif moving and history.sound_on():
 		breath_player.follow(cycle,session.breathing_period(),YOGA_COACH if uses_yogi(ex) else coach)
 	elif blanche and idle and history.sound_on() and voice:
-		breath_player.follow(fposmod(detailed_trainer.motion.age/4.4,1.),4.4,0,true)
+		var recovery=detailed_trainer.motion.recovery
+		breath_player.follow(recovery.cycle,recovery.period,0,true,recovery.wind)
 	else:
 		breath_player.silence()
 	if is_instance_valid(detailed_trainer): detailed_trainer.motion.breath_phase=cycle

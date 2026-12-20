@@ -87,6 +87,12 @@ func check_contacts(rig):
 			peak=maxf(peak,life.gesture.y)
 		for i in 6: touch.playful(rig,lost,.05,true)
 	assert(peak>.95 and touch.playful_count==3)
+	var hair:Vector3=rig.point("Ponytail")
+	touch.playful(rig,[hair,Vector3.INF],.02,false)
+	touch.playful(rig,[hair+Vector3.RIGHT*.01,Vector3.INF],.02,false)
+	assert(touch.brush.x>.1)
+	touch.playful(rig,lost,.02,false)
+	assert(touch.brushing==-1)
 	life.tired=true
 	for i in 6: assert(touch.playful(rig,[rig.point("RShin"),Vector3.INF],.05,true)=="")
 	life.tired=false

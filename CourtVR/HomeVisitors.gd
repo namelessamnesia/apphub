@@ -185,13 +185,18 @@ func stop(h):
 
 func result(h,c,won:bool):
 	var high:="best_"+round_kind+"_"+str(id)
-	h.memory.moments[high]=maxi(int(h.memory.moments.get(high,0)),cursor)
+	var previous:=int(h.memory.moments.get(high,0))
+	h.memory.moments[high]=maxi(previous,cursor)
+	var streak:="wins_"+round_kind+"_"+str(id)
+	h.memory.moments[streak]=int(h.memory.moments.get(streak,0))+1 if won else 0
 	h.memory.moments["game_visit"]=h.memory.visits
 	h.memory.moments["game_win"]=won
 	h.memory.record("guest_game",str(id)+"/"+round_kind+"/"+str(cursor))
-	var key:="guest_fast" if won and round_kind=="speed" else "guest_win" if won else "guest_close" if cursor>=pattern.size()-1 else "guest_miss"
+	var key:="guest_fast" if won and round_kind!="memory" else "guest_win" if won else "guest_close" if cursor>=pattern.size()-1 else "guest_miss"
 	h.say(c,key)
 	caption=("Победа!" if won else "Верных шагов · "+str(cursor))+"   Рекорд · "+str(h.memory.moments[high])+"\nA  Ещё раз    Y  Закончить"
+	if won: caption+=("    Серия · %d"%h.memory.moments[streak])
+	elif cursor>previous: caption+="    Новый рекорд"
 	phase="score"
 	age=0.
 
@@ -199,9 +204,9 @@ func play_round(kind:String):
 	if is_instance_valid(guest_voice): guest_voice.stop()
 	round_kind=kind
 	pattern.clear()
-	for i in (6 if kind=="speed" else 4): pattern.append(randi()%2)
+	for i in (4 if kind=="memory" else 6): pattern.append(randi()%2)
 	cursor=0
-	phase="ready" if kind=="speed" else "watch"
+	phase="watch" if kind=="memory" else "ready"
 	age=0.
 
 func input(h,c,code:int):
@@ -211,8 +216,8 @@ func input(h,c,code:int):
 	if id in [5,6,7]:
 		if code in [3,0]: stop(h)
 		return
-	if phase=="reply" and code in [6,7]:
-		play_round("speed" if code==6 else "memory")
+	if phase=="reply" and code in [4,5,6,7]:
+		play_round("reverse" if code in [4,5] else "speed" if code==6 else "memory")
 		return
 	if phase in ["watch","echo","ready","speed","score"]:
 		if code==3:
@@ -221,7 +226,8 @@ func input(h,c,code:int):
 		elif phase=="score" and code==0:
 			play_round(round_kind)
 		elif phase in ["echo","speed"] and code in [4,5]:
-			if pattern[cursor]!=code-4:
+			var expected:int=1-pattern[cursor] if round_kind=="reverse" else pattern[cursor]
+			if expected!=code-4:
 				result(h,c,false)
 			else:
 				cursor+=1
@@ -338,12 +344,13 @@ func tick(h,c,dt:float,viewer:Vector3):
 		elif phase in ["watch","echo","ready","speed","score"]:
 			animate(1.,0.,dt,viewer)
 			if phase=="ready":
-				caption="Повтори направление курком    %d / 6    Y  Выйти"%(cursor+1)
+				caption=("Жми противоположный курок" if round_kind=="reverse" else "Повтори направление курком")+"    %d / 6    Y  Выйти"%(cursor+1)
 				if age>.44:
 					age=0.
 					phase="speed"
 			if phase=="speed":
 				caption=("→ Правый" if pattern[cursor]==0 else "← Левый")+"   ·   %d / 6   Y  Выйти"%(cursor+1)
+				if round_kind=="reverse": caption="Наоборот!   "+("→" if pattern[cursor]==0 else "←")+"    ·   %d / 6   Y  Выйти"%(cursor+1)
 				if age>1.65-.13*cursor: result(h,c,false)
 			elif phase=="watch":
 				var n:=mini(3,int(age/.9))
@@ -365,7 +372,7 @@ func tick(h,c,dt:float,viewer:Vector3):
 			animate(1.,0.,dt,viewer)
 			var line:Array=CHAT[row]
 			caption=NAMES[id]+" · "+line[0]+"\nA  "+line[1]+"    Y  "+line[2]+"    Курок  Уйти    Л. хват  Шорох"
-			if phase=="reply": caption=NAMES[id]+" · "+line[choice+2]+"\nR3  Память    L3 / S  Реакция    A  Попрощаться"
+			if phase=="reply": caption=NAMES[id]+" · "+line[choice+2]+"\nR3  Память    L3 / S  Реакция    Курок  Наоборот    A  Уйти"
 			if age>(22. if phase=="chat" else 7.):
 				phase="leave"
 				age=0.

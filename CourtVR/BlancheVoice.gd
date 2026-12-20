@@ -137,12 +137,8 @@ func follow(dt:float,rig,event:String,idle:bool,enabled:bool):
 			speak("idle",life,true)
 	elif not idle or not life.seen: waiting=0.
 	if talking:
-		elapsed=maxf(elapsed,get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
-		var mouth_now:=shape(track,elapsed)
-		var next:=shape(track,elapsed+.025)
-		var aim:=mouth_now.lerp(next,.24)
-		var response:float=62. if aim.x>life.speech.x else 43.
-		life.speech=life.speech.lerp(aim,1.-exp(-dt*response))
+		elapsed=maxf(elapsed,get_playback_position()+(AudioServer.get_time_since_last_mix()-latency)*pitch_scale)
+		life.speech=articulate(track,elapsed,life.speech,dt)
 		# Follow recorded vowels and soften phrase endings. Lip timing stays on the stream clock.
 		var t:=clampf(elapsed/maxf(track.size()/150.,.1),0.,1.)
 		energy=lerpf(energy,life.speech.x,1.-exp(-dt*11.))
@@ -207,6 +203,17 @@ func play_recording(group:String,key:String,text:String,life,enabled:bool)->Stri
 	play()
 	return text
 
+static func articulate(data:PackedByteArray,at:float,prior:Vector3,dt:float)->Vector3:
+	# Anticipate the shape of the next vowel without opening the jaw across
+	# a pause or a short lip closure. The bank is sampled every 20 ms.
+	var now:=shape(data,at)
+	var soon:=shape(data,at+.036)
+	var goal:=Vector3(now.x,lerpf(now.y,soon.y,.48),lerpf(now.z,soon.z,.32))
+	var jaw_speed:=71. if goal.x<.055 else 54. if goal.x>prior.x else 38.
+	var value:=prior.lerp(goal,1.-exp(-dt*32.))
+	value.x=lerpf(prior.x,goal.x,1.-exp(-dt*jaw_speed))
+	return value
+
 static func envelope(clip:AudioStreamWAV)->PackedByteArray:
 	# Sample the actual PCM in 20 ms windows. This bank uses mono 16-bit WAV.
 	var data:=clip.data
@@ -217,18 +224,20 @@ static func envelope(clip:AudioStreamWAV)->PackedByteArray:
 		var diff:=0
 		var energy:=0.
 		var samples:=0
-		var prev:=0
-		for j in range(start,mini(start+step,data.size()-1),16):
+		var magnitude:=0
+		# Adjacent PCM pairs avoid mistaking aliased sibilants for low vowels.
+		for j in range(start,mini(start+step,data.size()-3),16):
 			var sample:=data.decode_s16(j)
 			energy+=float(sample)*sample
 			samples+=1
-			diff+=absi(prev-sample)
+			magnitude+=absi(sample)
+			diff+=absi(data.decode_s16(j+2)-sample)
 			peak=maxi(peak,absi(sample))
-			prev=sample
 		var rms:=sqrt(energy/maxi(1,samples))
 		var level:=clampf((peak*.45+rms*1.35)/19500.,0.,1.)*smoothstep(80.,450.,rms)
-		var bright:=clampf(diff/maxf(1.,peak*36.),0.,1.)
-		out.append(int(225.*sqrt(level)))
-		out.append(int(115.*level*(1.-bright)))
-		out.append(int(135.*level*bright))
+		var bright:=smoothstep(.11,.72,diff/maxf(1.,magnitude))
+		var voiced:=sqrt(level)
+		out.append(roundi(226.*voiced*(1.-.62*bright)))
+		out.append(roundi(142.*voiced*(1.-bright)))
+		out.append(roundi(161.*voiced*bright))
 	return out

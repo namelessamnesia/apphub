@@ -421,6 +421,15 @@ func check_friends(c,h,deck):
 	h.chat_delay=1000.
 	h.habit_delay=1000.
 	h.phone_delay=1000.
+	assert(h.memory.deferred_news()=="")
+	h.memory.visits+=1
+	assert(h.memory.deferred_news()=="news_2_2")
+	h.memory.defer_news("news_0_0")
+	assert(h.memory.moments.news_queue.size()==1)
+	h.proposal="news_2_2"
+	h.input(c,0)
+	assert(h.memory.deferred_news()=="" and h.last_event=="news_2_2")
+	h.memory.visits-=1
 	print("FRIENDS_OK")
 
 func check_motion(h):

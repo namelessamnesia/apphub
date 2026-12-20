@@ -232,6 +232,7 @@ func journal():
 		txt("%s   ·   %s   ·   %d / %d"%[row[0],row[1],index+1,rows.size()],48,437,32,MUTED)
 		txt(row[3],48,509,44,PAPER,1096,true)
 		txt("%s   ·   %d подх.   ·   %d с   ·   %d повт."%[row[2],row[4],row[7],row[6]],48,570,33)
+	txt(history.week_summary(Time.get_date_string_from_system()),48,624,28,MINT,1096)
 	txt("Звуки движения    %s    ·    %s"%["вкл" if history.movement_on() else "выкл","Правый хват" if vr else "S"],48,683,32,MUTED)
 	txt("Ошибка записи" if history.save_failed else "По шлему · %d всего, %d в записи"%[history.total("tracked"),int(rows[index][9]) if not rows.is_empty() and rows[index].size()>9 else 0],48,741,28,SUN if history.save_failed else MUTED)
 

@@ -117,3 +117,23 @@ func habit(date:Dictionary)->String:
 	if date.weekday==5 and date.hour>=16: return "habit_friday"
 	if affection>=3 and mood>.58: return "habit_close"
 	return "habit_weekend" if date.weekday in [0,6] else "habit_work"
+
+# Remember the actual public item, never a private message or its text.
+func defer_news(key:String):
+	if not key.begins_with("news_") or not preload("res://BlancheDialogue.gd").LINES.has(key): return
+	var queue:Array=moments.get("news_queue",[])
+	queue.erase(key)
+	queue.append(key)
+	moments["news_queue"]=queue
+	moments["news_visit"]=visits
+
+func deferred_news()->String:
+	var items=moments.get("news_queue",[])
+	if not items is Array or int(moments.get("news_visit",-1))>=visits: return ""
+	for key in items:
+		if key is String and key.begins_with("news_") and preload("res://BlancheDialogue.gd").LINES.has(key): return key
+	return ""
+
+func heard_news(key:String):
+	var items=moments.get("news_queue",[])
+	if items is Array: items.erase(key)

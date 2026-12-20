@@ -99,7 +99,9 @@ func pose(rig,life,dt:float):
 		pitch*=.45
 		roll*=.42
 	else:
-		hips+=approach.shift()+Vector3(.033*support,-.005-.003*absf(support),.007*lean)
+		# Pelvis settles over the supporting leg before the ribcage follows.
+		hips+=approach.shift()+Vector3(.042*support,-.005-.004*absf(support),.007*lean)
+		roll+=.024*support
 	if life.tired and not lying: pitch+=.046
 	var yaw:=turn*(.049 if lying else .104)+gesture_side*beat*.044
 	if not lying and not life.occupied:
@@ -113,7 +115,8 @@ func pose(rig,life,dt:float):
 	var spine:=Quaternion.from_euler(Vector3(pitch*.52,yaw*.38,roll*.42))
 	var chest:=Quaternion.from_euler(Vector3(pitch,yaw,roll))
 	var neck:=Quaternion.from_euler(Vector3(pitch*.38,yaw*.42,-roll*.55))
-	rig.setup_body(hips,q,spine,chest,neck)
+	var pelvis:=Quaternion(Vector3.BACK,-.035*support) if not sitting and not lying else q
+	rig.setup_body(hips,pelvis,spine,chest,neck)
 	var shrug:float=maxf(life.face_cues.lids.w,life.face_cues.pose.z)
 	if shrug>.001 and not life.occupied:
 		for key in ["LCollar","RCollar"]:

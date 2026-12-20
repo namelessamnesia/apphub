@@ -138,6 +138,9 @@ func pose(rig):
 		rig.wrist_ik(key,dest,Vector3(s*(.53+embrace),-.75,-.42),Quaternion.IDENTITY.slerp(Quaternion(Vector3.DOWN,palm),amount))
 
 # A single contact can produce one reaction. Both palms must leave to rearm.
+var brush:=Vector3.ZERO
+var last_brush:=Vector3.INF
+var brushing:=-1
 var region:=""
 var contact_time:=0.
 var parted:=0.
@@ -146,6 +149,9 @@ var playful_wait:=0.
 var playful_count:=0
 
 func clear_contact():
+	last_brush=Vector3.INF
+	brushing=-1
+	brush=Vector3.ZERO
 	region=""
 	contact_time=0.
 	parted=0.
@@ -166,9 +172,22 @@ func zone(rig,p:Vector3)->String:
 func playful(rig,points:Array,dt:float,allowed:bool)->String:
 	playful_wait=maxf(0.,playful_wait-dt)
 	var found:=""
-	for point in points:
-		found=zone(rig,point)
-		if found!="": break
+	var hand:=-1
+	for i in points.size():
+		var hit:=zone(rig,points[i])
+		if hit!="" and (found=="" or hit=="hair"):
+			hand=i
+			found=hit
+	var motion:=Vector3.ZERO
+	if found=="hair":
+		var relative:Vector3=points[hand]-rig.point("Head")
+		if hand==brushing and last_brush.is_finite() and dt>.001:
+			var difference:=relative-last_brush
+			if difference.length()<.08: motion=(difference/dt).limit_length(.85)
+		last_brush=relative
+		brushing=hand
+	else: brushing=-1
+	brush=brush.lerp(motion,1.-exp(-dt*19.))
 	if found=="":
 		parted+=dt
 		contact_time=0.

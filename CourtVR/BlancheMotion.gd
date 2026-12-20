@@ -42,6 +42,7 @@ var left_load := Vector3.ZERO
 var right_load := Vector3.ZERO
 var breath_phase := -1.0
 var expansion := 0.0
+var recovery:=preload("res://BlancheRecovery.gd").new()
 static var grain: NoiseTexture2D
 
 func setup(model: Node) -> bool:
@@ -95,7 +96,8 @@ func posterior(rig,side:String,demo:int,rise:float)->Vector3:
 	var flexion:=smoothstep(.13,1.55,bend(rig.point("Chest"),hip,knee))
 	var study_id:int=life.study.index if life else -1
 	var seated:bool=life!=null and ((study_id<0 and life.home_pose in [1,2,3,4] and life.alarm_pose<0) or (study_id>=0 and life.study.transfer.chair(study_id)))
-	if seated: return Vector3(.035,.04,.92)
+	if seated or study_id in [191,197] or study_id>=200: return Vector3(.035,.04,.92)
+	if study_id in [188,189,195,198,199]: return Vector3(.04,.05,.67)
 	if demo in [9,81]:
 		var drive:=smoothstep(.165,.328,rig.point("Hips").y)
 		return Vector3(.06+supported*(.14+.78*drive),.06+supported*(.12+.52*drive),.75*(1.-drive))
@@ -122,8 +124,13 @@ func tension(rig,side: String,ex: int) -> Vector3:
 	if ex in [27,29,30,31,46,47,48,49,50,52,53,54,55,56,57,58,59,60,63,64,68,69,72,73,76,77,78,79,80]:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
+	if life and life.home_pose>=0 and life.study.index<0 and not life.travel and life.home_pose>0:
+		return Vector3(.045,.025,arm*.32)
 	if life and life.study.index>=0:
 		if life.study.transfer.moving(): return Vector3(quad,calf,arm)*.62
+		if life.study.index>=180:
+			var support:=1.-smoothstep(.075,.15,rig.point(side+"Hand").y)
+			return Vector3(.045,.025,arm*.32) if life.study.index>=200 else Vector3(.12*quad,.06*calf,.24*arm+.33*support)
 		if life.study.index in range(90,95):
 			var planted:=1.-smoothstep(.02,.12,heel)
 			return Vector3(.16+.42*planted,.09+.36*planted,.21)
@@ -203,7 +210,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var floor_pose:bool=ex in FLOOR_IDS or seated or (life!=null and life.study.on_floor())
 	var reaction:=Quaternion.IDENTITY
 	if life:
-		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)
+		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0. and demo!=13 and not seated)
 	if life and life.study.index<0 and ex in [0,1,2,3,4,11] and phase<.12:
 		# Keep the planted feet fixed. Do not alter weighted or floor poses.
 		var ease:float=life.relaxed*(1.-smoothstep(.0,.12,phase))
@@ -234,7 +241,8 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var step_rate := clampf((stride-last_stride)/maxf(.001,dt),-2.,2.)
 	last_axis=orientation.z
 	last_stride=stride
-	guides.tick(delta,reset,-impulse,-acceleration+turn_rate*1.5,step_rate,floor_pose)
+	var stroke:Vector3=life.touch.brush if life and life.home_pose>=0 and life.touch.brushing>=0 else Vector3.ZERO
+	guides.tick(delta,reset,-impulse,-acceleration+turn_rate*1.5+stroke*8.,step_rate,floor_pose)
 	var cloth_target := Vector2(-impulse.x*.006+step_rate*.008,-impulse.z*.005-rate.z*.01).limit_length(.016)
 	if floor_pose: cloth_target=Vector2.ZERO
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
@@ -244,7 +252,13 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	if hair_style==2: aim.y-=.16
 	if hair_style==3: aim.x-=.11
 	if hair_style==4: aim.y+=.16
+	if hair_style==5: aim+=Vector2(.135,-.129)
+	if hair_style==6: aim+=Vector2(-.112,.127)
+	aim+=Vector2(-stroke.z,stroke.x)*.19
 	if floor_pose: aim=Vector2.ZERO
+	if life and life.home_pose>=0:
+		var local_fall:=orientation.inverse()*Vector3.DOWN
+		aim+=Vector2(-local_fall.z,local_fall.x)*(.055 if floor_pose else .092)
 	var force:=clampf(-acceleration.y+.25*acceleration.z,-5.,5.)
 	var steps:=maxi(1,ceili(delta*120.))
 	var h:=delta/steps
@@ -259,7 +273,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		end_lag=(end_lag+h*end_rate).limit_length(.18)
 		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
 		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))
-	if not floor_pose:
+	if not floor_pose or (life and life.home_pose>=0):
 		rig.skeleton.set_bone_pose_rotation(rig.bones["Ponytail"],Quaternion.from_euler(Vector3(lag.x,0,lag.y)))
 		rig.skeleton.set_bone_pose_rotation(rig.bones["PonytailTip"],Quaternion.from_euler(Vector3(end_lag.x*.8,0,end_lag.y*.8)))
 		rig.skeleton.force_update_all_bone_transforms()
@@ -275,11 +289,19 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		posterior_r=posterior_r.lerp(posterior(rig,"R",demo,rate.y),alpha)
 		body.set_shader_parameter("posterior_l",posterior_l)
 		body.set_shader_parameter("posterior_r",posterior_r)
-	var cycle := breath_phase if breath_phase>=0. else (phase if ex==13 else age/4.4)
-	var depth := .009 if demo==13 or seated else .0032+.002*exertion+.0013*bracing
-	expansion=lerpf(expansion,depth*(.5-.5*cos(TAU*cycle)),1.-exp(-delta*16.))
-	var load_level := maxf(left_load.length(),right_load.length())
-	exertion=lerpf(exertion,clampf(load_level*.64+rate.length()*.33,0.,1.),1.-exp(-delta*5.))
+	var load_level:=maxf(left_load.length(),right_load.length())
+	var demand:=clampf(load_level*.64+rate.length()*.33,0.,1.)
+	if life and breath_phase<0. and life.home_pose<0: demand*=.12
+	exertion=lerpf(exertion,demand,1.-exp(-delta*5.))
+	recovery.tick(delta,breath_phase,left_load,right_load,exertion,demo==13 or seated)
+	var cycle:=recovery.cycle
+	if ex==13 and breath_phase<0. and (not life or not life.resting): cycle=phase
+	var depth:=.009 if demo==13 or seated else .0032+.002*exertion+.0013*bracing+.0023*recovery.wind
+	var wave:=.5-.5*cos(TAU*cycle)
+	expansion=lerpf(expansion,depth*wave,1.-exp(-delta*16.))
+	if not sport:
+		body.set_shader_parameter("warmth",recovery.warmth)
+		face.set_shader_parameter("warmth",recovery.warmth)
 	var blink_time := fposmod(age,8.7)
 	var blink := 1.-smoothstep(.026,.122,minf(absf(blink_time-3.25),absf(blink_time-7.92)))
 	if life:
@@ -294,8 +316,8 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		body.set_shader_parameter(key,rig.point(key))
 	body.set_shader_parameter("hem_shift",swing)
 	body.set_shader_parameter("spring_m",spring)
-	body.set_shader_parameter("left_load",left_load)
-	body.set_shader_parameter("right_load",right_load)
+	body.set_shader_parameter("left_load",recovery.contract(left_load,recovery.left,age))
+	body.set_shader_parameter("right_load",recovery.contract(right_load,recovery.right,age+.037))
 	body.set_shader_parameter("breath_m",expansion)
 	body.set_shader_parameter("follow_m",follow)
 
@@ -304,6 +326,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 			cloth.set_shader_parameter("breath",expansion)
 			continue
 		cloth.set_shader_parameter("swing",swing)
+		cloth.set_shader_parameter("seated",minf(posterior_l.z,posterior_r.z))
 		cloth.set_shader_parameter("l_hip",rig.point("LThigh"))
 		cloth.set_shader_parameter("r_hip",rig.point("RThigh"))
 		cloth.set_shader_parameter("l_knee",rig.point("LShin"))

@@ -87,8 +87,12 @@ func build(c):
 	room.add_child(light)
 	light.position=Vector3(.55,2.1,.77)
 	light.omni_range=4.
-	light.light_color=Color("ffdfbc")
-	light.light_energy=.32 if mode==4 else 1.28
+	# Reuse the room light; no additional shadow maps on the headset.
+	var hour:int=Time.get_time_dict_from_system().hour
+	var daylight:=smoothstep(5.,9.,hour)*(1.-smoothstep(16.,21.,hour))
+	light.light_color=Color("ffcca1").lerp(Color("fff1dd"),daylight)
+	light.light_energy=.32 if mode==4 else lerpf(1.03,1.23,daylight)
+	light.light_specular=.59 if mode==4 else .78
 
 const Travel=preload("res://BlancheTravel.gd")
 var travel:Travel
@@ -427,10 +431,10 @@ func pair_input(c,code:int):
 						routine.preview("book")
 						start_activity(c)
 
-const LOOKS=["Молочный","Лаванда","Мята"]
-const HAIR_STYLES=["Хвост","Высокий хвост","Хвост набок","Низкий хвост","На другое плечо"]
+const LOOKS=["Молочный","Лаванда","Мята","Пудра","Небесный","Графит"]
+const HAIR_STYLES=["Хвост","Высокий хвост","Хвост набок","Низкий хвост","На другое плечо","Высоко набок","Низко набок"]
 func apply_style():
-	var tint:Vector3=[Vector3.ONE,Vector3(.63,.48,.94),Vector3(.34,.86,.74)][memory.moments.get("kit",0)]
+	var tint:Vector3=[Vector3.ONE,Vector3(.63,.48,.94),Vector3(.34,.86,.74),Vector3(.94,.49,.56),Vector3(.36,.61,.93),Vector3(.13,.14,.17)][memory.moments.get("kit",0)]
 	actor.motion.body.set_shader_parameter("kit_tint",tint)
 	actor.motion.face.set_shader_parameter("kit_tint",tint)
 	actor.motion.hair_style=int(memory.moments.get("style",0))
@@ -461,7 +465,7 @@ func house_input(c,code:int):
 	if code!=0: return
 	if house_item in [15,16]:
 		var look:="kit" if house_item==15 else "style"
-		memory.moments[look]=(int(memory.moments.get(look,0))+1)%(3 if house_item==15 else HAIR_STYLES.size())
+		memory.moments[look]=(int(memory.moments.get(look,0))+1)%(LOOKS.size() if house_item==15 else HAIR_STYLES.size())
 		apply_style()
 		memory.record("look",look)
 		return
@@ -630,7 +634,9 @@ func input(c,code:int):
 		if phone.phase=="news" and code in [0,3]:
 			c.voice.silence()
 			phone.change("lower")
-			if code==0: say(c,phone.news_key)
+			if code==0:
+				memory.heard_news(phone.news_key)
+				say(c,phone.news_key)
 			else: memory.record("news_deferred")
 		elif code==3 and phone.phase in ["inbox","compose","record"]:
 			if phone.phase=="record": c.voice.silence()
@@ -667,6 +673,13 @@ func input(c,code:int):
 		elif proposal!="":
 			var chosen:=proposal
 			proposal=""
+			if chosen.begins_with("news_"):
+				c.voice.silence()
+				if code==0:
+					memory.heard_news(chosen)
+					say(c,chosen)
+				else: memory.record("news_deferred")
+				return
 			if code==3:
 				if chosen=="resume_book": routine.book_pause=120.
 				say(c,"decline")
@@ -916,6 +929,7 @@ func tick(c,dt:float):
 		"private","send":
 			var step:int=memory.friends.progress.get(phone.friend_id,{}).get("step",0)
 			phone.news_key="news_%d_%d"%[phone.friend_id,step] if phone.method!="private" else ""
+			memory.defer_news(phone.news_key)
 			memory.friends.finish(memory,phone.friend_id,Time.get_datetime_dict_from_system())
 			life.mood=memory.mood
 			if phone.method=="private": phone.change("lower")
@@ -1006,6 +1020,11 @@ func tick(c,dt:float):
 				say(c,recall)
 				phone_delay=maxf(phone_delay,18.)
 				next_action=maxf(next_action,15.)
+			elif clock>12. and senses.visible and not senses.close and interrupted=="" and props.stage=="" and memory.deferred_news()!="":
+				proposal=memory.deferred_news()
+				memory.moments["news_visit"]=memory.visits
+				pending=16.
+				say(c,"friend_ask")
 			elif (mode==0 and balls.cooldown<=0. and available and not late and memory.mood>=.05
 					and not life.tired and not senses.close and senses.visible and viewer.z>.53
 					and absf(viewer.x)<.56 and restock=="" and life.duration<=0. and launch<0.):
@@ -1099,6 +1118,7 @@ func tick(c,dt:float):
 	if proposal!="": prompt="A  Давай    Y  Позже"
 	if proposal in ["ball_invite","ball_rematch"]:
 		prompt="%s · Цель %d подряд    A  Давай    Y  Позже"%[balls.LABELS[balls.offer],balls.goal]
+	if proposal.begins_with("news_"): prompt="Новости · "+memory.friends.NAMES[int(proposal.get_slice("_",1))]+"    A  Расскажи    Y  Потом"
 	if proposal=="resume_book": prompt="A  Продолжить книгу    Y  Позже"
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"

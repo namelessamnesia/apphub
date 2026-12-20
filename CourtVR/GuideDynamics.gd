@@ -4,6 +4,7 @@ extends RefCounted
 const W=16
 const ROWS=6
 const N=W*ROWS*2
+var stiffness:=PackedFloat32Array()
 var offset:=PackedVector3Array()
 var speed:=PackedVector3Array()
 var anchor:=PackedVector3Array()
@@ -11,6 +12,7 @@ var field:=Image.create(W,ROWS*2,false,Image.FORMAT_RGBAF)
 var map: ImageTexture
 
 func _init():
+	for i in W: stiffness.append(110.+28.*cos(float(i)*1.71))
 	offset.resize(N)
 	speed.resize(N)
 	anchor.resize(N)
@@ -28,7 +30,39 @@ func constrain(i:int,j:int,pinned:bool):
 	offset[i]-=correction*(1. if pinned else .5)
 	if not pinned: offset[j]+=correction*.5
 
+var reduced:=false
+var accumulated:=0.
+var body_sum:=Vector3.ZERO
+var hair_sum:=Vector3.ZERO
+var step_sum:=0.
+var was_floor:=false
+
 func tick(dt:float,reset:bool,body_drive:Vector3,hair_drive:Vector3,step:float,floor_pose:bool):
+	# Under sustained XR pressure integrate the mean impulse, never skip the rig.
+	if reset or floor_pose!=was_floor:
+		accumulated=0.
+		body_sum=Vector3.ZERO
+		hair_sum=Vector3.ZERO
+		step_sum=0.
+	was_floor=floor_pose
+	if reduced or accumulated>0.:
+		accumulated+=dt
+		body_sum+=body_drive*dt
+		hair_sum+=hair_drive*dt
+		step_sum+=step*dt
+		if reduced and not reset and accumulated<.024: return
+		if accumulated>0.:
+			body_drive=body_sum/accumulated
+			hair_drive=hair_sum/accumulated
+			step=step_sum/accumulated
+			dt=minf(.06,accumulated)
+		accumulated=0.
+		body_sum=Vector3.ZERO
+		hair_sum=Vector3.ZERO
+		step_sum=0.
+	simulate(dt,reset,body_drive,hair_drive,step,floor_pose)
+
+func simulate(dt:float,reset:bool,body_drive:Vector3,hair_drive:Vector3,step:float,floor_pose:bool):
 	if reset:
 		offset.fill(Vector3.ZERO)
 		speed.fill(Vector3.ZERO)
@@ -42,12 +76,11 @@ func tick(dt:float,reset:bool,body_drive:Vector3,hair_drive:Vector3,step:float,f
 			var hair:=i>=W*ROWS
 			var col:=i%W
 			var drive:=hair_drive if hair else body_drive+Vector3(0,.33,1.)*step*signf(anchor[i].x)
-			var stiffness:=110.+28.*cos(float(col)*1.71) if hair else 180.
-			var force:=drive*t*.48-stiffness*offset[i]-speed[i]*(12. if hair else 17.)
+			var spring:=stiffness[col] if hair else 180.
+			var force:=drive*t*.48-spring*offset[i]-speed[i]*(12. if hair else 17.)
 			if not hair:
 				var start:=i-col
-				for j in [start+(col+1)%W,start+(col+W-1)%W]:
-					force+=98.*(offset[j]-offset[i])
+				force+=98.*(offset[start+(col+1)%W]+offset[start+(col+W-1)%W]-2.*offset[i])
 			speed[i]=(speed[i]+h*force).limit_length(.49)
 			offset[i]+=h*speed[i]
 		for pass_id in range(2):

@@ -6,6 +6,7 @@ uniform sampler2D portrait : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D guides : filter_linear, repeat_enable;
 uniform vec4 focus;
 uniform float squint;
+uniform float warmth;
 uniform vec3 articulation; // jaw, rounding, spread
 uniform vec4 gesture; // signed wink, pucker, release, paired lids
 uniform float joy;
@@ -236,7 +237,10 @@ void fragment() {
         vec3 sclera=vec3(.46,.355,.309)*(.75+.24*smoothstep(-18.,12.,eye.y));
         float exposed=(1.-smoothstep(23.,31.,length(xy)))*smoothstep(.1,5.,length(shift));
         skin=mix(skin,mix(mix(skin,sclera,exposed),iris_rgb,iris_mask),aperture);
-        vec2 glint=iris-vec2(-6.,-7.);
+        // Parallax relative to the iris, with the original lid mask applied below.
+        vec2 glint=iris-vec2(-6.,-7.)+shift*.23+VIEW.xy*3.;
+        float limbus=smoothstep(17.,24.,length(iris))*iris_mask;
+        skin*=1.-.13*limbus*aperture;
         skin+=vec3(.24,.226,.205)*exp(-.14*dot(glint,glint))*aperture*iris_mask;
         float wink=max(0.,gesture.x*sign(p.x));
         float closure=max(max(max(expression.x,gesture.w),wink),max(lid_cue.x,lid_cue.y*step(p.x,0.)));
@@ -252,7 +256,9 @@ void fragment() {
         float upper=mix((-24.+2.6*mood.y+.57*follow_y)*arch,meet,lid);
         float tighten=nuance.x*(1.-lid)*(.89+.11*sign(p.x));
         float lower=mix((23.+.16*follow_y-4.*mood.z-6.*squeeze-12.*tighten)*arch,meet,lid);
-        float cover=smoothstep(.0,.24,lid);
+        float cover=max(smoothstep(.0,.24,lid),.32*smoothstep(1.,8.,follow_y));
+        float shade=1.-smoothstep(.0,10.,line_y-upper);
+        skin*=1.-.12*aperture*shade*(1.-lid);
         float seal=smoothstep(.57,.94,lid);
         upper+=seal*2.;
         lower-=seal*3.;
@@ -278,12 +284,16 @@ void fragment() {
         skin*=1.-density*(.21*fold+.22*exp(-.05*d*d));
         skin=mix(skin,lashes,density*lash);
         eyes*=1.-lid_edge*max(seal,max(top,bottom));
+        float tear_line=(1.-smoothstep(.0,2.2+edge_aa,abs(line_y-lower+1.5)))*lid_edge*(1.-lid);
+        skin+=vec3(.032,.026,.022)*tear_line;
+        eyes=max(eyes,tear_line*.68);
         vec2 mouth=p-vec2(3.,211.);
         // Inverse-map the lips on Blanche's existing neutral portrait.
         float grin=joy*(1.-gesture.y)*(1.-smoothstep(.01,.20,articulation.x));
         float speaking=smoothstep(.04,.38,articulation.x);
         float emotional_gap=lip_cue.y*(1.-.82*speaking);
         float spread=1.+.10*nuance.y+.275*grin-.17*max(0.,lip_cue.w)+.064*skin_cue.z;
+        spread*=1.+.13*articulation.z-.18*articulation.y;
         float mx=mouth.x/spread;
         float curve=min(1.,mx*mx/9025.);
         float seam=mouth.y-.00062*mx*mx+grin*(20.*curve+3.);
@@ -295,8 +305,10 @@ void fragment() {
         part+=emotional_gap*(11.+25.*emotional_gap)*max(0.,1.-curve);
         float region=1.-smoothstep(.64,1.,length(mouth/vec2(201.,107.)));
         vec2 remap=vec2(mx,sign(seam)*max(0.,abs(seam)-part)+.00062*mx*mx);
-        skin=mix(skin,texture(portrait,UV2+(remap-mouth)/1254.).rgb,region*smoothstep(.0,.14,grin+length(lip_cue)));
+        skin=mix(skin,texture(portrait,UV2+(remap-mouth)/1254.).rgb,region*smoothstep(.0,.14,grin+length(lip_cue)+articulation.y+articulation.z));
         lips=face*(1.-smoothstep(.67,1.,length(mouth/vec2(99.*spread,49.+part))));
+        float lower_lip=1.-smoothstep(1.,8.,abs(seam-part-14.-mood.x*17.));
+        skin+=vec3(.038,.022,.017)*lower_lip*lips*(1.-curve);
         float width=max(0.,1.-pow(abs(mx)/(86.-34.*articulation.y),2.));
         float puff=gesture.z*(1.-smoothstep(0.,27.,abs(mouth.x)));
         float opening=width*(14.+2.5*articulation.x)*mood.x+4.*puff+part;
@@ -349,10 +361,15 @@ void fragment() {
         hair*=1.-band;
         base*=1.-.115*hair;
     }
+    // Warm reflected light and a restrained sheen only on skin.
+    float bare=(1.-cloth)*(1.-hair)*(1.-eyes)*(1.-lips);
+    float heat=warmth*bare;
+    base*=vec3(1.)+heat*vec3(.055,-.016,-.022);
+    base+=bare*edge*edge*vec3(.014,.005,.003);
     base*=mix(vec3(1.),kit_tint,clamp(cloth,0.,1.));
     ALBEDO = base*(1.+grain*mix(.032,.078,cloth));
-    ROUGHNESS = clamp(mix(.59,.87,cloth)+grain*.075-.32*eyes+.055*hair-.18*lips,.22,.95);
-    SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips;
+    ROUGHNESS = clamp(mix(.59,.87,cloth)+grain*.075-.32*eyes+.055*hair-.18*lips-.085*heat,.22,.95);
+    SPECULAR = mix(.29,.16,cloth)+.19*eyes+.09*lips+.053*heat;
     RIM = (.045+.048*cloth+.09*hair)*edge;
     RIM_TINT = .78;
 }

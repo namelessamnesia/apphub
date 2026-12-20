@@ -92,6 +92,17 @@ func run():
 	v.tick(h,c,.5,Viewer)
 	v.tick(h,c,2.,Viewer)
 	assert(v.phase=="score" and v.cursor==0 and h.memory.moments.best_speed_0==6)
+	v.phase="reply"
+	v.input(h,c,4)
+	for step in 6:
+		v.tick(h,c,.5,Viewer)
+		assert(v.phase=="speed" and v.round_kind=="reverse")
+		v.input(h,c,5-v.pattern[v.cursor])
+	assert(v.phase=="score" and h.memory.moments.best_reverse_0==6 and h.memory.moments.wins_reverse_0==1)
+	v.input(h,c,0)
+	v.tick(h,c,.5,Viewer)
+	v.input(h,c,4+v.pattern[0])
+	assert(v.phase=="score" and h.memory.moments.wins_reverse_0==0 and h.memory.moments.best_reverse_0==6)
 	v.input(h,c,3)
 	assert(v.phase=="leave")
 	v.stop(h)

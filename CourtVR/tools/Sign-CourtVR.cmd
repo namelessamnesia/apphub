@@ -31,6 +31,24 @@ ren "%TEMPAPK%" "%OUT%" || goto cleanup
 del "%TEMPAPK%.txt"
 if exist "%TEMPAPK%.idsig" del "%TEMPAPK%.idsig"
 echo Verified %OUT%. Install with adb install -r %OUT%
+set "ADB=%ANDROID_HOME%\platform-tools\adb.exe"
+if not exist "%ADB%" goto done
+"%ADB%" get-state 2>nul | findstr /x /c:"device" >nul
+if errorlevel 1 goto done
+"%ADB%" shell pm path com.namelessamnesia.courtvr.performance 2>nul | findstr /b /c:"package:" >nul
+if errorlevel 1 goto done
+"%ADB%" shell getprop ro.product.model
+choice /c YN /n /m "Update the existing Court VR FPS installation on this device? [Y/N] "
+if errorlevel 2 goto done
+if not errorlevel 1 goto done
+"%ADB%" install -r "%OUT%"
+if errorlevel 1 (
+ echo Update failed. Keep the installed app and the original signing key.
+ pause
+ exit /b 1
+)
+echo Court VR FPS updated.
+:done
 pause
 exit /b 0
 :cleanup
