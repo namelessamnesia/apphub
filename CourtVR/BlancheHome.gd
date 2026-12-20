@@ -460,6 +460,7 @@ func input(c,code:int):
 	if balls.index>=0:
 		if code==2: c.close_home()
 		elif code==3: balls.finish(self)
+		elif code in [4,5]: balls.change_style(self,1 if code==4 else -1)
 		elif code==0:
 			var eye:Camera3D=c.get_viewport().get_camera_3d()
 			balls.guided(actor.skeleton.to_local(eye.global_position))
@@ -565,6 +566,10 @@ func input(c,code:int):
 			else:
 				memory.record("accepted",chosen)
 				match chosen:
+					"ball_invite","ball_rematch":
+						c.voice.silence()
+						wait=0.
+						balls.serve(self)
 					"invite_sofa": move_to(c,1)
 					"invite_rest": move_to(c,3)
 					"invite_hug":
@@ -818,6 +823,7 @@ func tick(c,dt:float):
 			decay=0.
 			memory.mood=lerpf(memory.mood,.26,.085)
 			life.mood=memory.mood
+	if mode==0: balls.cooldown-=dt
 	var visitor_id:=visitors.due(memory,mode,dt,available and not life.touch.active and senses.visible and not senses.close and not c.voice.talking and wait<=0. and phone.phase=="" and memory.due_line()=="" and together.due(memory)=="")
 	if visitor_id>=0:
 		visitors.begin(self,c,visitor_id)
@@ -848,6 +854,13 @@ func tick(c,dt:float):
 				say(c,recall)
 				phone_delay=maxf(phone_delay,18.)
 				next_action=maxf(next_action,15.)
+			elif (mode==0 and balls.cooldown<=0. and available and not late and memory.mood>=.05
+					and not life.tired and not senses.close and senses.visible and viewer.z>.53
+					and absf(viewer.x)<.56 and restock=="" and life.duration<=0. and launch<0.):
+				proposal=balls.suggest(memory)
+				say(c,proposal)
+				pending=16.
+				next_action=25.
 			elif restock!="" and props.stage=="":
 				props.soda(restock,false)
 				restock=""
@@ -931,6 +944,8 @@ func tick(c,dt:float):
 	if conversation=="story": prompt="A  Выслушать    Y  Пошутить"
 	if conversation=="drink": prompt="A  Пепси    Y  Кола"
 	if proposal!="": prompt="A  Давай    Y  Позже"
+	if proposal in ["ball_invite","ball_rematch"]:
+		prompt="%s · Цель %d подряд    A  Давай    Y  Позже"%[balls.LABELS[balls.offer],balls.goal]
 	if proposal=="resume_book": prompt="A  Продолжить книгу    Y  Позже"
 	if props.stage=="book": prompt="A  Дальше    Y  Закрыть"
 	if props.stage=="offer": prompt="Возьми банку хватом или щипком"

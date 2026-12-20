@@ -39,6 +39,56 @@ var impact_delay:=0.
 var left_near:=false
 var previous:=[false,false]
 
+const STYLES=["Спокойно","В ритме","По сторонам"]
+const STYLE_LINES=["ball_easy","ball_flow","ball_sides"]
+var style:=1
+var offer:=-1
+var cooldown:=45.
+var serving:=false
+var goal:=3
+var peak:=0
+var pace:=0.
+
+func suggest(m)->String:
+	# Previous games and completed rallies count more than a single pickup.
+	offer=0
+	var high:=-1
+	for i in FILES.size():
+		var score:=mini(8,int(m.moments.get("best_"+FILES[i],0)))+2*mini(12,int(m.seen.get("play_"+FILES[i],0)))
+		if score>high:
+			offer=i
+			high=score
+	cooldown=240.
+	goal=maxi(3,int(m.moments.get("best_"+FILES[offer],0))+1)
+	return "ball_rematch" if goal>3 else "ball_invite"
+
+func change_style(h,step:int):
+	style=posmod(style+step,STYLES.size())
+	h.memory.moments["style_"+FILES[index]]=style
+	h.memory.record("ball_style",FILES[index]+"/"+str(style))
+	event=STYLE_LINES[style]
+
+func serve(h):
+	start(h,offer)
+	serving=true
+	kick=index in [1,2]
+	left=true
+	state="kick" if kick else "caught"
+	pos=Vector3(.17,RADII[index] if kick else 1.13,.28)
+	aim=pos
+	ready=1.
+	event="ball_serve"
+
+func score_return():
+	misses=0
+	streak+=1
+	best=maxi(best,streak)
+	peak=maxi(peak,streak)
+	if streak==goal:
+		event="ball_record" if goal>3 else "ball_three"
+		goal+=maxi(2,streak/2)
+	elif streak in [2,5,10] and event=="": event="ball_good"
+
 func arrange(h):
 	for node in nodes.values():
 		if is_instance_valid(node): node.queue_free()
@@ -92,6 +142,10 @@ func pickup(h,c,points:Array,closed:Array,free:bool,forward:Vector3):
 func start(h,i:int):
 	add_ball(h,i)
 	index=i
+	serving=false
+	peak=0
+	pace=0.
+	style=clampi(int(h.memory.moments.get("style_"+FILES[i],1)),0,2)
 	mode=h.mode
 	pos=h.actor.skeleton.to_local(nodes[i].global_position)
 	if mode>0: pos=Vector3(.22,RADII[i],.46)
@@ -109,6 +163,7 @@ func start(h,i:int):
 	passes=0
 	misses=0
 	best=int(h.memory.moments.get("best_"+FILES[i],0))
+	goal=maxi(3,best+1)
 	event="ball_air" if i==0 else "ball_kick" if i in [1,2] and mode==0 else "ball_catch"
 	ready=0.
 	h.actor.motion.life.touch.reset()
@@ -121,7 +176,9 @@ func start(h,i:int):
 func finish(h):
 	if index<0: return
 	h.memory.moments["best_"+FILES[index]]=best
-	h.memory.record("ball_end",FILES[index]+"/"+str(streak))
+	h.memory.record("ball_end",FILES[index]+"/"+str(peak))
+	cooldown=210.
+	serving=false
 	if sound: sound.queue_free()
 	sound=null
 	index=-1
@@ -156,11 +213,7 @@ func impact(at:Vector3,power:float):
 	sound.play()
 
 func grab(i:int,p:Vector3):
-	if state=="back":
-		streak+=1
-		best=maxi(best,streak)
-		misses=0
-		event="ball_good" if streak in [2,5,10] else ""
+	if state=="back": score_return()
 	user=i
 	state="held"
 	release=Vector3.ZERO
@@ -174,6 +227,9 @@ func throw_ball(v:Vector3):
 	vel=v.limit_length(8.)
 	spin=Vector3(vel.z,-vel.x,-vel.x)*minf(15.,.57/RADII[index])
 	state="in" if vel.z<-.12 and pos.z>.12 else "loose"
+	if state=="in":
+		# Smooth actual release speed. Assisted passes never train the pace.
+		pace=lerpf(pace,clampf((-vel.z-1.8)/1.6,-1.,1.),.45)
 	age=0.
 	idle=0.
 	user=-1
@@ -200,14 +256,13 @@ func hands(points:Array,closed:Array,dt:float):
 	for i in 2:
 		var p:Vector3=points[i]
 		if not p.is_finite(): continue
+		if state=="back" and age<.10: continue
 		if closed[i] and (p.distance_to(pos)<RADII[index]+.103 or (state=="loose" and idle>.7 and not previous[i])):
 			grab(i,p)
 			return
-		if state=="back" and age>.10 and not closed[i] and p.distance_to(pos)<RADII[index]+.076:
+		if state=="back" and not closed[i] and p.distance_to(pos)<RADII[index]+.076:
 			if index==0:
-				misses=0
-				streak+=1
-				best=maxi(streak,best)
+				score_return()
 				aim=Vector3(.16*signf(pos.x),1.25,.23)
 				launch(aim,.39)
 				state="in"
@@ -227,9 +282,7 @@ func guided(viewer:Vector3):
 	if state in ["in","caught","tap","kick"]: return
 	if state=="back":
 		if age<.16 or absf(pos.z-viewer.z)>.36 or absf(pos.x-viewer.x)>.54: return
-		misses=0
-		streak+=1
-		best=maxi(streak,best)
+		score_return()
 	var s:=1. if passes%2==0 else -1.
 	pos=Vector3(s*.17,clampf(viewer.y-.51,.75,1.22),maxf(.64,viewer.z-.09))
 	if index in [1,2] and mode==0:
@@ -264,23 +317,35 @@ func advance(dt:float,viewer:Vector3):
 	if state=="held": return
 	if state in ["caught","tap","kick"]:
 		var delay:=.38 if state=="caught" else .085 if state=="tap" else .155
+		if serving: delay=1.45
+		elif style==0 or misses>0: delay+=.15
 		ready=1.
 		if age<delay: return
+		serving=false
+		var easy:=style==0 or misses>0
 		var ground:=state=="kick"
 		var to:=receiver
+		if style==2 and not easy:
+			var offset:=minf(.32,.19+.02*streak)
+			to.x=viewer.x+(offset if passes%2==0 else -offset)
+		to.x=clampf(to.x,-.78+RADII[index],.78-RADII[index])
 		to.z=maxf(to.z,pos.z+.27)
 		if ground:
 			to.y=RADII[index]
 			var flat:=Vector3(to.x-pos.x,0,to.z-pos.z)
-			vel=flat.normalized()*clampf(1.12+flat.length()*.73+.08*streak-.16*misses,1.,3.2)
-			vel.y=.54 if index==1 and passes%3==2 else .0
+			# Set arrival speed first, then allow for rolling resistance.
+			var friction:=1.83 if index==2 else 1.18
+			var arrival:=.55 if easy else clampf(1.02+.07*streak+.24*pace,.78,1.9)
+			vel=flat.normalized()*sqrt(arrival*arrival+(2.*friction+.32)*flat.length())
+			vel.y=.54 if not easy and index==1 and passes%3==2 else .0
 			spin=Vector3(vel.z/RADII[index],0.,-vel.x/RADII[index])
 			age=0.
 		else:
-			var duration:=clampf(.51+.08*(to-pos).length()+.035*misses-.016*mini(streak,6),.38,.68)
+			var duration:=clampf(.51+.08*(to-pos).length()+.035*misses-.016*mini(streak,6)-.06*pace,.38,.68)
+			if easy: duration=maxf(.60,duration)
 			if index==0: duration+=.075
-			if index==4: duration=minf(.51,duration)
-			if index==3 and passes%2==1 and misses==0 and to.z-pos.z>.32 and to.y<=1.16:
+			if index==4 and not easy: duration=minf(.51-.035*pace,duration)
+			if index==3 and passes%2==1 and not easy and to.z-pos.z>.32 and to.y<=1.16:
 				# Pick an impact time that leaves enough upward speed for the palm.
 				var drop:=maxf(.01,pos.y-RADII[index])
 				var up:=sqrt(2.*G*(to.y-RADII[index]+.10))
@@ -355,7 +420,7 @@ func pose(rig):
 		var sign_x:=1. if hand=="L" else -1.
 		var wrist:Vector3=rig.point(hand+"Hand")
 		var dest:=aim+Vector3(sign_x*RADII[index]*.7,-.028,-.043)
-		if state=="caught": dest.z-=.084*sin(PI*minf(1.,age/.38))
+		if state=="caught" and not serving: dest.z-=.084*sin(PI*minf(1.,age/.38))
 		if state=="back": dest.z+=.11
 		rig.wrist_ik(hand,wrist.lerp(dest,a),Vector3(.58*sign_x,-1.,-.28),Quaternion(Vector3.RIGHT,-1.55))
 	if state=="caught": pos=rig.point(key+"Hand")+Vector3(-side*RADII[index]*.7,.028,.043)
@@ -383,6 +448,8 @@ func tick(h,c,points:Array,closed:Array,viewer:Vector3,dt:float):
 	receiver=target
 	var steps:=maxi(1,ceili(dt*120.))
 	for i in steps: advance(dt/steps,viewer)
+	if best>int(h.memory.moments.get("best_"+FILES[index],0)):
+		h.memory.moments["best_"+FILES[index]]=best
 	var life=rig.motion.life
 	life.attention=pos
 	rig.apply_pose(0,0.,0,dt)
@@ -393,5 +460,8 @@ func tick(h,c,points:Array,closed:Array,viewer:Vector3,dt:float):
 	if event!="" and not c.voice.talking and h.wait<=0.:
 		h.say(c,event)
 		event=""
-	h.caption.text=(h.status if h.wait>0. or c.voice.talking else LABELS[index]+"   Серия %d   Рекорд %d"%[streak,best])+"\nХват  Взять    A  Пас    Y  Закончить"
+	var line:String=LABELS[index]+"   Серия %d / %d   Рекорд %d"%[streak,goal,best]
+	if h.wait>0. or c.voice.talking: line=h.status
+	if serving: line="Подаёт Бланш · "+("Приготовься" if age<.8 else "Лови!")
+	h.caption.text=line+"\nКурки  ‹ "+STYLES[style]+" ›    Хват  Взять    A  Пас    Y  Стоп"
 	if idle>18. and state=="loose": finish(h)
