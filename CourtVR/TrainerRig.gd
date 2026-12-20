@@ -107,6 +107,15 @@ func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0
 	gear.begin()
 	primary_pose(exercise,phase,active_side)
 	if motion.life and motion.life.home_pose>=0: at_home(dt)
+	if motion.life and motion.life.home_pose<0 and motion.life.resting and (motion.life.stretch>.001 or motion.life.celebrate>0.):
+		var victory:float=motion.life.pulse(2.6-motion.life.celebrate,0.,.52,1.64,2.6)
+		for side in ["L","R"]:
+			var s:=1. if side=="L" else -1.
+			var u:float=maxf(motion.life.stretch,victory)
+			var target:Vector3=point("Hips")+Vector3((.32+.26*victory)*s,1.-.12*victory,.16)
+			var wrist:Vector3=point(side+"Hand").lerp(target,u)
+			wrist.x+=.32*s*sin(PI*u)
+			wrist_ik(side,wrist,Vector3(s,-1,-.33),Quaternion(Vector3.RIGHT,-2.9*u))
 	gear.finish()
 	if not blend_from.is_empty():
 		blend_time+=clampf(dt,0.,.06)
@@ -271,8 +280,11 @@ func animate_extra(exercise: int, p: float, active_side: int = 0) -> void:
 			var sign_x := 1. if side=="L" else -1.
 			var foot := rest_point(side+"Foot")+Vector3(sign_x*.093*spread,arc,0.)
 			ankle_ik(side,foot,Quaternion.IDENTITY,Vector3(sign_x*(.14+.31*spread),0,1),true)
-			var sweep := sin(PI*smooth_curve(air))
-			arm_directions(side,Vector3(sign_x*(.23+.55*sweep),-.91,.42*sweep-.42*dip),Vector3(sign_x*.21,-.76,.45+.42*sweep))
+			var sweep := smooth_curve((local-.29)/.62)
+			if p>=.5: sweep=1.-sweep
+			var arc_angle:=.21+2.16*sweep
+			var arm:=Vector3(sign_x*sin(arc_angle),-cos(arc_angle),.12+.37*bend)
+			arm_directions(side,arm,arm+Vector3(-.12*sign_x,.08,.13))
 	elif exercise in [82,83]:
 		var lean := 1.04*t if exercise==83 else 0.0
 		var shift := .082 if exercise==82 else .082*smooth_curve(t*3.)
@@ -800,6 +812,9 @@ func hardware(id:int,active:String):
 func at_home(dt:float):
 	targets.clear()
 	toe_targets.clear()
+	if motion.life.study.index>=0:
+		motion.life.study.pose(self,motion.life)
+		return
 	motion.life.posture.pose(self,motion.life,dt)
 	if motion.life.travel:
 		motion.life.travel.pose(self)

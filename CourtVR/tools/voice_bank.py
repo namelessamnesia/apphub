@@ -8,17 +8,35 @@ model = torch.package.PackageImporter(sys.argv[1]).load_pickle("tts_models", "mo
 dest = Path("voice/home")
 dest.mkdir(parents=True, exist_ok=True)
 count = 0
-for group, lines in re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M):
-    for i, text in enumerate(json.loads(lines)):
-        target = dest / f"{group}{i}.wav"
-        if not target.exists():
-            with torch.inference_mode():
-                voice = model.apply_tts(text=text.replace("…", "."), speaker="xenia", sample_rate=24000)
-            assert voice.numel() > 5000 and voice.abs().max() > 0.01
-            pcm = (voice * (26000 / voice.abs().max())).short().numpy().tobytes()
-            with wave.open(str(target), "wb") as f:
-                f.setparams((1, 2, 24000, 0, "NONE", "NONE"))
-                f.writeframes(pcm)
-        count += 1
+def lessons():
+    source = Path("BlancheLesson.gd").read_text()
+    words = {k: json.loads(v) for k,v in re.findall(r"^const (OPEN|MOVE|END) = (.*)",source,re.M)}
+    special = json.loads(re.search(r"const SPECIAL = (\{.*?\n\})", source, re.S)[1])
+    for row in Path("WorkoutCatalog.gd").read_text().splitlines():
+        if '"demo"' not in row: continue
+        item = json.loads(row.strip().rstrip(","))
+        ex = item["demo"]
+        if 89 <= ex <= 93: continue
+        steps = item["steps"]
+        for i,step in enumerate(steps):
+            pool = words["OPEN" if i==0 else "END" if i==len(steps)-1 else "MOVE"]
+            line = special[str(ex)][i] if str(ex) in special else pool[(ex+i)%len(pool)] + step
+            yield f"tech_{ex}_{i}", line
+
+home = re.findall(r'^"(\w+)":(\[.*\])', Path("BlancheDialogue.gd").read_text(), re.M)
+clips = [(f"{group}{i}", text) for group, lines in home for i,text in enumerate(json.loads(lines))]
+assert len(clips) == 836
+clips.extend(lessons())
+for key, text in clips:
+    target = dest / f"{key}.wav"
+    if not target.exists():
+        with torch.inference_mode():
+            voice = model.apply_tts(text=text.replace("…", "."), speaker="xenia", sample_rate=24000)
+        assert voice.numel() > 5000 and voice.abs().max() > 0.01
+        pcm = (voice * (26000 / voice.abs().max())).short().numpy().tobytes()
+        with wave.open(str(target), "wb") as f:
+            f.setparams((1, 2, 24000, 0, "NONE", "NONE"))
+            f.writeframes(pcm)
+    count += 1
 print("BANK_OK", count, flush=True)
-assert count == 836
+assert count == len(clips) and count > 1100

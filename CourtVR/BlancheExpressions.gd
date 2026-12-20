@@ -320,7 +320,12 @@ func choose(event:String,life)->int:
 		"phone_ask","friend_ask": return 10
 		"habit_close": return 89
 		"habit_late","rest","night": return 15
-		"train_done": return 139
+		"go","train_start": return [10,12,131].pick_random()
+		"train_mid","teach_move": return [130,132,134].pick_random()
+		"teach_setup","train_next","next": return [10,11,13].pick_random()
+		"teach_end","set","train_set": return [14,17,135,136].pick_random()
+		"train_pause","idle": return 15 if low else [11,70,81].pick_random()
+		"done","train_done": return [18,19,138,139].pick_random()
 	return -1
 
 func begin(event:String,life):

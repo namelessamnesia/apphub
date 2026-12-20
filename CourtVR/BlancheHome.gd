@@ -272,6 +272,19 @@ func say(c,event:String):
 	elif event in ["comfort","listen","laugh"]: conversation=""
 
 func input(c,code:int):
+	if not travel and mode==0 and code!=2:
+		var study=actor.motion.life.study
+		if study.index>=0:
+			match code:
+				0: study.select(actor,(study.index/10+1)*10)
+				4,5: study.select(actor,study.index+(1 if code==4 else -1))
+				3,10: study.close(actor)
+			return
+		if code==10 and phone.phase=="" and props.stage in ["","down"] and not actor.motion.life.touch.active:
+			c.voice.silence()
+			room_breath.stop()
+			study.select(actor,0)
+			return
 	if travel:
 		if code==2: c.close_home()
 		elif code==0:
@@ -396,6 +409,10 @@ func jump(y:float,dt:float)->bool:
 	return false
 
 func tick(c,dt:float):
+	var study=actor.motion.life.study
+	if study.index>=0:
+		caption.text=study.tick(actor,dt)
+		return
 	if travel:
 		advance_walk(c,dt)
 		return
@@ -574,6 +591,7 @@ func tick(c,dt:float):
 	if cool>0.: prompt="Пауза"
 	if mode==4: prompt="A  Проснуться"
 	var help:="Курки  Место    "+prompt+"    B / X  Выход"
+	if mode==0: help+="    L хват / P  Позы"
 	var info:=phone.phase!="" or interrupted!="" or browsing or story_id>=0 or clock<9. or conversation!="" or proposal!="" or wait>0. or props.stage!=""
 	caption.text=(status if (wait>0. or c.voice.talking) and not browsing else "")+"\n"+(help if info else "")
 	if sleepy: caption.text=""

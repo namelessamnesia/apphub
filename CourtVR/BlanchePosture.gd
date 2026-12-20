@@ -147,4 +147,8 @@ func pose(rig,life,dt:float):
 			var spread:=.118 if gesture_kind=="wide" and not lying else .045
 			wrist+=Vector3(spread*s*accent,.118*accent,.088*accent)
 		var rot:=Quaternion.from_euler(Vector3(angle-.58*accent,-s*(.23*lift+.31*accent),s*.14*lift))
+		if life.stretch>0.:
+			wrist=wrist.lerp(hips+Vector3(.29*s,1.01,.16),life.stretch)
+			wrist.x+=s*.23*sin(PI*life.stretch)
+			rot=rot.slerp(Quaternion(Vector3.RIGHT,-2.95),life.stretch)
 		rig.wrist_ik(side,wrist,pole,rot)

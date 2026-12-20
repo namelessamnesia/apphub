@@ -647,7 +647,8 @@ func toggle_graphics():
 
 func button(key,side):
 	if home:
-		if key=="ax_button": home.input(self,0 if side=="right_hand" else 2)
+		if key=="grip_click" and side=="left_hand": home.input(self,10)
+		elif key=="ax_button": home.input(self,0 if side=="right_hand" else 2)
 		elif key=="by_button": home.input(self,2 if side=="right_hand" else 3)
 		elif key=="primary_click": home.input(self,7 if side=="right_hand" else 6)
 		elif key=="trigger_click": home.input(self,4 if side=="right_hand" else 5)
@@ -674,7 +675,7 @@ func button(key,side):
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
 		if home:
-			var keys={KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6,KEY_D:7,KEY_UP:8,KEY_DOWN:9}
+			var keys={KEY_P:10,KEY_X:2,KEY_ESCAPE:2,KEY_SPACE:0,KEY_ENTER:0,KEY_Y:3,KEY_LEFT:5,KEY_RIGHT:4,KEY_S:6,KEY_D:7,KEY_UP:8,KEY_DOWN:9}
 			if keys.has(e.keycode): home.input(self,keys[e.keycode])
 			return
 		if workout_mode:
@@ -1125,6 +1126,7 @@ func photos():
 
 var home
 var coaching_clock:=0.
+var lesson:=preload("res://BlancheLesson.gd").new()
 var player_hands
 var before_preview:=Transform3D.IDENTITY
 var left_hand
@@ -1311,6 +1313,8 @@ void fragment(){
 
 
 func sync_workout():
+	lesson.reset()
+	if voice and voice.current.begins_with("tech_"): voice.silence()
 	motion_audio.silence()
 	label.font_size=31
 	var demo: int = session.item().demo
@@ -1548,16 +1552,25 @@ func workout_process(dt: float):
 	var cycle := session.breathing_phase() if moving else -1.
 	var blanche:bool=coach==0 and ex>=0 and not WorkoutSession.seated(ex) and is_instance_valid(detailed_trainer)
 	var idle:=session.paused or session.rest>0. or session.finished
+	var teaching:bool=blanche and voice!=null and session.paused and not session.finished and session.rest<=0. and session.countdown<=0. and session.phase==0. and session.repeats==0 and session.sets==0 and session.remaining==session.target() and not lesson.finished
+	if blanche:
+		var life=detailed_trainer.motion.life
+		life.resting=idle and not teaching and ex in [0,1,2,3,4,11,13] and phase==0.
+		if teaching:
+			lesson.advance(dt,session.item(),voice,life,history.voice_on())
+			phase=lesson.phase
 	if voice:
 		if blanche:
 			var event:=BlancheSpeech.completion(old_sets,old_total,session)
+			if event in ["set","done"] and detailed_trainer.motion.life.resting: detailed_trainer.motion.life.celebrate=2.6
 			if event=="" and old_countdown>=3.85 and session.countdown<3.85: event="go"
 			if moving: coaching_clock+=dt
 			else: coaching_clock=0.
 			if event=="" and coaching_clock>17. and not voice.talking and history.voice_on() and ResourceLoader.exists("res://voice/home/train_mid0.wav"):
 				voice.line("train_mid",detailed_trainer.motion.life,true)
 				coaching_clock=-10.
-			voice.follow(dt,detailed_trainer,event,idle and session.rest<=0.,history.voice_on())
+			if event!="" and not history.voice_on(): detailed_trainer.motion.life.feel(event)
+			voice.follow(dt,detailed_trainer,event,idle and not teaching and session.rest<=0.,history.voice_on())
 		else: voice.silence()
 	if voice and voice.talking:
 		breath_player.silence()
@@ -1592,6 +1605,9 @@ func workout_process(dt: float):
 	var step_index: int=int(ui_clock/9.0)%data.steps.size()
 	if session.paused: step_index=0
 	var technique: String=data.steps[step_index]
+	if teaching and lesson.caption!="":
+		state="ПОКАЗ  %d/%d   •   A начать сейчас"%[lesson.step+1,data.steps.size()]
+		technique=lesson.caption
 	var safety: String=""
 	if data.demo<0: safety="Без 3D. Выполняй вне шлема."
 	elif WorkoutSession.seated(data.demo): safety="Демо сидя • выполняй без шлема."

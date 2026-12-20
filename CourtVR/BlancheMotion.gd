@@ -88,6 +88,17 @@ func tension(rig,side: String,ex: int) -> Vector3:
 	if ex in [27,29,30,31,46,47,48,49,50,52,53,54,55,56,57,58,59,60,63,64,68,69,72,73,76,77,78,79,80]:
 		arm=maxf(arm,.24+.68*smoothstep(.16,1.75,elbow))
 	if ex in [10,14,27,51,61,78,79,80,94]: quad=maxf(quad,.83*smoothstep(.1,1.51,knee))
+	if life and life.study.index>=0:
+		if life.study.index<30: return Vector3(quad,calf,arm)*.28
+		var planted:=1.-smoothstep(.008,.09,heel)
+		quad=.19+.52*planted+.25*smoothstep(.4,1.6,knee)
+		calf=.24+.53*planted
+	elif ex in [2,5,82,83]:
+		var support:=1.-smoothstep(.012,.11,heel)
+		quad=maxf(quad,.34*support+.42*smoothstep(.42,1.52,knee))
+		calf=maxf(calf,.41*support)
+	elif ex in [6,7,8,12,40,41,42,43,44,45,51,52,53]:
+		arm=maxf(arm,.38+.49*smoothstep(.17,1.4,elbow))
 	return Vector3(quad,calf,arm)
 
 func update(rig,ex: int,side: int,phase: float,dt: float):
@@ -122,11 +133,11 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	previous_head=head
 	previous_velocity=vel
 	acceleration=acceleration.lerp(accel.limit_length(9.),1.-exp(-delta*16.))
-	var floor_pose:=ex in FLOOR_IDS
+	var floor_pose:bool=ex in FLOOR_IDS or (life!=null and life.study.index in range(20,30))
 	var reaction:=Quaternion.IDENTITY
 	if life:
 		reaction=life.focus(rig,delta,floor_pose,exertion,breath_phase>=0.)
-	if life and ex in [0,1,2,3,4,11] and phase<.12:
+	if life and life.study.index<0 and ex in [0,1,2,3,4,11] and phase<.12:
 		# Keep the planted feet fixed. Do not alter weighted or floor poses.
 		var ease:float=life.relaxed*(1.-smoothstep(.0,.12,phase))
 		var chest:int=rig.bones.Chest
@@ -138,7 +149,7 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		var head_id: int=rig.bones["Head"]
 		rig.skeleton.set_bone_pose_rotation(head_id,rig.skeleton.get_bone_pose_rotation(head_id)*micro*reaction)
 		rig.skeleton.force_update_all_bone_transforms()
-	if life and ex==0 and phase==0.: life.touch.pose(rig)
+	if life and life.study.index<0 and ex==0 and phase==0.: life.touch.pose(rig)
 	var orientation: Basis=rig.skeleton.get_bone_global_pose(rig.bones["Head"]).basis
 	var stride: float=rig.point("LShin").z-rig.point("RShin").z
 	if reset:

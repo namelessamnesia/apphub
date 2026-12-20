@@ -137,6 +137,8 @@ func setup(rig):
 
 func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	time+=dt
+	celebrate=maxf(0.,celebrate-dt) if resting else 0.
+	drowsiness(dt,working)
 	duration=maxf(0.,duration-dt)
 	face_cues.tick(dt,self)
 	affect=affect.lerp(FACES[feeling] if duration>0. else Vector4.ZERO,1.-exp(-dt*5.))
@@ -199,13 +201,14 @@ func focus(rig,dt:float,ground:bool,effort:float,working:bool)->Quaternion:
 	accent=lerpf(accent,speech.x if speaking else 0.,1.-exp(-dt*9.))
 	blink=maxf(blink,maxf(touch.embrace*.84,maxf(affect.y*(1.-face_cues.strength),touch.caress*.69)))
 	blink=maxf(blink,startle*.89)
+	blink=maxf(blink,.94*yawn)
 	if asleep: blink=1.
 	var attitude:=.13*touch.caress*touch.side+.12*affect.w*(1.-face_cues.strength)
 	if feeling==3 and duration>0. and face_cues.strength<.15: attitude+=.13*sin(time*3.)*affect.x
 	var approval:=.057*pulse(1.-affection,.01,.095,.105,.21)
 	var inclination:=relaxed*(.016*sin(.89*time)+.013*sin(1.39*time))
 	var pose:=face_cues.pose
-	return Quaternion.from_euler(Vector3(pose.y+cue.z-.22*cue.y-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x+cue.x*.62+pose.x,tilt+cue.w+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
+	return Quaternion.from_euler(Vector3(pose.y-.16*yawn+cue.z-.22*cue.y-nod.y-.044*gesture.y+approval-.116*startle+.076*accent+.065*sin(touch.pat*PI),nod.x+cue.x*.62+pose.x,tilt+cue.w+attitude+.14*touch.embrace+.074*touch.side*sin(touch.pat*PI)-.018*sin(PI*greeting)+inclination))
 
 func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	var m=rig.motion
@@ -255,13 +258,13 @@ func drive(rig,ex:int,active:int,dt:float,cycle:float,accel:Vector3,reset:bool):
 	m.face.set_shader_parameter("nuance",face_cues.nuance)
 	desired=desired*(1.-a)+maxf(0.,shape.x)
 	if speaking: desired*=.04+.36*a
-	joy=lerpf(joy,desired*(1.-gesture.y),1.-exp(-dt*(25. if speaking else 6.)))
+	joy=lerpf(joy,desired*(1.-gesture.y)*(1.-yawn),1.-exp(-dt*(25. if speaking else 6.)))
 	m.face.set_shader_parameter("joy",joy)
 	warmth=maxf(warmth*(1.-a),.52*joy)
 	m.face.set_shader_parameter("articulation",speech)
 	m.face.set_shader_parameter("gesture",gesture)
 	m.face.set_shader_parameter("squint",squint)
-	m.face.set_shader_parameter("mood",Vector3((speech.x if speaking else maxf(speech.x,jaw))*(1.-gesture.y),strain,warmth))
+	m.face.set_shader_parameter("mood",Vector3((speech.x if speaking else maxf(speech.x,maxf(jaw,yawn)))*(1.-gesture.y),strain,warmth))
 	for i in range(2):
 		var hand:Basis=rig.skeleton.get_bone_global_pose(rig.bones["LHand" if i==0 else "RHand"]).basis
 		m.body.set_shader_parameter("hand_l" if i==0 else "hand_r",hand)
@@ -292,7 +295,36 @@ var travel:RefCounted
 var posture:=preload("res://BlanchePosture.gd").new()
 var occupied:=false
 var breath_phase:=0.
+var study:=preload("res://BlancheStudy.gd").new()
 var tired:=false
+var sleep_clock:=0.
+var next_yawn:=randf_range(28.,62.)
+var yawn:=0.
+var stretch:=0.
+var resting:=false
+var celebrate:=0.
+var hour:=12
+var check_hour:=0.
+
+func drowsiness(dt:float,working:bool):
+	check_hour-=dt
+	if check_hour<=0.:
+		hour=Time.get_time_dict_from_system().hour
+		check_hour=60.
+	var allowed:bool=(home_pose>=0 or resting) and not (working or speaking or asleep or occupied or travel or touch.active or reading or reach_out>.01 or study.index>=0 or duration>0.)
+	if not allowed:
+		sleep_clock=minf(sleep_clock,next_yawn-2.)
+		yawn=move_toward(yawn,0.,dt*5.)
+		stretch=move_toward(stretch,0.,dt*3.)
+		return
+	var sleepy:=tired or hour>=22 or hour<6
+	sleep_clock+=dt*(1. if sleepy or sleep_clock>=next_yawn else .12+.44*fatigue)
+	var t:=sleep_clock-next_yawn
+	yawn=pulse(t,.28,1.43,1.87,3.17)
+	stretch=pulse(t,0.,1.36,2.4,4.24) if home_pose in [0,1] or resting else 0.
+	if t>4.3:
+		next_yawn=randf_range(58.,127.)
+		sleep_clock=0.
 var attention:=Vector3.INF
 var startle:=0.
 var style:="soft"

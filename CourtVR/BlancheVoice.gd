@@ -163,7 +163,10 @@ func line(group:String,life,enabled:bool)->String:
 	var i:=dialogue.draw(group)
 	var text:String=Dialogue.LINES[group][i]
 	life.feel(group)
-	var path:="res://voice/home/"+group+str(i)+".wav"
+	return play_recording(group,group+str(i),text,life,enabled)
+
+func play_recording(group:String,key:String,text:String,life,enabled:bool)->String:
+	var path:="res://voice/home/"+key+".wav"
 	if not enabled or not ResourceLoader.exists(path): return text
 	if talking: silence()
 	if not cache.has(path):
@@ -180,7 +183,7 @@ func line(group:String,life,enabled:bool)->String:
 	life.speaking=true
 	life.beat=-1.
 	life.cooldown=5.
-	current=group+str(i)
+	current=key
 	talking=true
 	reward=group in ["train_done","train_set"]
 	kiss_after=false

@@ -47,6 +47,8 @@ func run():
 	c.menu_index=0
 	assert(c.history.last_day()==6 and c.menu_items().size()==total)
 	c.move_tab(1)
+	assert(c.menu_tab==12)
+	c.move_tab(1)
 	assert(c.menu_tab==7)
 	c.move_tab(1)
 	assert(c.menu_tab==11)
