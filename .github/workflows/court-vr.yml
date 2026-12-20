@@ -9,7 +9,7 @@ permissions:
 jobs:
   quest:
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,10 +27,10 @@ jobs:
         with:
           path: CourtVR/voice/home/*.wav
           key: xenia-24k-${{ hashFiles('CourtVR/BlancheDialogue.gd','CourtVR/tools/voice_bank.py') }}
-      - name: Synthesize offline Russian dialogue
+          restore-keys: xenia-24k-\n      - name: Synthesize offline Russian dialogue
         if: steps.voices.outputs.cache-hit != 'true'
         working-directory: CourtVR
-        timeout-minutes: 12
+        timeout-minutes: 23
         run: |
           set -eu
           python3 -m venv /tmp/tts
