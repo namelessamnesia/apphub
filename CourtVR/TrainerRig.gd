@@ -897,7 +897,16 @@ func seated_yoga(id:int,p:float):
 		world_rotation("RCollar",Quaternion(Vector3.BACK,-lift))
 	for side in ["L","R"]:
 		var s:=1. if side=="L" else -1.
-		var foot:=Vector3(-.156*s,.153+.019*s,.268+.046*s)
-		ankle_ik(side,foot,Quaternion.from_euler(Vector3(.35,-s*1.42,.67*s)),Vector3(s,.14,.12),false)
-		var hand:=point(side+"Shin")+Vector3(-.041*s,.074,.018)
+		# One ankle in front, one under the opposite thigh. Rest on the shoe edges.
+		var foot:=Vector3(-.163*s,.076+.002*s,.273+.12*s)
+		var result:=solve_link(side+"Thigh",side+"Shin",side+"Foot",foot,Vector3(s,.35,.12))
+		var shin:=skeleton.get_bone_global_pose(bones[side+"Shin"]).basis.get_rotation_quaternion()
+		# Relative rotation keeps the sock from twisting against the ankle.
+		var yaw:=.125 if s>0. else .325
+		var roll:=-.24 if s>0. else .06
+		var rot:=shin*Quaternion(Vector3.RIGHT,.76)*Quaternion(Vector3.UP,yaw)*Quaternion(Vector3.BACK,roll)
+		world_rotation(side+"Foot",rot)
+		world_rotation(side+"Toe",rot)
+		targets[side+"Foot"]=result
+		var hand:=point(side+"Shin")+Vector3(-.041*s,.049+.004*s,.018)
 		wrist_ik(side,hand,Vector3(.46*s,-.36,-.87),Quaternion.from_euler(Vector3(-1.16,0.,s*.47)))

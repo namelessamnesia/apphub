@@ -90,6 +90,10 @@ jobs:
           grep VOICE_OK /tmp/speech-check
           timeout 45s /tmp/godot --headless --xr-mode off --path . -s tools/test_touch.gd 2>&1 | tee /tmp/touch-check
           grep TOUCH_OK /tmp/touch-check
+          timeout 45s /tmp/godot --headless --xr-mode off --path . -s tools/test_mat.gd > /tmp/mat-check 2>&1 || { cat /tmp/mat-check; exit 1; }
+          grep YOGA_SHOES_OK /tmp/mat-check
+          grep MAT_OK /tmp/mat-check
+          ! grep -q 'SCRIPT ERROR' /tmp/mat-check || exit 1
           timeout 60s /tmp/godot --headless --xr-mode off --path . -s tools/test_home.gd -- --bank 2>&1 | tee /tmp/home-check
           grep HOME_OK /tmp/home-check
           ! grep -q 'SCRIPT ERROR' /tmp/home-check /tmp/touch-check || exit 1
