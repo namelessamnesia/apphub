@@ -8,14 +8,18 @@ var gear
 var skeleton: Skeleton3D
 var bones := {}
 var rests := {}
+var details
+const V3="res://assets/blanche_v3.gltf"
 var ready_model := false
 var preview_depth:=1.0
 var motion := preload("res://BlancheMotion.gd").new()
 var targets := {}
 var toe_targets := {}
 
-func setup(sport: bool=false, nika: bool=false) -> bool:
+func setup(sport: bool=false, nika: bool=false, home: bool=false) -> bool:
 	var source := "res://assets/nika.gltf" if nika else ("res://assets/sport.gltf" if sport else MODEL)
+	if source==MODEL and home and ProjectSettings.get_setting("blanche/details_v3",true) and ResourceLoader.exists(V3):
+		source=V3
 	if not ResourceLoader.exists(source):
 		return false
 	var scene := load(source) as PackedScene
@@ -42,7 +46,11 @@ func setup(sport: bool=false, nika: bool=false) -> bool:
 	if not motion.sport:
 		motion.life=preload("res://BlancheLife.gd").new()
 		motion.life.setup(self)
-		if source==MODEL: motion.life.posture.wave.bind(skeleton)
+		if source in [MODEL,V3]: motion.life.posture.wave.bind(skeleton)
+		if source==V3:
+			details=preload("res://BlancheDetails.gd").new()
+			details.bind(skeleton)
+			motion.life.posture.idle.point_enabled=true
 	gear=preload("res://TrainingGear.gd").new()
 	add_child(gear)
 	ready_model = true
@@ -115,7 +123,7 @@ func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0
 	var life=motion.life
 	if life and (life.home_pose<0 or life.study.index>=0 or life.alarm_pose>=0):
 		var idle=life.posture.idle
-		if idle.kind==idle.WAVE:
+		if idle.kind in [idle.WAVE,idle.POINT]:
 			if life.home_pose<0 and life.posture.mode==0 and exercise in FREE and idle.amount>0.:
 				capture_upper_body()
 			idle.reset()

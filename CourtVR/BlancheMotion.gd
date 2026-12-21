@@ -80,7 +80,10 @@ func setup(model: Node) -> bool:
 		else:
 			face=surface
 			surface.set_shader_parameter("portrait",PORTRAIT)
-		part.material_override=surface
+		if part.mesh.get_surface_count()>1:
+			part.set_surface_override_material(0,surface)
+		else:
+			part.material_override=surface
 		count+=1
 	return count==(1 if sport else 2) and body!=null and face!=null
 
@@ -248,6 +251,11 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 	var drive:=Vector2(acceleration.z-.34*acceleration.y,-acceleration.x)
 	var aim:=Vector2(.055 if ex in [0,2,5] else .015,0.)+drive*.045
 	aim+=Vector2(-turn_rate.y*.062,turn_rate.x*.09)-Vector2(0.,orientation.x.y*.38)
+	if rig.details:
+		# Swing the tip behind a turning head, with a separate restoring force.
+		var local_turn:=orientation.inverse()*turn_rate
+		aim.y-=clampf(local_turn.x*.036,-.085,.085)
+		aim.x+=clampf(local_turn.y*.022,-.048,.048)
 	if hair_style==1: aim.x+=.145
 	if hair_style==2: aim.y-=.16
 	if hair_style==3: aim.x-=.11
@@ -269,7 +277,10 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		spring=(spring+h*spring_speed).limit_length(.004)
 		lag_rate+=h*(115.*(aim-lag)-13.*lag_rate)
 		lag=(lag+h*lag_rate).limit_length(.21)
-		end_rate+=h*(82.*(lag-end_lag)-12.*end_rate)
+		var tip_target:=lag
+		if rig.details and not floor_pose:
+			tip_target+=Vector2(-orientation.y.z,orientation.y.x)*.035
+		end_rate+=h*(82.*(tip_target-end_lag)-12.*end_rate)
 		end_lag=(end_lag+h*end_rate).limit_length(.18)
 		follow_rate+=h*(Vector2(force*.29,force*.42)-Vector2(420.,190.)*follow-Vector2(25.,15.)*follow_rate)
 		follow=(follow+h*follow_rate).clamp(Vector2(-.002,-.006),Vector2(.002,.006))
@@ -335,10 +346,14 @@ func update(rig,ex: int,side: int,phase: float,dt: float):
 		cloth.set_shader_parameter("r_offset",tissue.x[3])
 		cloth.set_shader_parameter("shape",Vector2(.0055*posterior_l.x-.006*posterior_l.z,.0055*posterior_r.x-.006*posterior_r.z))
 
+	if rig.details: rig.details.animate(rig,delta,reset,impulse)
+
 # Limit the combined rotation after body animation, IK, tracking and expression.
 # Work in chest space so reclining or turning the whole actor costs no neck range.
 var neck_angles:=Vector3.ZERO
 var neck_valid:=false
+
+
 func limit_neck(rig,dt:float):
 	var sk:Skeleton3D=rig.skeleton
 	var chest:Basis=sk.get_bone_global_pose(rig.bones.Chest).basis

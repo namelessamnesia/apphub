@@ -180,7 +180,7 @@ static func together(r,id:int,t:float):
 		if k==1:
 			wrist=Vector3(.142*d,.217,.233)
 		elif (k==2 and d*s<0) or k==4:
-			wrist=Vector3(.26*d,.031,-.137)
+			wrist=Vector3(.26*d,.046 if r.details else .031,-.137)
 			pole=Vector3(.15*d,0,-1.)
 			foot=Vector3(.17*d,.105,.798)
 			shoe=Quaternion(Vector3.RIGHT,-1.14)

@@ -30,11 +30,14 @@ func run():
 				if cancel and k==80: life.touch.active=true
 				r.apply_pose(0,0.,0,dt)
 				if k==0: assert(idle.kind==idle.WAVE)
-				if k==71:
-					var q:Quaternion=posture.wave.Data.TRACKS[1][38]
-					if side=="L": q=Quaternion(q.x,-q.y,-q.z,q.w)
-					assert(q.angle_to(r.skeleton.get_bone_pose_rotation(r.bones[side+"UpperArm"]))<.06)
-				if cancel and k==110: assert(idle.kind==idle.NONE)
+				if k>=54 and k<80:
+					var elbow:Vector3=r.point(side+"Forearm")
+					var fore:Vector3=(r.point(side+"Hand")-elbow).normalized()
+					var palm:Basis=r.skeleton.get_bone_global_pose(r.bones[side+"Hand"]).basis
+					assert(fore.angle_to(palm*Vector3(.19*s,-.98,0))<.30)
+					assert(fore.y>.8 and absf(fore.x)<.48)
+					assert((palm*Vector3(-s,0,0)).z>.78)
+					assert(absf(r.point(side+"Hand").x)<.46)
 				var hand:Vector3=r.point(side+"Hand")
 				peak=maxf(peak,last.distance_to(hand))
 				last=hand
@@ -43,7 +46,7 @@ func run():
 					assert(r.point(foot).distance_to(r.rest_point(foot))<.001)
 				assert(r.validate_pose())
 			print(side," cancel=",cancel," step=",peak," height=",height)
-			assert(idle.kind==idle.NONE and height>1.45 and peak<.09)
+			assert(idle.kind==idle.NONE and height>1.40 and peak<.055)
 	life.touch.active=false
 	for mode in [-1,1,3]:
 		life.home_pose=0

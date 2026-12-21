@@ -167,7 +167,18 @@ func pose(rig,life,dt:float):
 			wrist+=Vector3(spread*s*accent,.118*accent,.088*accent)
 		var rot:=Quaternion.from_euler(Vector3(angle-.58*accent,-s*(.23*lift+.31*accent),s*.14*lift))
 		var recorded:bool=mode==0 and idle.kind==idle.WAVE and s==idle.side and idle.amount>0. and wave.enabled and wave.chains.size()==2
-		if idle.amount>0. and s==idle.side and not recorded:
+		if idle.kind==idle.POINT and s==idle.side and idle.amount>0.:
+			var origin:Vector3=rig.point(side+"UpperArm")
+			var direction:Vector3=(idle.point_target-origin).normalized()
+			var dest:=origin+direction*.430+Vector3(0,-.012,0)
+			var axis:=Vector3(-.10*s,-1.,.055).normalized()
+			var aim:=Quaternion(axis,(idle.point_target-dest).normalized())
+			var offset:=aim*Vector3(.030*s,-.077,.035)
+			aim=Quaternion(axis,(idle.point_target-dest-offset).normalized())
+			wrist=wrist.lerp(dest,idle.amount)
+			pole=pole.lerp(Vector3(.25*s,-1.,0),idle.amount)
+			rot=rot.slerp(aim,idle.amount)
+		elif idle.amount>0. and s==idle.side and not recorded:
 			var weight:=idle.amount
 			wrist=wrist.lerp(idle.goal(rig),weight)
 			var arc:=sin(PI*weight)

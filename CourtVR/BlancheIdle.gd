@@ -1,6 +1,11 @@
 extends RefCounted
 # Short, interruptible actions between lines. Coordinates are skeleton-local.
 enum { NONE, HAIR, COLLAR, HIP, WAVE, NECK, CHIN, KISS, TEMPLE, HAIR_UP }
+const POINT=-1
+var point_enabled:=false
+var point_target:=Vector3.INF
+var held:=Vector3.INF
+var dwell:=0.
 var kind:=NONE
 var near_viewer:=false
 var previous:=NONE
@@ -27,10 +32,14 @@ func reset():
 
 func clear_wave():
 	wave_side=0.
+	held=Vector3.INF
+	dwell=0.
 	anchors.fill(INF)
 	directions.fill(0)
 
 func observe(viewer:Vector3,visible:bool,palms:Array,closed:Array,dt:float):
+	var prior_hand:=held
+	held=Vector3.INF
 	var front:=visible and viewer.z>.36
 	near_viewer=front and viewer.z<2.2
 	desired=clampf(atan2(viewer.x,viewer.z),-.8,.8) if front else 0.
@@ -45,6 +54,12 @@ func observe(viewer:Vector3,visible:bool,palms:Array,closed:Array,dt:float):
 		if not p.is_finite() or closed[i] or p.y<viewer.y-.24 or p.z<.28 or p.distance_to(viewer)>.96:
 			anchors[i]=INF
 			continue
+		if not held.is_finite() and absf(p.x)>.18 and absf(p.x)<.82 and p.y>1.43 and p.y<1.95 and p.z>.65 and p.z<2.2:
+			held=p
+			if prior_hand.is_finite() and prior_hand.distance_to(p)<.055:
+				held=prior_hand
+				dwell+=minf(dt,.06)
+			else: dwell=0.
 		var lateral:=p.x-viewer.x
 		if anchors[i]==INF or expires[i]<=0.:
 			anchors[i]=lateral
@@ -65,7 +80,7 @@ func begin(action:int,s:float):
 	age=0.
 	cancelling=false
 	delay=randf_range(7.,14.)
-	if kind==WAVE: cooldown=8.
+	if kind in [WAVE,POINT]: cooldown=8.
 	else: previous=kind
 
 func tick(life,d:float,busy:bool,talking:bool):
@@ -80,6 +95,9 @@ func tick(life,d:float,busy:bool,talking:bool):
 		delay-=d
 		if wave_side!=0. and life.mood>-.22 and not life.tired:
 			begin(WAVE,wave_side)
+		elif point_enabled and life.home_pose==0 and held.is_finite() and dwell>.72 and life.mood>-.22 and not life.tired:
+			point_target=held
+			begin(POINT,signf(held.x))
 		elif delay<=0.:
 			var choices:=[HAIR,COLLAR]
 			if life.home_pose==3: choices=[TEMPLE,CHIN,HAIR]
@@ -98,7 +116,7 @@ func tick(life,d:float,busy:bool,talking:bool):
 		amount=move_toward(amount,0.,d*2.8)
 	else:
 		age+=d
-		var end:=2.65 if kind==HIP or kind>=NECK else 1.62 if kind==WAVE else 1.48
+		var end:=2.65 if kind==HIP or kind>=NECK else 1.62 if kind in [WAVE,POINT] else 1.48
 		amount=smoothstep(0.,.72,age)*(1.-smoothstep(end,end+.8,age))
 		if age<end: return
 	if amount<=0.: kind=NONE

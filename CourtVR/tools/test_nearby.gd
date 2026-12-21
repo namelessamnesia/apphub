@@ -5,7 +5,7 @@ func _initialize(): call_deferred("run")
 func run():
 	var rig=preload("res://TrainerRig.gd").new()
 	root.add_child(rig)
-	assert(rig.setup())
+	assert(rig.setup(false,false,OS.get_cmdline_user_args().has("--v3")))
 	var life=rig.motion.life
 	life.home_pose=0
 	var study=life.study
@@ -15,7 +15,8 @@ func run():
 	camera.rotation.y=.41
 	camera.current=true
 	var mesh:MeshInstance3D=rig.find_child("BodySurface",true,false)
-	var arrays:=mesh.mesh.surface_get_arrays(0)
+	var arrays:=[]
+	for idx in mesh.mesh.get_surface_count(): arrays.append(mesh.mesh.surface_get_arrays(idx))
 	var origin:Transform3D=rig.transform
 	var previous:=Vector3.ZERO
 	for id in [180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,205,206,201,202,207,208,203,204,209,-1]:
@@ -53,9 +54,6 @@ func run():
 # Use skin weights before the vertex shader masks floor penetration.
 func check_surface(rig,mesh:MeshInstance3D,arrays:Array,number:int):
 	var sk:Skeleton3D=rig.skeleton
-	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-	var joints:PackedInt32Array=arrays[Mesh.ARRAY_BONES]
-	var weights:PackedFloat32Array=arrays[Mesh.ARRAY_WEIGHTS]
 	var matrices:Array[Transform3D]=[]
 	for i in mesh.skin.get_bind_count():
 		var bone:=mesh.skin.get_bind_bone(i)
@@ -64,12 +62,16 @@ func check_surface(rig,mesh:MeshInstance3D,arrays:Array,number:int):
 		matrices.append(sk.get_bone_global_pose(bone)*mesh.skin.get_bind_pose(i))
 	var bottom:=INF
 	var shoe:=INF
-	for i in verts.size():
-		var at:=Vector3.ZERO
-		for k in range(4*i,4*i+4):
-			at+=(matrices[joints[k]]*verts[i])*weights[k]
-		bottom=minf(bottom,at.y)
-		if verts[i].y<.17: shoe=minf(shoe,at.y)
+	for surface in arrays:
+		var verts:PackedVector3Array=surface[Mesh.ARRAY_VERTEX]
+		var joints:PackedInt32Array=surface[Mesh.ARRAY_BONES]
+		var weights:PackedFloat32Array=surface[Mesh.ARRAY_WEIGHTS]
+		for i in verts.size():
+			var at:=Vector3.ZERO
+			for k in range(4*i,4*i+4):
+				at+=(matrices[joints[k]]*verts[i])*weights[k]
+			bottom=minf(bottom,at.y)
+			if verts[i].y<.17: shoe=minf(shoe,at.y)
 	assert(bottom>=-.005 and bottom<=.006,str([number,bottom]))
 	assert(shoe>=-.001,str([number,shoe]))
 	for side in ["L","R"]:

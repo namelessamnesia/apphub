@@ -215,7 +215,7 @@ func enter(c,index:int):
 	c.motion_audio.silence()
 	actor=preload("res://TrainerRig.gd").new()
 	add_child(actor)
-	if not actor.setup(): return false
+	if not actor.setup(false,false,true): return false
 	apply_style()
 	wardrobe.restore(actor,memory)
 	add_child(room)
