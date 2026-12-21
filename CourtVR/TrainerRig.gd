@@ -42,6 +42,7 @@ func setup(sport: bool=false, nika: bool=false) -> bool:
 	if not motion.sport:
 		motion.life=preload("res://BlancheLife.gd").new()
 		motion.life.setup(self)
+		if source==MODEL: motion.life.posture.wave.bind(skeleton)
 	gear=preload("res://TrainingGear.gd").new()
 	add_child(gear)
 	ready_model = true
@@ -96,16 +97,28 @@ func leg(side: String, target: Vector3, foot_rot: Quaternion, amount: float) -> 
 
 # Blend the upper body between compatible standing demonstrations only.
 # Foot IK and exercise-specific equipment constraints stay authoritative.
+const FREE=[0,1,2,3,4,5,10,11,14,82,83,94]
 func begin_change(next:int):
 	blend_from.clear()
-	const FREE=[0,1,2,3,4,5,10,11,14,82,83,94]
 	if not motion.last_id in FREE or not next in FREE or next==motion.last_id: return
+	capture_upper_body()
+
+func capture_upper_body():
+	blend_from.clear()
 	for i in range(skeleton.get_bone_count()):
 		blend_from.append(skeleton.get_bone_pose_rotation(i))
 	blend_time=0.
 
 func apply_pose(exercise: int, phase: float, active_side: int = 0, dt: float = 0.0) -> void:
 	if not ready_model: return
+	# A home gesture must not resume after an exercise or a scripted pose.
+	var life=motion.life
+	if life and (life.home_pose<0 or life.study.index>=0 or life.alarm_pose>=0):
+		var idle=life.posture.idle
+		if idle.kind==idle.WAVE:
+			if life.home_pose<0 and life.posture.mode==0 and exercise in FREE and idle.amount>0.:
+				capture_upper_body()
+			idle.reset()
 	gear.begin()
 	primary_pose(exercise,phase,active_side)
 	if motion.life and motion.life.home_pose>=0: at_home(dt)

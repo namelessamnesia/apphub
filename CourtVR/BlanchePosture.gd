@@ -10,6 +10,7 @@ const POSES=[
 ]
 var approach:=preload("res://BlancheApproach.gd").new()
 var idle:=preload("res://BlancheIdle.gd").new()
+var wave:=preload("res://BlancheWave.gd").new()
 var mode:=-1
 var index:=0
 var remaining:=0.
@@ -165,7 +166,8 @@ func pose(rig,life,dt:float):
 			var spread:=.118 if gesture_kind=="wide" and not lying else .045
 			wrist+=Vector3(spread*s*accent,.118*accent,.088*accent)
 		var rot:=Quaternion.from_euler(Vector3(angle-.58*accent,-s*(.23*lift+.31*accent),s*.14*lift))
-		if idle.amount>0. and s==idle.side:
+		var recorded:bool=mode==0 and idle.kind==idle.WAVE and s==idle.side and idle.amount>0. and wave.enabled and wave.chains.size()==2
+		if idle.amount>0. and s==idle.side and not recorded:
 			var weight:=idle.amount
 			wrist=wrist.lerp(idle.goal(rig),weight)
 			var arc:=sin(PI*weight)
@@ -183,4 +185,5 @@ func pose(rig,life,dt:float):
 			wrist.x+=s*.23*sin(PI*life.stretch)
 			rot=rot.slerp(Quaternion(Vector3.RIGHT,-2.95),life.stretch)
 		rig.wrist_ik(side,wrist,pole,rot)
+		if recorded: wave.blend(rig.skeleton,side,idle.age,idle.amount)
 	if mode==0: approach.pose(rig)
