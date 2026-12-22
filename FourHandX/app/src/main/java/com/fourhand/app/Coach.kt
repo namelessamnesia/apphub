@@ -124,6 +124,7 @@ fun recommend(s: Snapshot, today: Long): Recommendation {
 fun Entry.titleFor(content: com.fourhand.app.data.Content): String = when {
     lessonId.startsWith("game:coach:") -> drills.find { it.id == lessonId.substringAfterLast(':') }?.title ?: "Тренировка"
     lessonId.startsWith("game:ink:") -> "Обводка • " + lessonId.substringAfterLast('.')
+    lessonId == "game:speed" -> "Минута письма • ${readableWords ?: 0} слов/мин"
     lessonId == "game:free" -> "Свободная практика"
     else -> content.lessons[lessonId]?.title ?: "Практика"
 }

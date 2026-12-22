@@ -68,6 +68,7 @@ fun PracticeScreen(vm: AppViewModel) {
         PrimaryButton(if (snap.workout == null) "Тренировка дня" else "Продолжить тренировку") { vm.go(Screen.COACH) }
         ListCard("Обводка на экране", "66 букв • ручка, кисть, широкое перо", "→", C.accent) { vm.go(Screen.INK) }
         ListCard("Своя пропись", "Свой текст, образец и лист A4 для печати", "PDF", C.accent) { vm.go(Screen.SHEET) }
+        ListCard("Минута письма", "Контроль скорости и разборчивости", "60 с", C.accent) { vm.go(Screen.SPEED) }
         Section("Свободная практика")
         SecondaryButton("Генератор упражнений: слова, фразы, тексты") { vm.go(Screen.FREE) }
         if (weak.isNotEmpty() && snap.profile.repeatWeak) {
@@ -75,6 +76,20 @@ fun PracticeScreen(vm: AppViewModel) {
             for (m in weak) {
                 val l = lessonsFor(m, content, snap).firstOrNull() ?: continue
                 ListCard(metricLabel(m), l.title, "${latestScores(snap)[m] ?: ""}") { vm.openLesson(l.id) }
+            }
+        }
+        val letters = remember(snap.entries) {
+            snap.entries.filter { it.mode == 2 && it.traceCoverage != null && it.tracePrecision != null }
+                .distinctBy { it.lessonId }
+        }
+        if (letters.isNotEmpty()) {
+            Section("Обводка • ${letters.size} из 66")
+            val practice = letters.filter { (it.traceCoverage ?: 100) < 75 || (it.tracePrecision ?: 100) < 75 }
+            if (snap.profile.repeatWeak && practice.isNotEmpty()) {
+                Txt("Вернитесь к этим буквам. Сначала ведите по контуру, затем повторите по памяти.", 14, C.muted)
+                for (letter in practice.take(3)) ListCard(
+                    letter.titleFor(content), "Покрытие ${letter.traceCoverage}% • в контуре ${letter.tracePrecision}%", "→", C.accent
+                ) { vm.go(Screen.INK, letter.lessonId.substringAfterLast(':')) }
             }
         }
         Section("Игры на реальные навыки")
@@ -199,6 +214,8 @@ fun MyHandScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) { Column(Modifier.padding(16.dp)) { Txt("Минут в день", 13, C.muted); Bars(vals, labels) } }
                 Txt("Всего за месяц: ${secInRange(snap, today - 29, today) / 60} мин • уроков пройдено ${snap.completed.size}.", 13, C.muted, modifier = Modifier.padding(top = 8.dp))
+                val speed = snap.entries.mapNotNull { it.readableWords }
+                if (speed.isNotEmpty()) ListCard("Минута письма", "Последний замер • ${speed.first()} слов/мин", "→", C.accent) { vm.go(Screen.SPEED) }
                 val self = snap.entries.mapNotNull { selfScore(it) }
                 if (self.isNotEmpty()) Txt("Средняя самооценка по записям: ${(self.average() * 100).toInt()} %", 13, C.muted)
             }
@@ -287,6 +304,14 @@ fun EntryScreen(vm: AppViewModel) {
             Txt(e.note, 16)
         }
         if (e.lessonId.startsWith("game:ink:")) {
+            val attempts = state.snap.entries.filter { it.lessonId == e.lessonId && it.ts <= e.ts && it.traceCoverage != null }.take(12).reversed()
+            if (attempts.size >= 2) {
+                val before = attempts.first()
+                Txt("Покрытие • ${before.traceCoverage}% → ${e.traceCoverage}%", 15, C.accent)
+                Spark(attempts.mapNotNull { it.traceCoverage }, Modifier.fillMaxWidth().height(48.dp))
+                Txt("В контуре • ${before.tracePrecision}% → ${e.tracePrecision}%", 15, C.accent)
+                Spark(attempts.mapNotNull { it.tracePrecision }, Modifier.fillMaxWidth().height(48.dp))
+            }
             SecondaryButton("Повторить обводку") { vm.go(Screen.INK, e.lessonId.substringAfterLast(':')) }
         }
         if (e.photo.isNotEmpty()) { Spacer(Modifier.height(10.dp)); PhotoImage(File(vm.photosDir, e.photo), Modifier.fillMaxWidth()) }

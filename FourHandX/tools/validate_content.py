@@ -87,7 +87,7 @@ def check_block(b, where):
         if k in b and isinstance(b[k], str) and EMOJI.search(b[k]): err(f"{where}: эмодзи в caption")
 
 def check_task(tk, where):
-    if tk is None: return
+    if tk is None: err(f"{where}: нет задания"); return
     k = tk.get("kind")
     if k not in KINDS: err(f"{where}: неизвестный kind «{k}»"); return
     for key in ("what", "reps", "success"): s(tk, key, where + ".task")

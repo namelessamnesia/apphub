@@ -35,6 +35,7 @@ fun FourHandApp(vm: AppViewModel) {
     C.scale = listOf(0.9f, 1f, 1.15f)[p.textScale.coerceIn(0, 2)]
 
     val holder = rememberSaveableStateHolder()
+    val arg by vm.arg.collectAsState()
     val view = LocalView.current
     val light = C.palette.light
     SideEffect {
@@ -57,7 +58,7 @@ fun FourHandApp(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().imePadding()) {
             if (state.saveFailed) Txt("Не удалось сохранить прогресс. Освободите память и повторите попытку.", 14, C.bad, modifier = Modifier.statusBarsPadding())
             Box(Modifier.weight(1f).statusBarsPadding().then(if (screen in TABS) Modifier else Modifier.navigationBarsPadding())) {
-                holder.SaveableStateProvider(screen.name) {
+                holder.SaveableStateProvider(if (screen == Screen.COURSE || screen == Screen.LESSON) "${screen.name}:$arg" else screen.name) {
                 when (screen) {
                     Screen.ONBOARD -> OnboardScreen(vm)
                     Screen.HOME -> HomeScreen(vm)
@@ -69,6 +70,7 @@ fun FourHandApp(vm: AppViewModel) {
                     Screen.GAME -> GameScreen(vm)
                     Screen.INK -> InkScreen(vm)
                     Screen.SHEET -> Worksheet(vm)
+                    Screen.SPEED -> SpeedScreen(vm)
                     Screen.COACH -> CoachScreen(vm)
                     Screen.FREE -> FreeScreen(vm)
                     Screen.MYHAND -> MyHandScreen(vm)

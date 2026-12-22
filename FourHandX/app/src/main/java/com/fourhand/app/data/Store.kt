@@ -38,13 +38,16 @@ data class Entry(
     val ts: Long,
     val lessonId: String,         // id урока либо "game:<id>"
     val kind: String,             // вид упражнения (Kind)
-    val mode: Int,                // 0 — самопроверка, 1 — проверка по фото
+    val mode: Int,                // 0 — самопроверка, 1 — проверка по фото, 2 — обводка
     val sec: Int,
     val scores: Map<String, Int>, // показатель -> оценка 0..100 (только измеренные)
     val self: List<Int>,          // самооценка: 0 нет, 1 частично, 2 да
     val photo: String,            // имя файла в photos/ или ""
     val note: String,
     val fav: Boolean = false,
+    val readableWords: Int? = null,
+    val traceCoverage: Int? = null,
+    val tracePrecision: Int? = null,
 )
 
 data class Workout(
@@ -107,7 +110,9 @@ class ProgressStore(private val file: File) {
                 entries.add(Entry(
                     e.getString("id"), e.optLong("ts"), e.optString("lesson"), e.optString("kind"), e.optInt("mode"),
                     e.optInt("sec"), sc, if (sa == null) emptyList() else (0 until sa.length()).map { sa.optInt(it) },
-                    e.optString("photo").takeIf { '/' !in it && ".." !in it } ?: "", e.optString("note"), e.optBoolean("fav", false),
+                    e.optString("photo").takeIf { '/' !in it && ".." !in it } ?: "", e.optString("note"), e.optBoolean("fav", false), e.optInt("wpm", -1).takeIf { it in 0..200 },
+                    e.optInt("coverage", -1).takeIf { it in 0..100 },
+                    e.optInt("precision", -1).takeIf { it in 0..100 },
                 ))
             }
             val log = HashMap<Long, Int>()
@@ -172,7 +177,10 @@ class ProgressStore(private val file: File) {
             ea.put(JSONObject().apply {
                 put("id", e.id); put("ts", e.ts); put("lesson", e.lessonId); put("kind", e.kind); put("mode", e.mode); put("sec", e.sec)
                 put("scores", JSONObject().apply { for ((k, v) in e.scores) put(k, v) })
-                put("self", JSONArray(e.self)); put("photo", e.photo); put("note", e.note); put("fav", e.fav)
+                put("self", JSONArray(e.self)); e.readableWords?.let { put("wpm", it) }
+                e.traceCoverage?.let { put("coverage", it) }
+                e.tracePrecision?.let { put("precision", it) }
+                put("photo", e.photo); put("note", e.note); put("fav", e.fav)
             })
         }
         o.put("entries", ea)

@@ -68,7 +68,8 @@ class PracticeTest {
     @Test fun oldAndNewProgress() {
         val store = ProgressStore(File("unused"))
         val s = Snapshot(workout = Workout("space", 5, 2, 2, 35, 150),
-            tasksDone = setOf("s3-01:GLYPH"), customText = "Мой текст")
+            tasksDone = setOf("s3-01:GLYPH"), customText = "Мой текст",
+            entries = listOf(score(21, 1).copy(traceCoverage = 85, tracePrecision = 74), score(22, 2).copy(readableWords = 15)))
         assertEquals(s, store.parse(store.toJson(s), true))
         assertNull(store.parse("""{"profile":{"theme":3}}""",true).workout)
         assertNull(store.parse("""{"profile":{},"workout":{"topic":"bad"}}""",true).workout)

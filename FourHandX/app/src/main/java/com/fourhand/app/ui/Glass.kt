@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.Icon
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.semantics.Role
@@ -163,7 +165,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
         .padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         val fg = if (enabled) C.onAccent else C.muted
         Txt(text, 16, fg, FontWeight.SemiBold, Modifier.weight(1f))
-        Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(24.dp), tint = fg)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(24.dp), tint = fg)
     }
 }
 
@@ -220,7 +222,7 @@ fun StatStrip(a: Triple<String, String, Float>, b: Triple<String, String, Float>
 fun BottomNav(current: Screen, onSelect: (Screen) -> Unit) {
     val tabs = listOf(
         Triple(Screen.HOME, "Сегодня", Icons.Outlined.Home),
-        Triple(Screen.LEARN, "Уроки", Icons.Outlined.List),
+        Triple(Screen.LEARN, "Уроки", Icons.AutoMirrored.Outlined.List),
         Triple(Screen.PRACTICE, "Письмо", Icons.Outlined.Edit),
         Triple(Screen.MYHAND, "Журнал", Icons.Outlined.DateRange),
         Triple(Screen.SETTINGS, "Ещё", Icons.Outlined.Settings),

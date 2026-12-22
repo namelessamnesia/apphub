@@ -63,14 +63,14 @@ fun SampleText(text: String, font: String, size: Int, modifier: Modifier = Modif
  * «перо» движется по траектории. Наклон [slantDeg] применяется при отрисовке (в данных буква вертикальна).
  */
 @Composable
-fun GlyphView(g: Glyph, slantDeg: Float, animate: Boolean, modifier: Modifier = Modifier) {
+fun GlyphView(g: Glyph, slantDeg: Float, animate: Boolean, modifier: Modifier = Modifier, pace: Int = 1) {
     val lines = remember(g) { g.polylines(2f) }
     val lens = remember(g) { lines.map { pl -> var s = 0f; for (i in 1 until pl.size) s += hypot(pl[i].x - pl[i - 1].x, pl[i].y - pl[i - 1].y); s } }
     val total = max(1f, lens.sum())
     var prog by remember(g, animate) { mutableStateOf(if (animate) 0f else 1f) }
-    LaunchedEffect(g, animate) {
+    LaunchedEffect(g, animate, pace) {
         if (!animate) { prog = 1f; return@LaunchedEffect }
-        val dur = ((1400 + total * 14).toLong()) * 1_000_000L
+        val dur = ((1400 + total * 14) * listOf(1.6f, 1f, .65f)[pace.coerceIn(0, 2)]).toLong() * 1_000_000L
         val hold = 1_400_000_000L
         val start = withFrameNanos { it }
         while (true) {
@@ -87,10 +87,10 @@ fun GlyphView(g: Glyph, slantDeg: Float, animate: Boolean, modifier: Modifier = 
         val minShift = min(0f, min(s0, s1)); val maxShift = max(0f, max(s0, s1))
         val originU = -10f + minShift
         val uw = (g.adv + 10f) - (-10f) + (maxShift - minShift)
-        val uh = 170f
+        val uh = 184f
         val sc = min(size.width / uw, size.height / uh)
         val padX = (size.width - uw * sc) / 2f; val padY = (size.height - uh * sc) / 2f
-        fun px(x: Float, y: Float) = Offset((x + (100f - y) * tanS - originU) * sc + padX, (y + 10f) * sc + padY)
+        fun px(x: Float, y: Float) = Offset((x + (100f - y) * tanS - originU) * sc + padX, (y + 24f) * sc + padY)
         for ((y, a) in listOf(0f to 0.10f, 50f to 0.16f, 100f to 0.34f, 150f to 0.10f)) {
             drawLine(cMuted.copy(alpha = a), Offset(0f, py(y, sc, padY)), Offset(size.width, py(y, sc, padY)), strokeWidth = if (y == 100f) 2f else 1f)
         }
@@ -126,7 +126,7 @@ fun GlyphView(g: Glyph, slantDeg: Float, animate: Boolean, modifier: Modifier = 
     }
 }
 
-private fun py(y: Float, sc: Float, padY: Float) = (y + 10f) * sc + padY
+private fun py(y: Float, sc: Float, padY: Float) = (y + 24f) * sc + padY
 
 // ───────────── перья ─────────────
 

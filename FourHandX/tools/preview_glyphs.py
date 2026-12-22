@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Рисует все схемы букв из glyphs/ru.txt в PNG для визуальной проверки: tools/preview_glyphs.py out.png"""
 import sys, re
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
+try: font = ImageFont.truetype("DejaVuSans.ttf", 11)
+except OSError: font = ImageFont.load_default()
 def cr(p, step=2.0):
     if len(p) < 3: return p
     out = []; q = [p[0]] + p + [p[-1]]
@@ -32,5 +34,5 @@ for i, (k, (adv, strokes)) in enumerate(gl.items()):
         pl = [(ox + x * sc, oy + y * sc) for x, y in pl]
         d.line(pl, fill="black", width=3, joint="curve")
         if len(pl) == 1 or all(p == pl[0] for p in pl): d.ellipse([pl[0][0]-2, pl[0][1]-2, pl[0][0]+2, pl[0][1]+2], fill="black")
-    d.text((ox, oy - 25), k.replace("ru.", ""), fill=(200, 0, 0))
+    d.text((ox, oy - 25), k.replace("ru.", ""), fill=(200, 0, 0), font=font)
 im.save(sys.argv[1])

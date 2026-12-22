@@ -45,9 +45,9 @@ fun InkScreen(vm: AppViewModel) {
     var saved by remember(id) { mutableStateOf(false) }
     var demo by remember { mutableStateOf(false) }
     val copy = ink.toList()
-    val result by produceState<com.fourhand.app.analysis.TraceResult?>(null, copy, id, p.difficulty) {
+    val evaluated by produceState<Pair<List<List<Pt>>, com.fourhand.app.analysis.TraceResult?>?>(null, copy, id, p.difficulty) {
         value = null
-        if (copy.isNotEmpty()) value = withContext(Dispatchers.Default) { traceResult(target, copy, p.difficulty) }
+        if (copy.isNotEmpty()) value = copy to withContext(Dispatchers.Default) { traceResult(target, copy, p.difficulty) }
     }
     DisposableEffect(Unit) { vm.startTimer(); onDispose { vm.leaveTimed() } }
     val scroll = rememberScrollState()
@@ -99,7 +99,20 @@ fun InkScreen(vm: AppViewModel) {
                     if (line.size == 1) drawCircle(C.accent, 2.5f*u, screen(line[0]))
                     else penStroke(line.map(::screen), listOf("fine","brush","broad45")[pen], C.accent, u)
                 }
-                if (guide) target.getOrNull(ink.size)?.let { drawCircle(C.gold, 4.2f*u, screen(it.first())) }
+                if (guide) target.getOrNull(ink.size)?.let { next ->
+                    val start = screen(next.first())
+                    drawCircle(C.gold, 4.2f*u, start)
+                    val end = next.firstOrNull { (screen(it)-start).getDistance() >= 13f*u }
+                    if (p.hints && end != null && live.isEmpty()) {
+                        val tip = screen(end)
+                        val dir = (tip-start) / (tip-start).getDistance()
+                        val side = Offset(-dir.y,dir.x) * (2.7f*u)
+                        val base = tip - dir * (4f*u)
+                        drawLine(C.gold, start, tip, 1.8f*u)
+                        drawLine(C.gold, base+side, tip, 1.8f*u)
+                        drawLine(C.gold, base-side, tip, 1.8f*u)
+                    }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,7 +121,7 @@ fun InkScreen(vm: AppViewModel) {
         }
         if (ink.size >= 20) Txt("Достигнут лимит в 20 штрихов. Очистите поле для новой попытки.", 13, C.muted)
         Chips(listOf("По контуру", "По памяти"), if (guide) 0 else 1) { guide = it == 0 }
-        result?.takeIf { it.count == ink.size }?.let { r ->
+        evaluated?.takeIf { it.first == copy }?.second?.let { r ->
             MetricBar("Покрыто образца", r.coverage, "Доля контура рядом с вашей линией")
             MetricBar("В пределах контура", r.precision, "Доля вашей линии рядом с образцом")
             val summary = "Штрихов: ${r.count} из ${r.expected}. ${r.advice}"
@@ -117,13 +130,14 @@ fun InkScreen(vm: AppViewModel) {
                 if (!saved) {
                     val note = "Покрытие ${r.coverage}% • в пределах контура ${r.precision}%\n$summary"
                     vm.addEntry(Entry(UUID.randomUUID().toString(), System.currentTimeMillis(),
-                        "game:ink:$id", "GLYPH", 2, 0, emptyMap(), emptyList(), "", note), false)
+                        "game:ink:$id", "GLYPH", 2, 0, emptyMap(), emptyList(), "", note,
+                        traceCoverage = r.coverage, tracePrecision = r.precision), false)
                     saved = true
                 }
             }
         }
         SecondaryButton(if (demo) "Свернуть показ" else "Показать порядок штрихов") { demo = !demo }
-        if (demo) GlyphView(glyph, p.slant.toFloat(), p.anim, Modifier.fillMaxWidth().height(180.dp))
+        if (demo) GlyphView(glyph, p.slant.toFloat(), p.anim, Modifier.fillMaxWidth().height(180.dp), p.pace)
         Section("Перейти к букве")
         keys.chunked(6).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

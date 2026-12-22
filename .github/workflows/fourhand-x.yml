@@ -97,3 +97,26 @@ jobs:
       - name: Check progress, timers and navigation
         working-directory: FourHandX
         run: bash tools/check_data.sh
+
+  preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fourhand-x' && startsWith(github.event.head_commit.message, 'Release Fourhand X')
+    needs: [android, data]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fourhand-X-Android
+          path: dist
+      - name: Publish verified personal APK as a prerelease
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c Fourhand-X.apk.sha256
+          gh release create "fourhand-x-b${GITHUB_RUN_NUMBER}" Fourhand-X.apk Fourhand-X.apk.sha256 \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Fourhand X 2.0 · сборка $GITHUB_RUN_NUMBER" \
+            --notes "Личная тестовая сборка Android. 134 урока, 12 тренировок, обводка, печать своих прописей и журнал. Сохраните резервную копию 4hand до обновления. Сохранены пакет и исходный открытый debug-ключ. Для публикации в магазине потребуется отдельная подпись."

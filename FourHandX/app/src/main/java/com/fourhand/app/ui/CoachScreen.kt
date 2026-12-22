@@ -119,6 +119,7 @@ private fun TimedRound(vm: AppViewModel, drill: Drill, saved: Workout, stop: Boo
             stored = value
         }
     }
+    KeepAwake(running)
     DisposableEffect(lifecycle, saved.stage) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) { running = false; checkpoint(current) }
@@ -152,7 +153,11 @@ private fun TimedRound(vm: AppViewModel, drill: Drill, saved: Workout, stop: Boo
         Txt(step.name, 25, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         Txt(clock(current.remaining), 26, C.accent, FontWeight.Medium)
     }
-    if (step.sample.isNotBlank()) Glass(Modifier.fillMaxWidth()) {
+    var showSample by remember(saved.stage) { mutableStateOf(true) }
+    if (saved.stage == 3 && saved.difficulty == 2) {
+        SecondaryButton(if (showSample) "Спрятать образец" else "Сверить с образцом") { showSample = !showSample }
+    }
+    if (showSample && step.sample.isNotBlank()) Glass(Modifier.fillMaxWidth()) {
         SampleText(step.sample, drill.font, 32, Modifier.fillMaxWidth().padding(18.dp))
     }
     Txt(step.instruction, 17)

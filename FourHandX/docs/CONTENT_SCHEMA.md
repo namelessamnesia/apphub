@@ -29,10 +29,10 @@
 ```
 
 * `track`: `writing` (основной путь) или `calligraphy`.
-* `id` курсов: `s0` … `s8` (кроме `s3`, он собирается из `letters.json`; но файл `s3.json` с заголовком и `"lessons": []` тоже нужен),
-  каллиграфия: `c-italic`, `c-foundational`, `c-copperplate`, `c-spencerian`, `c-gothic`, `c-brush`.
+* `id` курсов: `s0` … `s9` (кроме `s3`, он собирается из `letters.json`; но файл `s3.json` с заголовком и `"lessons": []` тоже нужен),
+  каллиграфия: `c-italic`, `c-foundational`, `c-copperplate`, `c-spencerian`, `c-gothic`, `c-brush`, `c-cyrillic`.
 * `order` — порядок в своём `track`.
-* `style` — только для каллиграфии: `italic`, `foundational`, `copperplate`, `spencerian`, `gothic`, `brush`; иначе `null`.
+* `style` — только для каллиграфии: `italic`, `foundational`, `copperplate`, `spencerian`, `gothic`, `brush`, `cyrillic`; иначе `null`.
 
 ### Урок
 
@@ -43,7 +43,7 @@
   "subtitle": "Три точки опоры",
   "minutes": 8,
   "blocks": [ /* блоки */ ],
-  "task": { /* задание на бумаге, может быть null */ }
+  "task": { /* задание на бумаге, обязательно для всех уроков */ }
 }
 ```
 

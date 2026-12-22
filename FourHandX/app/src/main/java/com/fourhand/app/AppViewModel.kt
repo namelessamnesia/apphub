@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class Screen { ONBOARD, HOME, LEARN, PRACTICE, MYHAND, SETTINGS, COURSE, LESSON, CHECK, GAME, ENTRY, FREE, COACH, INK, SHEET }
+enum class Screen { ONBOARD, HOME, LEARN, PRACTICE, MYHAND, SETTINGS, COURSE, LESSON, CHECK, GAME, ENTRY, FREE, COACH, INK, SHEET, SPEED }
 
 val TABS = setOf(Screen.HOME, Screen.LEARN, Screen.PRACTICE, Screen.MYHAND, Screen.SETTINGS)
 

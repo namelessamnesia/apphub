@@ -116,6 +116,8 @@ fun SettingsScreen(vm: AppViewModel) {
                 ChoiceRow("Затемнение фона", null, listOf("Слабое", "Среднее", "Сильное"), p.bgDim) { v -> vm.setProfile { it.copy(bgDim = v) } }
                 ChoiceRow("Размер текста", null, listOf("Мелкий", "Обычный", "Крупный"), p.textScale) { v -> vm.setProfile { it.copy(textScale = v) } }
                 ToggleRow("Анимация порядка штрихов", null, p.anim) { v -> vm.setProfile { it.copy(anim = v) } }
+                if (p.anim) ChoiceRow("Скорость показа", null, listOf("Медленно", "Обычно", "Быстро"), p.pace) { v -> vm.setProfile { it.copy(pace = v) } }
+                ToggleRow("Стрелка направления", "Показывать начало движения в обводке", p.hints) { v -> vm.setProfile { it.copy(hints = v) } }
                 Txt("Фон", 15, modifier = Modifier.padding(top = 8.dp))
                 val items = listOf("" to "Без картинки") + BgStore.builtins(ctx).map { it.id to it.name } + BgStore.customs(ctx).mapIndexed { i, id -> id to "Моё фото ${i + 1}" }
                 for ((id, name) in items) {

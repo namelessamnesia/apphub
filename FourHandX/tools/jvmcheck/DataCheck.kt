@@ -64,7 +64,7 @@ fun contentTests() {
     val missing = c.lessons.values.flatMap { l -> l.blocks.filter { it.t == "glyph" && c.glyphs[it.g] == null }.map { "${l.id}:${it.g}" } }
     check("все блоки glyph ссылаются на существующие схемы", missing.isEmpty(), missing.toString())
     val noTask = c.lessons.values.count { it.tasks.isEmpty() }
-    println("        (уроков без задания: $noTask)")
+    check("в каждом уроке есть упражнение", noTask == 0, "без задания: $noTask")
     check("слова загружены", c.words.groups.isNotEmpty() && c.words.pairs.isNotEmpty() && c.words.texts.isNotEmpty())
     check("порядок: writing идёт до calligraphy", c.courses.first().track == "calligraphy" || c.writing().isNotEmpty())
     val first = currentLesson(c, Snapshot())

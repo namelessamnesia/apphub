@@ -79,7 +79,7 @@ fun LessonScreen(vm: AppViewModel) {
             Txt("Задания на бумаге • $count из ${lesson.tasks.size}", 14, C.muted)
             PrimaryButton("Обвести букву на экране") { vm.go(Screen.INK, glyphId) }
         }
-        BlocksView(content, lesson.blocks, snap.profile.slant.toFloat(), snap.profile.anim)
+        BlocksView(content, lesson.blocks, snap.profile.slant.toFloat(), snap.profile.anim, snap.profile.pace)
 
         lesson.tasks.forEachIndexed { ti, task ->
             Section(if (lesson.tasks.size > 1) "Задание ${ti + 1}" else "Задание на бумаге")
@@ -93,7 +93,7 @@ fun LessonScreen(vm: AppViewModel) {
             Box(Modifier.padding(14.dp).fillMaxWidth()) {
                 if (note.isEmpty()) Txt("Что получилось, что нет, что повторить…", 14, C.muted)
                 BasicTextField(
-                    note, { note = it; vm.setNote(id, it) },
+                    note, { note = it.take(4000); vm.setNote(id, note) },
                     textStyle = TextStyle(color = C.text, fontSize = (14 * C.scale).sp),
                     cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth(),
                 )
@@ -131,6 +131,9 @@ fun TaskCard(vm: AppViewModel, content: Content, lessonId: String, title: String
             if (t.text.isNotBlank() && t.kind != Kind.GLYPH) {
                 Glass(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
                     Txt(t.text, 15, modifier = Modifier.padding(12.dp))
+                }
+                if (lessonId != "game:free" && t.text.length <= 700) {
+                    SecondaryButton("В пропись PDF") { vm.go(Screen.SHEET, t.text) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -172,7 +175,7 @@ fun TaskCard(vm: AppViewModel, content: Content, lessonId: String, title: String
             if (!checkable || mode != 1) {
                 SecondaryButton(if (recorded) "Записано ✓" else if (credited) "Записать повтор" else "Засчитать задание", enabled = !recorded) {
                     if (!recorded) {
-                        vm.addEntry(Entry(UUID.randomUUID().toString().take(12), System.currentTimeMillis(), lessonId, t.kind.name, 0, 0, emptyMap(), self.filter { it >= 0 }, "", "", false), true)
+                        vm.addEntry(Entry(UUID.randomUUID().toString().take(12), System.currentTimeMillis(), lessonId, t.kind.name, 0, 0, emptyMap(), self.filter { it >= 0 }, "", t.text.take(700), false), true)
                         recorded = true
                     }
                 }
@@ -190,7 +193,7 @@ fun paperName(p: String) = when (p) {
 
 /** Отрисовка блоков теории. */
 @Composable
-fun BlocksView(content: Content, blocks: List<Block>, slant: Float, animate: Boolean) {
+fun BlocksView(content: Content, blocks: List<Block>, slant: Float, animate: Boolean, pace: Int) {
     for (b in blocks) {
         when (b.t) {
             "text" -> Column(Modifier.padding(vertical = 6.dp)) {
@@ -225,7 +228,7 @@ fun BlocksView(content: Content, blocks: List<Block>, slant: Float, animate: Boo
                 val g = content.glyphs[b.g]
                 Glass(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.padding(12.dp)) {
-                        if (g != null) GlyphView(g, slant, animate, Modifier.fillMaxWidth().height(200.dp))
+                        if (g != null) GlyphView(g, slant, animate, Modifier.fillMaxWidth().height(200.dp), pace)
                         else Txt("Схема букв для «${b.g}» пока не добавлена.", 13, C.muted)
                         if (b.caption.isNotBlank()) Txt(b.caption, 12, C.muted, modifier = Modifier.padding(top = 4.dp))
                     }
