@@ -1,0 +1,51 @@
+name: Fourhand X
+on:
+  push:
+    branches: [fourhand-x]
+    paths: ['FourHandX/**', 'FourHand.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fourhand-x-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: FourHandX
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            FourHandX
+            FourHand.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check lesson data
+        run: python3 tools/validate_content.py
+      - name: Compile and test Android app
+        run: gradle assembleDebug testDebugUnitTest --console=plain --no-daemon
+      - name: Check APK signature and package
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          cp app/build/outputs/apk/debug/app-debug.apk Fourhand-X.apk
+          "$tools/apksigner" verify --verbose --print-certs Fourhand-X.apk
+          "$tools/aapt" dump badging Fourhand-X.apk | grep "^package: name='com.fourhand.app'"
+          sha256sum Fourhand-X.apk > Fourhand-X.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fourhand-X-Android
+          path: FourHandX/Fourhand-X.apk*
+          if-no-files-found: error
+      - name: Check progress, timers and navigation
+        run: bash tools/check_data.sh
