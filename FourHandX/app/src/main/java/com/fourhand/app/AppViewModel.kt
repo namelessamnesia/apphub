@@ -224,7 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleFav(id: String) { update { it.copy(favorites = if (id in it.favorites) it.favorites - id else it.favorites + id) } }
 
-    fun setNote(id: String, text: String) { update { it.copy(notes = if (text.isBlank()) it.notes - id else it.notes + (id to text)) } }
+    fun setNote(id: String, text: String) { update { it.copy(notes = if (text.isBlank()) it.notes - id else it.notes + (id to text.take(4000))) } }
 
     // ───────────── проверка и архив ─────────────
 
@@ -308,11 +308,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun snapshotJson(): String = store.toJson(_state.value.snap)
 
+    @Synchronized
     fun restore(json: String) {
-        val s = store.parse(json, strict = true)   // при ошибке бросает исключение, текущие данные не затронуты
-        update { s }
-        flush()
-        Reminder.apply(ctx, s.profile.reminderOn, s.profile.reminderHour)
+        val restored = store.parse(json, strict = true)
+        saveJob?.cancel()
+        trimJob?.cancel()
+        check(store.save(restored)) { "Не удалось записать прогресс" }
+        _state.update { it.copy(snap = restored, saveFailed = false) }
+        runCatching { Reminder.apply(ctx, restored.profile.reminderOn, restored.profile.reminderHour) }
     }
 
     fun resetAll() {

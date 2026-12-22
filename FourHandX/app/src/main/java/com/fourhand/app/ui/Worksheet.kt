@@ -85,7 +85,7 @@ fun Worksheet(vm: AppViewModel) {
     }
 }
 
-private fun writeSheet(ctx: Context, uri: Uri, source: String, font: String, size: Float,
+internal fun writeSheet(ctx: Context, uri: Uri, source: String, font: String, size: Float,
                        grid: Int, slant: Int): Int {
     val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; typeface = HandFonts.get(ctx, font) }
     val line = Paint().apply { strokeWidth = .6f }

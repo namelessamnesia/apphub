@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
  *
  * Модуль не знает о предметной области: чтобы перенести его в другое приложение (например, заметки),
  * достаточно заменить два места, помеченные «ПРИЛОЖЕНИЕ» — что считать основными данными и как их применить.
- * Всё, что лежит в filesDir (кроме служебных файлов), попадает в копию автоматически.
+ * Из файлов в копию входят только фотографии и пользовательские фоны.
  */
 object BackupManager {
     const val FORMAT = 2
@@ -35,8 +35,19 @@ object BackupManager {
     private const val STATS = "data/tracker_stats.json"
     private const val FILES = "files/"
 
-    /** Служебные файлы в filesDir, которые в копию не идут. */
-    private val SKIP_TOP = setOf("progress.json", "progress.json.tmp", "progress.json.bak", "backups", "tmp")
+    /** Папки медиа, переносимые между установками. */
+    private val media = setOf("photos", "user")
+    private const val MAX_JSON = 16 * 1024 * 1024
+    private fun InputStream.readJsonBytes(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = read(buf)
+            if (n < 0) return out.toByteArray()
+            require(out.size() + n <= MAX_JSON) { "Слишком большой файл данных" }
+            out.write(buf, 0, n)
+        }
+    }
 
     fun fileName(epochDay: Long): String = "4hand-backup-${java.time.LocalDate.ofEpochDay(epochDay)}.$EXT"
 
@@ -60,6 +71,7 @@ object BackupManager {
 
         val statsJson = JSONObject().apply { for ((d, s) in stats) put(d.toString(), s) }.toString()
         val progressBytes = progressJson.toByteArray(Charsets.UTF_8)
+        require(progressBytes.size <= MAX_JSON) { "Слишком большой файл прогресса" }
         val statsBytes = statsJson.toByteArray(Charsets.UTF_8)
         sums[PROGRESS] = sha256(progressBytes)
         sums[STATS] = sha256(statsBytes)
@@ -91,7 +103,7 @@ object BackupManager {
         val list = dir.listFiles() ?: return
         for (f in list.sortedBy { it.name }) {
             val rel = f.relativeTo(root).invariantSeparatorsPath
-            if (dir == root && f.name in SKIP_TOP) continue
+            if (dir == root && f.name !in media) continue
             if (f.isDirectory) collect(root, f, out)
             else if (!f.name.endsWith(".tmp")) out += rel to f
         }
@@ -114,7 +126,7 @@ object BackupManager {
         return try {
             val inp = BufferedInputStream(input)
             if (!isZip(inp)) {
-                val o = JSONObject(inp.readBytes().toString(Charsets.UTF_8))
+                val o = JSONObject(inp.readJsonBytes().toString(Charsets.UTF_8))
                 if (!o.has("entries") && !o.has("profile")) return null
                 return Info(0L, o.optJSONArray("entries")?.length() ?: 0, 0, true)
             }
@@ -125,8 +137,8 @@ object BackupManager {
                 while (true) {
                     val e = zip.nextEntry ?: break
                     when {
-                        e.name == MANIFEST -> created = JSONObject(zip.readBytes().toString(Charsets.UTF_8)).optLong("createdAt", 0L)
-                        e.name == PROGRESS -> cards = JSONObject(zip.readBytes().toString(Charsets.UTF_8)).optJSONArray("entries")?.length() ?: 0
+                        e.name == MANIFEST -> created = JSONObject(zip.readJsonBytes().toString(Charsets.UTF_8)).optLong("createdAt", 0L)
+                        e.name == PROGRESS -> cards = JSONObject(zip.readJsonBytes().toString(Charsets.UTF_8)).optJSONArray("entries")?.length() ?: 0
                         e.name.startsWith(FILES) && !e.isDirectory -> files++
                     }
                 }
@@ -147,48 +159,57 @@ object BackupManager {
         val inp = BufferedInputStream(input)
         if (!isZip(inp)) {
             // старый формат: просто progress.json
-            val text = inp.readBytes().toString(Charsets.UTF_8)
+            val text = inp.readJsonBytes().toString(Charsets.UTF_8)
             val o = JSONObject(text)
             require(o.has("entries") || o.has("profile")) { "не файл прогресса" }
             return Restored(text, emptyMap(), 0) to null
         }
-        val tmp = File(ctx.cacheDir, "restore-${System.currentTimeMillis()}")
-        tmp.mkdirs()
+        val tmp = File(ctx.cacheDir, "restore-${java.util.UUID.randomUUID()}")
+        check(tmp.mkdirs()) { "Не удалось создать временную папку" }
         try {
             var manifest: JSONObject? = null
             var progress: String? = null
             var stats: Map<Long, Int> = emptyMap()
             val got = HashMap<String, String>()
+            val seen = HashSet<String>()
+            var total = 0L
             var files = 0
             ZipInputStream(inp).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
                     val name = e.name
+                    require(seen.add(name) && seen.size <= 12000) { "Повтор файла или слишком много файлов" }
                     require(!name.startsWith("/") && !name.split('/').contains("..")) { "небезопасный путь в архиве" }
                     when {
-                        name == MANIFEST -> manifest = JSONObject(zip.readBytes().toString(Charsets.UTF_8))
+                        name == MANIFEST -> manifest = JSONObject(zip.readJsonBytes().toString(Charsets.UTF_8))
                         name == PROGRESS -> {
-                            val b = zip.readBytes(); progress = b.toString(Charsets.UTF_8); got[name] = sha256(b)
+                            val b = zip.readJsonBytes(); progress = b.toString(Charsets.UTF_8); got[name] = sha256(b)
                         }
                         name == STATS -> {
-                            val b = zip.readBytes(); got[name] = sha256(b)
+                            val b = zip.readJsonBytes(); got[name] = sha256(b)
                             val so = JSONObject(b.toString(Charsets.UTF_8))
                             stats = so.keys().asSequence().mapNotNull { k -> k.toLongOrNull()?.let { it to so.optInt(k, 0) } }.toMap()
                         }
                         name.startsWith(FILES) -> {
-                            val dst = File(tmp, name.removePrefix(FILES))
+                            val path = name.removePrefix(FILES).split('/')
+                            require(path.size == 2 && path.first() in media && path.last().isNotBlank() &&
+                                path.last() != "." && '\\' !in path.last()) { "Недопустимое имя фотографии" }
+                            val dst = File(File(tmp, path.first()), path.last())
                             dst.parentFile?.mkdirs()
                             val md = MessageDigest.getInstance("SHA-256")
                             dst.outputStream().use { o ->
                                 val buf = ByteArray(64 * 1024)
                                 while (true) {
                                     val n = zip.read(buf); if (n < 0) break
+                                    total += n
+                                    require(total <= 3L * 1024 * 1024 * 1024) { "Медиа больше 3 ГБ" }
                                     md.update(buf, 0, n); o.write(buf, 0, n)
                                 }
                             }
                             got[name] = hex(md.digest()); files++
                         }
+                        else -> error("Неизвестный файл в копии")
                     }
                 }
             }
@@ -206,18 +227,34 @@ object BackupManager {
         }
     }
 
-    /** Заменяет пользовательские файлы (фото работ, свои фоны) содержимым распакованной копии. */
-    fun applyFiles(ctx: Context, unpacked: File?) {
+    /** Install media and commit parsed progress last. Roll back moved directories on failure. */
+    fun applyFiles(ctx: Context, unpacked: File?, commit: () -> Unit) {
+        if (unpacked == null) { commit(); return }
         val root = ctx.filesDir
-        val old = ArrayList<Pair<String, File>>().also { collect(root, root, it) }
-        if (unpacked == null) return
-        for ((_, f) in old) f.delete()
-        unpacked.walkTopDown().filter { it.isFile }.forEach { src ->
-            val dst = File(root, src.relativeTo(unpacked).path)
-            dst.parentFile?.mkdirs()
-            if (!src.renameTo(dst)) { src.copyTo(dst, overwrite = true) }
+        val old = File(root, ".restore-${java.util.UUID.randomUUID()}")
+        val installed = mutableListOf<String>()
+        check(old.mkdir()) { "Не удалось подготовить восстановление" }
+        try {
+            for (name in media) {
+                val dst = File(root, name)
+                if (dst.exists()) check(dst.renameTo(File(old, name))) { "Не удалось перенести прежние файлы" }
+                val src = File(unpacked, name)
+                if (src.exists()) check(src.renameTo(dst)) { "Не удалось установить файлы копии" }
+                installed.add(name)
+            }
+            commit()
+        } catch (failure: Exception) {
+            for (name in installed) File(root, name).deleteRecursively()
+            for (name in media) {
+                val src = File(old, name)
+                if (src.exists()) check(src.renameTo(File(root, name))) { "Ошибка отката. Прежние файлы в ${old.name}" }
+            }
+            old.delete()
+            throw failure
+        } finally {
+            unpacked.deleteRecursively()
         }
-        unpacked.deleteRecursively()
+        old.deleteRecursively()
     }
 
     // ───────────────────────── утилиты ─────────────────────────

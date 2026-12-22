@@ -57,9 +57,9 @@ fun contentTests() {
     println("── Контент (настоящие ассеты) ──")
     val c = Content.load(newCtx())
     check("контент загружается без ошибок", c.loadErrors.isEmpty(), c.loadErrors.toString())
-    check("15 курсов", c.courses.size == 15, "${c.courses.size}")
+    check("17 курсов", c.courses.size == 17, "${c.courses.size}")
     check("этап 3 собран из 33 букв", c.course("s3")?.lessons?.size == 33, "${c.course("s3")?.lessons?.size}")
-    check("всего 120 уроков, id уникальны", c.lessons.size == 120 && c.courses.sumOf { it.lessons.size } == 120, "${c.lessons.size}")
+    check("всего 134 урока, id уникальны", c.lessons.size == 134 && c.courses.sumOf { it.lessons.size } == 134, "${c.lessons.size}")
     check("66 схем букв (33 строчных + 33 заглавных)", c.glyphs.size == 66, "${c.glyphs.size}")
     val missing = c.lessons.values.flatMap { l -> l.blocks.filter { it.t == "glyph" && c.glyphs[it.g] == null }.map { "${l.id}:${it.g}" } }
     check("все блоки glyph ссылаются на существующие схемы", missing.isEmpty(), missing.toString())

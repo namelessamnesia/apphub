@@ -27,7 +27,7 @@ fun timerTests() {
     check("минуты занятий попадают на диск", onDisk == sec(), "диск $onDisk, память ${sec()}")
 
     // записи
-    val e = entry("c1", photo = "c1.jpg")
+    val e = entry("c1", photo = "c1.jpg").copy(kind = "TEXT")
     check("Entry.copy меняет только нужное поле", e.copy(fav = true).let { it.fav && it.id == e.id && it.photo == e.photo })
     File(vm.photosDir, "c1.jpg").writeText("x"); File(vm.photosDir, "o_c1.jpg").writeText("x")
     vm.addEntry(e, true)

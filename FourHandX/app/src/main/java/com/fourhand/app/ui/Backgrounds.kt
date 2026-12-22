@@ -96,6 +96,8 @@ object BgStore {
             .filter { it.name.startsWith("bg-") && it.name.endsWith(".jpg") }
             .sortedBy { it.name }.map { "u:${it.name}" }
 
+    @Synchronized fun clearCache() = cache.clear()
+
     @Synchronized fun cached(src: String, maxPx: Int): ImageBitmap? = cache["$src@$maxPx"]
 
     fun load(c: Context, src: String, maxPx: Int): ImageBitmap? {

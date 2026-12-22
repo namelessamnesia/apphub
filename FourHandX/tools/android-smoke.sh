@@ -9,4 +9,4 @@ for screen in today round trace sheet themes dark; do
     adb exec-out run-as com.fourhand.app cat "files/$screen.png" >"screens/$screen.png"
   fi
 done
-grep -Fq 'OK (1 test)' screens/tests.txt
+grep -Fq 'OK (3 tests)' screens/tests.txt

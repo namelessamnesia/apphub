@@ -11,7 +11,7 @@ FONTS_LAT = {"fondamento", "italianno", "pinyon", "tangerine", "allura", "mrdeha
 DRILLS = {"lines_vertical", "lines_slanted", "lines_horizontal", "waves", "arcs", "circles", "ovals", "loops", "spiral", "zigzag", "ladder", "chain"}
 PENS = {"fine", "broad30", "broad45", "pointed", "brush"}
 DEFECTS = {"slant", "height", "baseline", "spacing", "size"}
-STYLES = {"italic", "foundational", "copperplate", "spencerian", "gothic", "brush"}
+STYLES = {"italic", "foundational", "copperplate", "spencerian", "gothic", "brush", "cyrillic"}
 NEED_TEXT = {"WORDS", "SENTENCES", "TEXT", "SPEED", "GLYPH"}
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅❌]")
 LETTERS = list("абвгдеёжзийклмнопрстуфхцчшщъыьэюя")
@@ -174,5 +174,5 @@ else:
 
 for m in warnings: print("предупреждение:", m)
 for m in errors: print("ОШИБКА:", m)
-print(f"курсов: {len(files)}, уроков: {len(ids)}, ошибок: {len(errors)}, предупреждений: {len(warnings)}")
+print(f"курсов: {len(files)}, уроков с алфавитом: {len(ids) + len(LETTERS)}, ошибок: {len(errors)}, предупреждений: {len(warnings)}")
 sys.exit(1 if errors else 0)

@@ -31,6 +31,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Check lesson data
         run: python3 tools/validate_content.py
       - name: Reuse the personal debug certificate from the original archive
@@ -59,8 +60,6 @@ jobs:
           name: Fourhand-X-Android
           path: FourHandX/Fourhand-X.apk*
           if-no-files-found: error
-      - name: Check progress, timers and navigation
-        run: bash tools/check_data.sh
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -81,3 +80,20 @@ jobs:
           name: Fourhand-X-screens
           path: FourHandX/screens/
           if-no-files-found: ignore
+
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: /FourHandX/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Check progress, timers and navigation
+        working-directory: FourHandX
+        run: bash tools/check_data.sh

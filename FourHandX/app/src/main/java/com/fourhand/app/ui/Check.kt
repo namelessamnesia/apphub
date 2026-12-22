@@ -23,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -68,7 +70,7 @@ private val PAPER_LABELS = listOf("В линейку", "В клетку", "Чи�
 
 private fun paperOf(i: Int) = Paper.values()[i.coerceIn(0, Paper.values().size - 1)]
 
-private enum class Step { SOURCE, CROP, WORKING, RESULT }
+private enum class Step { SOURCE, LOADING, CROP, WORKING, RESULT, SAVING }
 
 @Composable
 fun CheckScreen(vm: AppViewModel) {
@@ -91,29 +93,47 @@ fun CheckScreen(vm: AppViewModel) {
     val self = remember { mutableStateListOf<Int>().also { l -> repeat(req.selfcheck.size) { l.add(req.initialSelf.getOrNull(it) ?: -1) } } }
     var saved by remember { mutableStateOf(false) }
 
-    fun setBitmap(b: Bitmap?) {
-        if (b == null) { failMsg = "Не удалось открыть снимок. Попробуйте другой файл."; return }
+    val scope = rememberCoroutineScope()
+    val photoFile = remember { File(vm.tmpDir, "camera.jpg") }
+    val fullPage = listOf(Offset.Zero, Offset(1f, 0f), Offset(1f, 1f), Offset(0f, 1f))
+    fun importImage(uri: Uri, camera: Boolean = false) {
+        step = Step.LOADING
         failMsg = null
-        bitmap = b
-        original = b
+        bitmap = null
+        original = null
+        flat = null
+        result = null
         corners.clear()
-        val g = PhotoPipeline.toGray(b)
-        val det = if (prof.autoProcess) Imaging.detectPage(g) else null
-        if (det != null) {
-            for (p in det) corners.add(Offset(p.x / g.w, p.y / g.h)); autoNote = "Лист найден автоматически — проверьте рамку."
-        } else {
-            for ((x, y) in listOf(0.03f to 0.03f, 0.97f to 0.03f, 0.97f to 0.97f, 0.03f to 0.97f)) corners.add(Offset(x, y))
-            autoNote = if (prof.autoProcess) "Лист автоматически не выделился — потяните углы по краям листа." else ""
+        scope.launch {
+            val b = withContext(Dispatchers.IO) {
+                try { PhotoPipeline.load(ctx, uri, if (prof.analysisMode == 0) 1280 else 1800) }
+                finally { if (camera) photoFile.delete() }
+            }
+            if (b == null || min(b.width, b.height) < 64) {
+                failMsg = "Не удалось прочитать снимок или он слишком мал. Выберите другой файл."
+                step = Step.SOURCE
+                return@launch
+            }
+            val page = if (!prof.autoProcess) null else withContext(Dispatchers.Default) {
+                runCatching {
+                    val g = PhotoPipeline.toGray(b)
+                    Imaging.detectPage(g)?.map { Offset((it.x / g.w).coerceIn(0f,1f), (it.y / g.h).coerceIn(0f,1f)) }
+                }.getOrNull()?.takeIf { validCorners(it) }
+            }
+            bitmap = b
+            if (prof.keepOriginals) original = b
+            corners.addAll(page ?: fullPage)
+            autoNote = if (page != null) "Лист найден автоматически. Проверьте границы."
+                else "Выделите область письма, потянув за углы."
+            step = if (!prof.manualArea && page != null) Step.WORKING else Step.CROP
         }
-        if (!prof.manualArea && det != null) step = Step.WORKING else step = Step.CROP
     }
 
-    val photoFile = remember { File(vm.tmpDir, "camera.jpg") }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) setBitmap(PhotoPipeline.load(ctx, Uri.fromFile(photoFile)))
+        if (ok) importImage(Uri.fromFile(photoFile), true) else photoFile.delete()
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) setBitmap(PhotoPipeline.load(ctx, uri))
+        if (uri != null) importImage(uri)
     }
 
     // запуск анализа
@@ -131,11 +151,9 @@ fun CheckScreen(vm: AppViewModel) {
         val out = withContext(Dispatchers.Default) {
             try {
                 var g = PhotoPipeline.toGray(b)
-                val full = cs.size == 4 && cs.all { it.x in 0.0f..1.0f }
-                val isDefault = cs.size == 4 && cs[0].x <= 0.031f && cs[0].y <= 0.031f && cs[2].x >= 0.969f && cs[2].y >= 0.969f
-                if (full && !isDefault) {
-                    val pts = Array(4) { Pt(cs[it].x * g.w, cs[it].y * g.h) }
-                    Imaging.warp(g, pts, if (prof.analysisMode == 0) 1100 else 1600)?.let { g = it }
+                if (cs != fullPage) {
+                    val pts = Array(4) { Pt(cs[it].x * (g.w - 1), cs[it].y * (g.h - 1)) }
+                    g = requireNotNull(Imaging.warp(g, pts, if (prof.analysisMode == 0) 1100 else 1600))
                 }
                 if (prof.analysisMode == 0) g = Imaging.limitSide(g, 1000)
                 Analyzer.analyze(g, spec)
@@ -145,7 +163,9 @@ fun CheckScreen(vm: AppViewModel) {
         else { result = out; flat = out.flat; step = Step.RESULT }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
         BackHeader("Проверка по фото", onBack = { vm.back() })
         Txt(req.title, 14, C.muted)
         Spacer(Modifier.height(12.dp))
@@ -174,11 +194,10 @@ fun CheckScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Снять на камеру") {
                     photoFile.parentFile?.mkdirs()
-                    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", photoFile)
-                    try { takePicture.launch(uri) } catch (e: Exception) { failMsg = "Камера недоступна. Выберите снимок из галереи." }
+                    try { takePicture.launch(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", photoFile)) } catch (e: Exception) { failMsg = "Камера недоступна. Выберите снимок из галереи." }
                 }
                 Spacer(Modifier.height(10.dp))
-                SecondaryButton("Выбрать из галереи") { pick.launch("image/*") }
+                SecondaryButton("Выбрать из галереи") { runCatching { pick.launch("image/*") }.onFailure { failMsg = "Галерея недоступна." } }
                 Spacer(Modifier.height(10.dp))
                 SecondaryButton("Обойтись без проверки") { vm.back() }
             }
@@ -198,49 +217,61 @@ fun CheckScreen(vm: AppViewModel) {
                             val r = corners.toList(); corners.clear(); corners.addAll(listOf(r[3], r[0], r[1], r[2]))
                         } }
                         Box(Modifier.weight(1f)) { SecondaryButton("Весь снимок") {
-                            corners.clear(); corners.addAll(listOf(Offset(0.03f, 0.03f), Offset(0.97f, 0.03f), Offset(0.97f, 0.97f), Offset(0.03f, 0.97f)))
+                            corners.clear(); corners.addAll(fullPage)
                         } }
                     }
                     Spacer(Modifier.height(10.dp))
-                    PrimaryButton("Анализировать") { step = Step.WORKING }
+                    val valid = validCorners(corners)
+                    if (!valid) Txt("Расправьте рамку. Её края не должны пересекаться.", 14, C.bad)
+                    PrimaryButton("Анализировать", enabled = valid) { step = Step.WORKING }
                     Spacer(Modifier.height(10.dp))
                     SecondaryButton("Другой снимок") { step = Step.SOURCE }
                 }
             }
 
-            Step.WORKING -> {
+            Step.WORKING, Step.LOADING, Step.SAVING -> {
                 Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = C.accent)
                         Spacer(Modifier.height(16.dp))
-                        Txt("Анализ на устройстве…", 15, C.muted)
+                        Txt(if (step == Step.LOADING) "Подготовка снимка…" else if (step == Step.SAVING) "Сохранение…" else "Анализ на устройстве…", 15, C.muted)
                     }
                 }
             }
 
             Step.RESULT -> {
                 val a = result
+                failMsg?.let { Txt(it, 14, C.bad) }
                 if (a != null) ResultView(vm, a, req.title, req.selfcheck, self, saved,
                     onRetake = { saved = false; step = Step.SOURCE },
                     onSave = { complete ->
-                        val scores = LinkedHashMap<String, Int>()
-                        for (m in a.metrics) if (m.score != null) scores[m.metric.name] = m.score
-                        val id = UUID.randomUUID().toString().take(12)
-                        var photo = ""
-                        val fl = flat
-                        if (fl != null && !a.blocked) {
-                            photo = "$id.jpg"
-                            try {
-                                PhotoPipeline.saveJpeg(PhotoPipeline.toBitmap(fl), File(vm.photosDir, photo), 80)
-                                val o = original
-                                if (prof.keepOriginals && o != null) PhotoPipeline.saveJpeg(o, File(vm.photosDir, "o_$photo"), 85)
-                            } catch (e: Exception) { photo = "" }
+                        if (step == Step.RESULT && !saved) {
+                            step = Step.SAVING
+                            val id = UUID.randomUUID().toString().take(12)
+                            val scores = a.metrics.mapNotNull { m -> m.score?.let { m.metric.name to it } }.toMap()
+                            val fl = flat
+                            val keep = original
+                            val answers = self.filter { it >= 0 }
+                            scope.launch {
+                                var photo = ""
+                                if (fl != null && !a.blocked) {
+                                    val written = withContext(Dispatchers.IO) {
+                                        val image = File(vm.photosDir, "$id.jpg")
+                                        val source = File(vm.photosDir, "o_$id.jpg")
+                                        runCatching {
+                                            PhotoPipeline.saveJpeg(PhotoPipeline.toBitmap(fl), image, 80)
+                                            if (keep != null) PhotoPipeline.saveJpeg(keep, source, 85)
+                                        }.onFailure { image.delete(); source.delete() }.isSuccess
+                                    }
+                                    if (written) photo = "$id.jpg"
+                                    else failMsg = "Сохранены только результаты. Снимок записать не удалось."
+                                }
+                                vm.addEntry(Entry(id, System.currentTimeMillis(), req.lessonId, req.kind,
+                                    if (a.blocked) 0 else 1, req.timeSec, scores, answers, photo, req.text.take(700)), complete)
+                                saved = true
+                                step = Step.RESULT
+                            }
                         }
-                        vm.addEntry(
-                            Entry(id, System.currentTimeMillis(), req.lessonId, req.kind, if (a.blocked) 0 else 1, req.timeSec, scores, self.filter { it >= 0 }, photo, "", false),
-                            complete,
-                        )
-                        saved = true
                     },
                     onDone = { vm.back() },
                 )
@@ -304,7 +335,14 @@ private fun ResultView(
         Spacer(Modifier.height(12.dp))
         PrimaryButton("Переснять", onClick = onRetake)
         Spacer(Modifier.height(10.dp))
-        SecondaryButton("Оценить самому и засчитать") { onSave(true); onDone() }
+        if (saved) PrimaryButton("Готово", onClick = onDone)
+        else {
+            selfQ.forEachIndexed { i, q ->
+                Txt(q, 14, modifier = Modifier.padding(vertical = 8.dp))
+                Chips(listOf("Нет", "Частично", "Да"), self[i]) { self[i] = it }
+            }
+            SecondaryButton("Засчитать без фото") { onSave(true) }
+        }
         return
     }
     val fl = a.flat
@@ -330,9 +368,16 @@ private fun ResultView(
             if (a.metrics.isEmpty()) Txt("По этому снимку ни один показатель оценить уверенно не удалось.", 14, C.muted)
             for (m in a.metrics) {
                 val conf = if (m.score != null && m.confidence < 0.5f) " (мало данных — оценка ориентировочная)" else ""
-                MetricBar(m.metric.label, m.score, m.comment + conf)
+                MetricBar(m.metric.label, m.score, listOf(m.value, m.comment + conf).filter { it.isNotBlank() && it != "—" }.joinToString(" • "))
             }
         }
+    }
+    val weakest = a.metrics.filter { (it.score ?: 100) < 75 && it.confidence >= .5f }.minByOrNull { it.score ?: 100 }
+    val drill = weakest?.let { m -> com.fourhand.app.drills.firstOrNull { m.metric.name in it.metrics } }
+    if (drill != null) {
+        Section("Что изменить в следующей строке")
+        Txt(drill.fix, 16, C.accent)
+        SampleText(drill.row, drill.font, 26, Modifier.fillMaxWidth())
     }
     if (a.notes.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
@@ -365,5 +410,16 @@ private fun ResultView(
         Txt("Сохранено в «Мой почерк».", 14, C.good)
         Spacer(Modifier.height(10.dp))
         PrimaryButton("Готово", onClick = onDone)
+    }
+}
+
+
+private fun validCorners(c: List<Offset>): Boolean {
+    if (c.size != 4) return false
+    return c.indices.all { i ->
+        val a = c[i]
+        val b = c[(i + 1) % 4]
+        val d = c[(i + 2) % 4]
+        (b.x - a.x)*(d.y - b.y) - (b.y - a.y)*(d.x - b.x) > .008f
     }
 }

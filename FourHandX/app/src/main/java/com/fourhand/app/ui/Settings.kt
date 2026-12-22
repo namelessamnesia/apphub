@@ -54,7 +54,16 @@ fun SettingsScreen(vm: AppViewModel) {
     var confirmReset by remember { mutableStateOf(false) }
     var confirmPhotos by remember { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
-    var storage by remember { mutableStateOf(vm.archiveBytes()) }
+    var busy by remember { mutableStateOf(false) }
+    var storage by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(state.snap.entries, busy) {
+        if (!busy) storage = withContext(Dispatchers.IO) { vm.archiveBytes() }
+    }
+    if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+        androidx.compose.material3.Surface(shape = RoundedCornerShape(20.dp)) {
+            Txt("Перенос данных…", 16, modifier = Modifier.padding(24.dp))
+        }
+    }
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
@@ -64,11 +73,12 @@ fun SettingsScreen(vm: AppViewModel) {
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
+            busy = true
             msg = try {
-                val json = vm.snapshotJson()
-                withContext(Dispatchers.IO) { requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "Файл недоступен" }.use { BackupManager.create(ctx, json, state.snap.secLog, it) } }
+                withContext(Dispatchers.IO) { val json = vm.snapshotJson()
+                    requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "Файл недоступен" }.use { BackupManager.create(ctx, json, state.snap.secLog, it) } }
                 "Копия сохранена."
-            } catch (e: Exception) { "Не удалось сохранить копию: ${e.message}" }
+            } catch (e: Exception) { "Не удалось сохранить копию: ${e.message}" } finally { busy = false }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) pendingRestore = uri }
@@ -197,15 +207,15 @@ fun SettingsScreen(vm: AppViewModel) {
         Confirm("Заменить данные копией?", "Текущий прогресс, фото и фоны будут заменены содержимым файла.", "Заменить", onOk = {
             pendingRestore = null
             scope.launch {
+                busy = true
                 msg = try {
                     withContext(Dispatchers.IO) {
                         val (r, tmp) = ctx.contentResolver.openInputStream(uri)!!.use { BackupManager.read(ctx, it) }
-                        withContext(Dispatchers.Main) { vm.restore(r.progressJson) }
-                        BackupManager.applyFiles(ctx, tmp)
+                        BackupManager.applyFiles(ctx, tmp) { vm.restore(r.progressJson) }
+                        BgStore.clearCache()
                     }
-                    storage = vm.archiveBytes()
                     "Данные восстановлены."
-                } catch (e: Exception) { "Не удалось восстановить: ${e.message}. Текущие данные не изменены." }
+                } catch (e: Exception) { "Не удалось восстановить: ${e.message}" } finally { busy = false }
             }
         }, onCancel = { pendingRestore = null })
     }

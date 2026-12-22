@@ -22,15 +22,15 @@ object PhotoPipeline {
         while (longest / sample > maxSide * 2) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val raw = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        val rot = ctx.contentResolver.openInputStream(uri)?.use {
+        val rot = runCatching { ctx.contentResolver.openInputStream(uri)?.use {
             when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90f
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180f
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270f
                 else -> 0f
             }
-        } ?: 0f
-        if (raw == null) null else fit(rotate(raw, rot), maxSide)
+        } }.getOrNull() ?: 0f
+        if (raw == null) null else rotate(fit(raw, maxSide), rot)
     } catch (e: Throwable) { null }
 
     fun rotate(b: Bitmap, deg: Float): Bitmap {
@@ -60,7 +60,7 @@ object PhotoPipeline {
 
     fun saveJpeg(b: Bitmap, f: File, quality: Int = 85) {
         f.parentFile?.mkdirs()
-        f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+        f.outputStream().use { check(b.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
     }
 
     fun decodeFile(f: File, maxSide: Int = 1200): Bitmap? = try {
