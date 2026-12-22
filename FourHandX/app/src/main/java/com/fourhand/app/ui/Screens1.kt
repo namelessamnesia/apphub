@@ -25,6 +25,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,26 +53,28 @@ import com.fourhand.app.weakMetrics
 fun OnboardScreen(vm: AppViewModel) {
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf("") }
+    BackHandler(enabled = step > 0) { step-- }
     var level by remember { mutableStateOf(0) }
     var check by remember { mutableStateOf(2) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(24.dp))
-        PenLogo(88.dp)
+        PenLogo(68.dp)
+        if (step == 0) SampleText("Искусство письма", "marck", 32, color = C.accent)
         Spacer(Modifier.height(16.dp))
         Txt("Fourhand X", 32, weight = FontWeight.Light)
-        Txt("Учебник почерка, который работает без интернета", 14, C.muted, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Txt("Почерк и каллиграфия • офлайн", 14, C.muted, align = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(24.dp))
         Txt("Шаг ${step + 1} из 3", 12, C.muted, modifier = Modifier.padding(bottom = 8.dp))
         when (step) {
             0 -> Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp)) {
                 Column(Modifier.padding(20.dp)) {
-                    Txt("Как это устроено", 18, weight = FontWeight.SemiBold)
+                    Txt("Первая тренировка", 18, weight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Bullets(listOf(
-                        "Вы пишете на настоящей бумаге, приложение объясняет, показывает порядок штрихов и задаёт упражнения.",
-                        "Фото страницы можно загрузить для проверки, но это необязательно: все уроки проходятся и без камеры.",
-                        "Анализ идёт прямо на телефоне. Ни сервера, ни регистрации, ни отправки фото.",
-                        "Если приложение не уверено в оценке — оно так и скажет, а не придумает цифру.",
+                        "Начните с 5 минут на бумаге. Пройдите путь от разминки до целой строки.",
+                        "Обводите буквы пальцем или стилусом. Свой текст можно распечатать как пропись.",
+                        "Для проверки на бумаге можно добавить фото или оценить работу самостоятельно.",
+                        "Фотографии анализируются на устройстве.",
                     ), 14)
                 }
             }
@@ -78,7 +82,7 @@ fun OnboardScreen(vm: AppViewModel) {
                 Column(Modifier.padding(20.dp)) {
                     Txt("Как вас зовут? (необязательно)", 15)
                     Box(Modifier.padding(top = 8.dp, bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        .background(C.text.copy(alpha = 0.07f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
                         if (name.isEmpty()) Txt("Например, Анна", 18, C.muted)
                         BasicTextField(name, { name = it.take(30) }, singleLine = true,
                             textStyle = TextStyle(color = C.text, fontSize = 18.sp), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth())
@@ -115,8 +119,8 @@ fun OnboardScreen(vm: AppViewModel) {
 @Composable
 fun ChoiceCard(text: String, selected: Boolean, onClick: () -> Unit) {
     Glass(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(18.dp),
-        tint = if (selected) C.accent.copy(alpha = 0.4f) else C.glass, onClick = onClick) {
-        Txt(text, 15, modifier = Modifier.padding(14.dp))
+        tint = if (selected) C.accent.copy(alpha = 0.15f) else C.glass, onClick = onClick) {
+        Txt(if (selected) "✓  $text" else text, 15, if (selected) C.accent else C.text, modifier = Modifier.padding(14.dp))
     }
 }
 
@@ -126,30 +130,14 @@ fun HomeScreen(vm: AppViewModel) {
     val snap = state.snap
     val content = state.content ?: return
     val today = todayEpoch()
-    val minToday = secInRange(snap, today, today) / 60
     val week = secInRange(snap, today - 6, today) / 60
-    val streak = streakOf(snap, today)
     val total = content.lessons.size
     val cur = currentLesson(content, snap)
-    val weak = weakMetrics(snap, 2)
+    val weak = if (snap.profile.repeatWeak) weakMetrics(snap, 2) else emptyList()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PenLogo(44.dp)
-            Spacer(Modifier.padding(6.dp))
-            Column {
-                Txt(if (snap.profile.name.isBlank()) "Здравствуйте!" else "Здравствуйте, ${snap.profile.name}!", 20, weight = FontWeight.SemiBold)
-                Txt("10–15 минут письма в день дают больше, чем час раз в неделю", 12, C.muted)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        StatStrip(
-            Triple("$minToday", "мин сегодня", minToday / 15f),
-            Triple("$streak", "дней подряд", streak / 7f),
-            Triple("${snap.completed.size}/$total", "уроков", if (total == 0) 0f else snap.completed.size.toFloat() / total),
-        )
-        Spacer(Modifier.height(16.dp))
+        PracticeHeader(vm, snap, today)
         if (cur != null) {
-            Section("Продолжить")
+            Section("Курс • ${snap.completed.size} из $total уроков")
             Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), tint = C.accent.copy(alpha = 0.25f), onClick = { vm.openLesson(cur.id) }) {
                 Column(Modifier.padding(20.dp)) {
                     val curCourse = content.course(cur.courseId)
@@ -178,7 +166,7 @@ fun HomeScreen(vm: AppViewModel) {
             }
             Txt("Это ориентир по геометрии письма, а не приговор: проверьте глазами.", 12, C.muted)
         }
-        Section("Быстрый старт")
+        Section("Ещё в мастерской")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { SecondaryButton("Свободная практика") { vm.go(Screen.FREE) } }
             Box(Modifier.weight(1f)) { SecondaryButton("Игры") { vm.go(Screen.PRACTICE) } }
@@ -193,11 +181,24 @@ fun LearnScreen(vm: AppViewModel) {
     val state by vm.state.collectAsState()
     val snap = state.snap
     val content = state.content ?: return
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
     val list = if (tab == 0) content.writing() else content.calligraphy()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Txt("Уроки", 26, weight = FontWeight.Light)
         Spacer(Modifier.height(10.dp))
+        WritingField(query, "Найти букву, урок или стиль", true) { query = it.take(70) }
+        Spacer(Modifier.height(8.dp))
+        if (query.isNotBlank()) {
+            val q = query.trim().lowercase()
+            val hits = content.lessons.values.filter { l ->
+                if (q.length == 1) l.courseId == "s3" && q in letterTileLabel(l).lowercase()
+                else listOf(l.title, l.subtitle, content.course(l.courseId)?.title.orEmpty()).any { q in it.lowercase() }
+            }
+            SecondaryButton("Очистить поиск • найдено ${hits.size}") { query = "" }
+            for (lesson in hits) ListCard(lesson.title, content.course(lesson.courseId)?.title, if (lesson.id in snap.completed) "✓" else "→") { vm.openLesson(lesson.id) }
+            return@Column
+        }
         Chips(listOf("Письмо", "Каллиграфия"), tab) { tab = it }
         Spacer(Modifier.height(8.dp))
         if (tab == 1) Txt("Каллиграфия — отдельный путь: свои перья и приёмы. Лучше после этапов 1–3 основного курса.", 12, C.muted)

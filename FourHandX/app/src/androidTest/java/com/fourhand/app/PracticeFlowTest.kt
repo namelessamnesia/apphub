@@ -1,0 +1,72 @@
+package com.fourhand.app
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class PracticeFlowTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private fun click(text: String) {
+        app.onNodeWithText(text).performScrollTo().performClick()
+    }
+
+    private fun capture(name: String) {
+        app.waitForIdle()
+        val i = InstrumentationRegistry.getInstrumentation()
+        i.waitForIdleSync()
+        val shot = requireNotNull(i.uiAutomation.takeScreenshot())
+        File(i.targetContext.filesDir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shot.recycle()
+    }
+
+    @Test fun trainingAndWriting() {
+        app.waitUntil(15000) { app.onAllNodesWithText("Дальше").fetchSemanticsNodes().isNotEmpty() }
+        click("Дальше")
+        click("Дальше")
+        click("Начать")
+        app.onNodeWithText("Выбрать и начать").assertExists()
+        capture("today")
+        click("Выбрать и начать")
+        click("5 мин")
+        click("Начать • 5 мин")
+        click("Запустить таймер")
+        click("Пауза")
+        click("Дальше • Элемент")
+        capture("round")
+        click("Дальше • В словах")
+        click("Дальше • В строке")
+        click("К самопроверке")
+        click("Частично")
+        click("Записать в журнал")
+        click("На главную")
+        click("Обводка")
+        app.onNodeWithContentDescription("Поле для буквы ", substring = true)
+            .performTouchInput { swipe(centerLeft, centerRight, 500) }
+        app.waitUntil(15000) { app.onAllNodesWithText("Покрыто образца").fetchSemanticsNodes().isNotEmpty() }
+        capture("trace")
+        click("Отменить")
+        app.onNodeWithText("Покрыто образца").assertDoesNotExist()
+        app.onNodeWithText("←").performClick()
+        click("Пропись PDF")
+        app.onNodeWithText("Сохранить PDF").assertExists()
+        capture("sheet")
+        app.onNodeWithText("←").performClick()
+        app.onNodeWithText("Журнал").performClick()
+        click("Архив")
+        app.onNodeWithText("Высота букв").assertExists()
+        app.onNodeWithText("Ещё").performClick()
+        click("Лагуна")
+        app.onNodeWithText("Тема • Лагуна").performScrollTo().assertExists()
+        capture("themes")
+        app.onNodeWithText("Сегодня").performClick()
+        capture("dark")
+    }
+}

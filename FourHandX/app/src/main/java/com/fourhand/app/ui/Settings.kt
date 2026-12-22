@@ -39,6 +39,7 @@ import com.fourhand.app.AppViewModel
 import com.fourhand.app.backup.BackupManager
 import com.fourhand.app.notify.Reminder
 import com.fourhand.app.todayEpoch
+import com.fourhand.app.durations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,13 +57,16 @@ fun SettingsScreen(vm: AppViewModel) {
     var storage by remember { mutableStateOf(vm.archiveBytes()) }
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) msg = "Уведомления запрещены для приложения в системе — напоминания показываться не будут."
+        if (!granted) {
+            vm.setProfile { it.copy(reminderOn = false) }
+            msg = "Разрешите уведомления в настройках Android, чтобы получать напоминания."
+        }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
             msg = try {
                 val json = vm.snapshotJson()
-                withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { BackupManager.create(ctx, json, emptyMap(), it) } }
+                withContext(Dispatchers.IO) { requireNotNull(ctx.contentResolver.openOutputStream(uri)) { "Файл недоступен" }.use { BackupManager.create(ctx, json, state.snap.secLog, it) } }
                 "Копия сохранена."
             } catch (e: Exception) { "Не удалось сохранить копию: ${e.message}" }
         }
@@ -77,6 +81,42 @@ fun SettingsScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Txt("Настройки", 26, weight = FontWeight.Light)
+
+        Section("Внешний вид")
+        Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Txt("Тема • " + C.palette.name, 16, weight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                Palettes.all.indices.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (i in row) {
+                            val pal = Palettes.all[i]
+                            val selected = p.theme == i
+                            val shape = RoundedCornerShape(15.dp)
+                            Column(Modifier.weight(1f).clip(shape).background(pal.bg1)
+                                .border(if (selected) 2.dp else 1.dp, if (selected) C.accent else C.text.copy(alpha=.12f), shape)
+                                .clickable { vm.setProfile { it.copy(theme = i) } }.padding(12.dp)) {
+                                SampleText("Аа  Бб", "marck", 23, color = pal.accent)
+                                Txt((if (selected) "✓ " else "") + pal.name, 13, pal.text)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ChoiceRow("Затемнение фона", null, listOf("Слабое", "Среднее", "Сильное"), p.bgDim) { v -> vm.setProfile { it.copy(bgDim = v) } }
+                ChoiceRow("Размер текста", null, listOf("Мелкий", "Обычный", "Крупный"), p.textScale) { v -> vm.setProfile { it.copy(textScale = v) } }
+                ToggleRow("Анимация порядка штрихов", null, p.anim) { v -> vm.setProfile { it.copy(anim = v) } }
+                Txt("Фон", 15, modifier = Modifier.padding(top = 8.dp))
+                val items = listOf("" to "Без картинки") + BgStore.builtins(ctx).map { it.id to it.name } + BgStore.customs(ctx).mapIndexed { i, id -> id to "Моё фото ${i + 1}" }
+                for ((id, name) in items) {
+                    Glass(Modifier.fillMaxWidth().padding(vertical = 3.dp), shape = RoundedCornerShape(14.dp), tint = if (p.bg == id) C.accent.copy(alpha = 0.4f) else C.glass,
+                        onClick = { vm.setProfile { it.copy(bg = id) } }) { Txt(name, 14, modifier = Modifier.padding(12.dp)) }
+                }
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton("Добавить своё фото как фон") { bgLauncher.launch("image/*") }
+                if (p.bg.startsWith("u:")) { Spacer(Modifier.height(8.dp)); SecondaryButton("Удалить выбранный фон") { BgStore.deleteCustom(ctx, p.bg); vm.setProfile { it.copy(bg = "") } } }
+            }
+        }
 
         Section("Проверка по фото")
         Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
@@ -93,36 +133,10 @@ fun SettingsScreen(vm: AppViewModel) {
         Section("Обучение")
         Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(16.dp)) {
-                ToggleRow("Повторять слабое", "Предлагать уроки на показатели, которые по фото просели", p.repeatWeak) { v -> vm.setProfile { it.copy(repeatWeak = v) } }
+                ChoiceRow("Цель в день", "Продолжительность новой тренировки", durations.map { "$it мин" }, durations.indexOf(p.sessionMin)) { v -> vm.setProfile { it.copy(sessionMin = durations[v]) } }
+                ChoiceRow("Сложность", "Влияет на последнее задание и допуск при обводке", listOf("Легче", "Обычно", "Строже"), p.difficulty) { v -> vm.setProfile { it.copy(difficulty = v) } }
+                ToggleRow("Повторять слабое", "Учитывать самопроверки и показатели по фото в плане дня", p.repeatWeak) { v -> vm.setProfile { it.copy(repeatWeak = v) } }
                 ChoiceRow("Наклон схем букв", "Угол при показе порядка штрихов", listOf("0°", "10°", "20°", "30°"), listOf(0, 10, 20, 30).indexOf(p.slant).coerceAtLeast(0)) { v -> vm.setProfile { it.copy(slant = listOf(0, 10, 20, 30)[v]) } }
-            }
-        }
-
-        Section("Внешний вид")
-        Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Txt("Тема", 15)
-                Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Palettes.all.forEachIndexed { i, pal ->
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(pal.accent)
-                            .border(if (i == p.theme) 3.dp else 1.dp, if (i == p.theme) Color.White else Color.White.copy(alpha = 0.3f), CircleShape)
-                            .clickable { vm.setProfile { it.copy(theme = i) } })
-                    }
-                }
-                Txt(Palettes.all[p.theme.coerceIn(0, Palettes.all.size - 1)].name, 12, C.muted)
-                Spacer(Modifier.height(10.dp))
-                ChoiceRow("Затемнение фона", null, listOf("Слабое", "Среднее", "Сильное"), p.bgDim) { v -> vm.setProfile { it.copy(bgDim = v) } }
-                ChoiceRow("Размер текста", null, listOf("Мелкий", "Обычный", "Крупный"), p.textScale) { v -> vm.setProfile { it.copy(textScale = v) } }
-                ToggleRow("Анимация порядка штрихов", null, p.anim) { v -> vm.setProfile { it.copy(anim = v) } }
-                Txt("Фон", 15, modifier = Modifier.padding(top = 8.dp))
-                val items = listOf("" to "Без картинки") + BgStore.builtins(ctx).map { it.id to it.name } + BgStore.customs(ctx).mapIndexed { i, id -> id to "Моё фото ${i + 1}" }
-                for ((id, name) in items) {
-                    Glass(Modifier.fillMaxWidth().padding(vertical = 3.dp), shape = RoundedCornerShape(14.dp), tint = if (p.bg == id) C.accent.copy(alpha = 0.4f) else C.glass,
-                        onClick = { vm.setProfile { it.copy(bg = id) } }) { Txt(name, 14, modifier = Modifier.padding(12.dp)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton("Добавить своё фото как фон") { bgLauncher.launch("image/*") }
-                if (p.bg.startsWith("u:")) { Spacer(Modifier.height(8.dp)); SecondaryButton("Удалить выбранный фон") { BgStore.deleteCustom(ctx, p.bg); vm.setProfile { it.copy(bg = "") } } }
             }
         }
 
@@ -145,7 +159,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Column(Modifier.padding(16.dp)) {
                 Txt("Фото работ: ${storage / 1024 / 1024} МБ из ${p.archiveMb} МБ", 14)
                 Spacer(Modifier.height(8.dp))
-                ChoiceRow("Лимит архива", "При превышении удаляются старые фото, не избранные", listOf("100", "300", "1000"), listOf(100, 300, 1000).indexOf(p.archiveMb).coerceAtLeast(1)) { v -> vm.setProfile { it.copy(archiveMb = listOf(100, 300, 1000)[v]) }; vm.trimArchive() }
+                ChoiceRow("Лимит архива", "При превышении удаляются старые фото, не избранные", listOf("100", "300", "1000"), listOf(100, 300, 1000).indexOf(p.archiveMb)) { v -> vm.setProfile { it.copy(archiveMb = listOf(100, 300, 1000)[v]) }; vm.trimArchive() }
                 SecondaryButton("Очистить временные файлы") { vm.clearTemp(); storage = vm.archiveBytes(); msg = "Временные файлы удалены." }
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton("Удалить все фото (оценки останутся)") { confirmPhotos = true }

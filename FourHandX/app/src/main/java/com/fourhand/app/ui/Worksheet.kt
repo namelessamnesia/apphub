@@ -103,7 +103,8 @@ private fun writeSheet(ctx: Context, uri: Uri, source: String, font: String, siz
     require(rows.isNotEmpty())
     val capacity = if (size > 25) 5 else 6
     val pages = rows.chunked(capacity)
-    PdfDocument().use { pdf ->
+    val pdf = PdfDocument()
+    try {
         pages.forEachIndexed { i, group ->
             val page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, i + 1).create())
             val c = page.canvas
@@ -138,6 +139,8 @@ private fun writeSheet(ctx: Context, uri: Uri, source: String, font: String, siz
             pdf.finishPage(page)
         }
         requireNotNull(ctx.contentResolver.openOutputStream(uri,"wt")).use { pdf.writeTo(it) }
+    } finally {
+        pdf.close()
     }
     return pages.size
 }

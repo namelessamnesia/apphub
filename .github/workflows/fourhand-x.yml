@@ -46,7 +46,7 @@ jobs:
               print("FOURHAND_LEGACY_DEBUG=" + password, file=env)
           PYTHON
       - name: Compile and test Android app
-        run: gradle assembleDebug testDebugUnitTest --console=plain --no-daemon
+        run: gradle assembleDebug testDebugUnitTest assembleDebugAndroidTest --console=plain --no-daemon
       - name: Check APK signature and package
         run: |
           tools="$ANDROID_HOME/build-tools/35.0.0"
@@ -61,3 +61,23 @@ jobs:
           if-no-files-found: error
       - name: Check progress, timers and navigation
         run: bash tools/check_data.sh
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise Fourhand X on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          working-directory: FourHandX
+          script: bash tools/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Fourhand-X-screens
+          path: FourHandX/screens/
+          if-no-files-found: ignore

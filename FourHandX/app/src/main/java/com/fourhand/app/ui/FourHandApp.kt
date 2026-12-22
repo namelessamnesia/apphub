@@ -1,6 +1,11 @@
 package com.fourhand.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
@@ -26,9 +31,20 @@ fun FourHandApp(vm: AppViewModel) {
     // тема, фон и размер текста применяются сразу при смене настроек
     C.palette = Palettes.all[p.theme.coerceIn(0, Palettes.all.size - 1)]
     C.bgSrc = p.bg
-    C.bgDim = listOf(0.35f, 0.55f, 0.75f)[p.bgDim.coerceIn(0, 2)]
+    C.bgDim = listOf(0.62f, 0.75f, 0.88f)[p.bgDim.coerceIn(0, 2)]
     C.scale = listOf(0.9f, 1f, 1.15f)[p.textScale.coerceIn(0, 2)]
 
+    val holder = rememberSaveableStateHolder()
+    val view = LocalView.current
+    val light = C.palette.light
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
+    }
     BackHandler(enabled = vm.canGoBack()) { vm.back() }
 
     AppBackground {
@@ -39,8 +55,9 @@ fun FourHandApp(vm: AppViewModel) {
         // imePadding: при targetSdk 35 окно не сжимается под клавиатуру само, поле ввода перекрывалось бы.
         // На вкладках нижний отступ даёт BottomNav, на остальных экранах — сам контент.
         Column(Modifier.fillMaxSize().imePadding()) {
-            if (state.saveFailed) Txt("Нет места для сохранения прогресса. Освободите память и повторите попытку.", 14, C.bad, modifier = Modifier.statusBarsPadding())
+            if (state.saveFailed) Txt("Не удалось сохранить прогресс. Освободите память и повторите попытку.", 14, C.bad, modifier = Modifier.statusBarsPadding())
             Box(Modifier.weight(1f).statusBarsPadding().then(if (screen in TABS) Modifier else Modifier.navigationBarsPadding())) {
+                holder.SaveableStateProvider(screen.name) {
                 when (screen) {
                     Screen.ONBOARD -> OnboardScreen(vm)
                     Screen.HOME -> HomeScreen(vm)
@@ -57,6 +74,7 @@ fun FourHandApp(vm: AppViewModel) {
                     Screen.MYHAND -> MyHandScreen(vm)
                     Screen.ENTRY -> EntryScreen(vm)
                     Screen.SETTINGS -> SettingsScreen(vm)
+                }
                 }
             }
             if (screen in TABS) BottomNav(screen) { vm.go(it) }

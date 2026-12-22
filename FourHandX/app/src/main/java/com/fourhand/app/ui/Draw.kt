@@ -117,7 +117,7 @@ fun GlyphView(g: Glyph, slantDeg: Float, animate: Boolean, modifier: Modifier = 
             val st = px(pl[0].x, pl[0].y)
             drawCircle(cGold, radius = 6.5f * sc, center = st)
             drawIntoCanvas { c ->
-                paint.color = Color.Black.toArgb(); paint.textSize = 8.5f * sc
+                paint.color = (if (C.palette.light) Color.White else Color.Black).toArgb(); paint.textSize = 8.5f * sc
                 c.nativeCanvas.drawText("${si + 1}", st.x, st.y + 3f * sc, paint)
             }
             if (!done) { val e = px(last.x, last.y); drawCircle(cGold, radius = 5f * sc, center = e) }

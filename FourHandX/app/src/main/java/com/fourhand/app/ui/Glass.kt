@@ -1,6 +1,15 @@
 package com.fourhand.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,15 +72,19 @@ object C {
     val muted get() = palette.muted
     val accent get() = palette.accent
     val gold get() = palette.gold
-    val good = Color(0xFF7BD389)
-    val bad = Color(0xFFFF8585)
-    val glass = Color.White.copy(alpha = 0.07f)
+    val good get() = if (palette.light) Color(0xFF176743) else Color(0xFF8AE49F)
+    val bad get() = if (palette.light) Color(0xFFAE342F) else Color(0xFFFF9999)
+    val glass get() = if (palette.light) Color.White.copy(alpha = .87f) else Color.White.copy(alpha = .065f)
+    val onAccent get() = if (accent.luminance() > .18f) Color(0xFF091412) else Color.White
 }
 
 @Composable
 fun FourHandTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = if (C.palette.light) lightColorScheme(
+            primary = C.accent, background = C.bg0, surface = C.bg1,
+            onSurface = C.text, onBackground = C.text,
+        ) else darkColorScheme(
             primary = C.accent, background = C.bg0, surface = C.bg1,
             onSurface = C.text, onBackground = C.text,
         ),
@@ -87,7 +100,7 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
         val bmp = img
         if (bmp != null) {
             Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            val d = C.bgDim
+            val d = if (C.palette.light) maxOf(.80f, C.bgDim) else maxOf(.61f, C.bgDim)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(C.bg0.copy(alpha = d), C.bg1.copy(alpha = minOf(1f, d + 0.2f))))))
         } else {
             Canvas(Modifier.fillMaxSize()) {
@@ -109,20 +122,16 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     tint: Color = C.glass,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var m = modifier
         .clip(shape)
-        .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = tint.alpha * 0.55f))))
-        .border(
-            1.dp,
-            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f))),
-            shape,
-        )
-    if (onClick != null) m = m.clickable(onClick = onClick)
+        .background(if (tint == C.glass) tint else tint.copy(alpha = tint.alpha.coerceAtMost(.15f)))
+        .border(1.dp, C.text.copy(alpha = .095f), shape)
+    if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
     Box(m, content = content)
 }
 
@@ -146,25 +155,15 @@ fun Section(title: String) {
     Txt(title.uppercase(), 12, C.muted, FontWeight.Medium, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
 }
 
-/** Главная кнопка: белый круг со стрелкой слева, как «Next» на референсе. */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Glass(
-        modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f),
-        shape = RoundedCornerShape(36.dp),
-        tint = C.accent.copy(alpha = 0.55f),
-        onClick = if (enabled) onClick else null,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                Txt("→", 20, Color.Black)
-            }
-            Txt(text, 17, weight = FontWeight.Medium, modifier = Modifier.weight(1f), align = TextAlign.Center)
-            Spacer(Modifier.width(48.dp))
-        }
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp))
+        .background(if (enabled) C.accent else C.text.copy(alpha = .08f))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        val fg = if (enabled) C.onAccent else C.muted
+        Txt(text, 16, fg, FontWeight.SemiBold, Modifier.weight(1f))
+        Icon(Icons.Outlined.KeyboardArrowRight, null, Modifier.size(24.dp), tint = fg)
     }
 }
 
@@ -181,7 +180,7 @@ fun ProgressRing(
             val s = stroke.toPx()
             val tl = Offset(s / 2, s / 2)
             val sz = Size(size.width - s, size.height - s)
-            drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, tl, sz, style = Stroke(s))
+            drawArc(C.text.copy(alpha = 0.12f), 0f, 360f, false, tl, sz, style = Stroke(s))
             drawArc(color, -90f, 360f * progress.coerceIn(0f, 1f), false, tl, sz,
                 style = Stroke(s, cap = StrokeCap.Round))
         }
@@ -189,30 +188,14 @@ fun ProgressRing(
     }
 }
 
-/** Шар-«орб» со значением, как круги Stress/Anxiety/Sleep на референсе. */
-@Composable
-fun Orb(value: String, label: String, tint: Color, modifier: Modifier = Modifier, diameter: Dp = 100.dp) {
-    Box(
-        modifier.size(diameter).clip(CircleShape)
-            .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.95f), tint.copy(alpha = 0.40f), Color(0xFF10151C))))
-            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt(value, 26, weight = FontWeight.SemiBold)
-            Txt(label, 11, C.text.copy(alpha = 0.85f))
-        }
-    }
-}
-
 /** Одна ячейка полосы статистики: число, подпись и тонкая шкала заполнения. */
 @Composable
 fun StatCell(value: String, label: String, fill: Float, color: Color, modifier: Modifier = Modifier) {
     Column(modifier.padding(vertical = 18.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Txt(value, 36, weight = FontWeight.Light)
+        Txt(value, 24, weight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.width(40.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-            Box(Modifier.fillMaxWidth(fill.coerceIn(0.08f, 1f)).height(3.dp).clip(CircleShape).background(color))
+        Box(Modifier.width(40.dp).height(3.dp).clip(CircleShape).background(C.text.copy(alpha = 0.12f))) {
+            Box(Modifier.fillMaxWidth(fill.coerceIn(0f, 1f)).height(3.dp).clip(CircleShape).background(color))
         }
         Spacer(Modifier.height(8.dp))
         Txt(label, 12, C.muted, align = TextAlign.Center)
@@ -225,9 +208,9 @@ fun StatStrip(a: Triple<String, String, Float>, b: Triple<String, String, Float>
     Glass(modifier.fillMaxWidth(), shape = RoundedCornerShape(30.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             StatCell(a.first, a.second, a.third, C.accent, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(Color.White.copy(alpha = 0.14f)))
+            Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(C.text.copy(alpha = 0.14f)))
             StatCell(b.first, b.second, b.third, C.gold, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(Color.White.copy(alpha = 0.14f)))
+            Box(Modifier.width(1.dp).fillMaxHeight(0.55f).background(C.text.copy(alpha = 0.14f)))
             StatCell(c.first, c.second, c.third, C.good, Modifier.weight(1f))
         }
     }
@@ -236,26 +219,24 @@ fun StatStrip(a: Triple<String, String, Float>, b: Triple<String, String, Float>
 @Composable
 fun BottomNav(current: Screen, onSelect: (Screen) -> Unit) {
     val tabs = listOf(
-        Screen.HOME to "Главная", Screen.LEARN to "Уроки", Screen.PRACTICE to "Практика",
-        Screen.MYHAND to "Мой почерк", Screen.SETTINGS to "Настройки",
+        Triple(Screen.HOME, "Сегодня", Icons.Outlined.Home),
+        Triple(Screen.LEARN, "Уроки", Icons.Outlined.List),
+        Triple(Screen.PRACTICE, "Письмо", Icons.Outlined.Edit),
+        Triple(Screen.MYHAND, "Журнал", Icons.Outlined.DateRange),
+        Triple(Screen.SETTINGS, "Ещё", Icons.Outlined.Settings),
     )
-    Glass(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(30.dp), tint = Color.White.copy(alpha = 0.09f),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(6.dp)) {
-            tabs.forEach { (s, label) ->
-                val sel = s == current
-                Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                        .background(if (sel) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                        .clickable { onSelect(s) }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, color = if (sel) C.text else C.muted, fontSize = 11.sp, fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
-                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+    Row(Modifier.fillMaxWidth().background(C.bg0).navigationBarsPadding().padding(vertical = 6.dp)) {
+        tabs.forEach { (s, label, icon) ->
+            val sel = s == current
+            Column(Modifier.weight(1f).selectable(sel, role = Role.Tab) { onSelect(s) }
+                .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.background(if (sel) C.accent.copy(alpha = .14f) else Color.Transparent, CircleShape)
+                    .padding(horizontal = 15.dp, vertical = 5.dp)) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = if (sel) C.accent else C.muted)
                 }
+                Text(label, color = if (sel) C.accent else C.muted, fontSize = 11.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -264,15 +245,15 @@ fun BottomNav(current: Screen, onSelect: (Screen) -> Unit) {
 /** Ряд переключателей-«таблеток» для настроек. */
 @Composable
 fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().background(C.text.copy(alpha = .055f), RoundedCornerShape(17.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         options.forEachIndexed { i, label ->
-            Glass(
-                Modifier.weight(1f), shape = RoundedCornerShape(20.dp),
-                tint = if (i == selected) C.accent.copy(alpha = 0.45f) else C.glass,
-                onClick = { onSelect(i) },
-            ) {
-                Txt(label, 13, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp),
-                    align = TextAlign.Center)
+            val active = i == selected
+            Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (active) C.accent else Color.Transparent)
+                .selectable(active, role = Role.RadioButton) { onSelect(i) }
+                .padding(vertical = 9.dp, horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                Txt(label, 13, if (active) C.onAccent else C.text, FontWeight.Medium, align = TextAlign.Center)
             }
         }
     }

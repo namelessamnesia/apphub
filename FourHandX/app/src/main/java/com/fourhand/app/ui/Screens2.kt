@@ -46,6 +46,8 @@ import com.fourhand.app.selfScore
 import com.fourhand.app.streakOf
 import com.fourhand.app.todayEpoch
 import com.fourhand.app.weakMetrics
+import com.fourhand.app.titleFor
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -174,8 +176,8 @@ fun MyHandScreen(vm: AppViewModel) {
     val state by vm.state.collectAsState()
     val snap = state.snap
     val content = state.content ?: return
-    var tab by remember { mutableStateOf(0) }
-    var days by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var days by rememberSaveable { mutableStateOf(0) }
     val today = todayEpoch()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Txt("Мой почерк", 26, weight = FontWeight.Light)
@@ -188,15 +190,15 @@ fun MyHandScreen(vm: AppViewModel) {
                 val vals = (0 until n).map { secInRange(snap, today - (n - 1 - it), today - (n - 1 - it)) / 60f }
                 val labels = (0 until n).map { if (n == 7 || it % 5 == 0) java.time.LocalDate.ofEpochDay(today - (n - 1 - it)).dayOfMonth.toString() else "" }
                 StatStrip(
-                    Triple("${secInRange(snap, today, today) / 60}", "мин сегодня", secInRange(snap, today, today) / 900f),
-                    Triple("${secInRange(snap, today - 6, today) / 60}", "мин за 7 дней", secInRange(snap, today - 6, today) / 6300f),
+                    Triple("${secInRange(snap, today, today) / 60}", "мин сегодня", secInRange(snap, today, today) / (60f * snap.profile.sessionMin)),
+                    Triple("${secInRange(snap, today - 6, today) / 60}", "мин за 7 дней", secInRange(snap, today - 6, today) / (420f * snap.profile.sessionMin)),
                     Triple("${streakOf(snap, today)}", "дней подряд", streakOf(snap, today) / 7f),
                 )
                 Spacer(Modifier.height(12.dp))
                 Chips(listOf("7 дней", "30 дней"), days) { days = it }
                 Spacer(Modifier.height(8.dp))
                 Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) { Column(Modifier.padding(16.dp)) { Txt("Минут в день", 13, C.muted); Bars(vals, labels) } }
-                Txt("Всего за месяц: ${secInRange(snap, today - 29, today) / 60} мин; уроков пройдено ${snap.completed.size}.", 13, C.muted, modifier = Modifier.padding(top = 8.dp))
+                Txt("Всего за месяц: ${secInRange(snap, today - 29, today) / 60} мин • уроков пройдено ${snap.completed.size}.", 13, C.muted, modifier = Modifier.padding(top = 8.dp))
                 val self = snap.entries.mapNotNull { selfScore(it) }
                 if (self.isNotEmpty()) Txt("Средняя самооценка по записям: ${(self.average() * 100).toInt()} %", 13, C.muted)
             }
@@ -215,7 +217,7 @@ fun MyHandScreen(vm: AppViewModel) {
                     }
                     Txt("Показатели независимы. Рост на графике — по тем снимкам, что вы загрузили; разные условия съёмки влияют на цифры.", 12, C.muted, modifier = Modifier.padding(top = 8.dp))
                     val weak = weakMetrics(snap, 3)
-                    if (weak.isNotEmpty()) {
+                    if (weak.isNotEmpty() && snap.profile.repeatWeak) {
                         Section("Рекомендации")
                         for (m in weak) lessonsFor(m, content, snap).firstOrNull()?.let { l -> ListCard(metricLabel(m), l.title, null) { vm.openLesson(l.id) } }
                     }
@@ -235,11 +237,31 @@ fun MyHandScreen(vm: AppViewModel) {
                         }
                     }
                 }
-                Section("Записи (${snap.entries.size})")
-                if (snap.entries.isEmpty()) Txt("Записей пока нет.", 14, C.muted)
-                for (e in snap.entries.take(100)) {
-                    val title = if (e.lessonId.startsWith("game:")) GAMES.firstOrNull { it.id == e.lessonId.removePrefix("game:") }?.title ?: "Практика" else content.lessons[e.lessonId]?.title ?: e.lessonId
-                    ListCard(title, DF.format(Date(e.ts)) + if (e.mode == 1) " · по фото" else " · самопроверка", if (e.fav) "★" else null, C.gold) { vm.go(Screen.ENTRY, e.id) }
+                var filter by rememberSaveable { mutableStateOf(0) }
+                var page by rememberSaveable { mutableStateOf(0) }
+                val entries = remember(snap.entries, filter) {
+                    snap.entries.filter { when (filter) {
+                        1 -> it.fav
+                        2 -> it.mode == 1
+                        3 -> it.mode == 2
+                        else -> true
+                    } }
+                }
+                val maxPage = ((entries.size - 1) / 20).coerceAtLeast(0)
+                val index = page.coerceIn(0,maxPage)
+                Section("Записи • ${entries.size}")
+                Chips(listOf("Все", "★", "Фото", "Обводка"), filter) { filter = it; page = 0 }
+                if (entries.isEmpty()) Txt("Пока нет записей в этом разделе.", 14, C.muted)
+                if (maxPage > 0) {
+                    Txt("Страница ${index+1} из ${maxPage+1}", 13, C.muted, modifier = Modifier.padding(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton("Новее", Modifier.weight(1f), index > 0) { page = index - 1 }
+                        SecondaryButton("Старее", Modifier.weight(1f), index < maxPage) { page = index + 1 }
+                    }
+                }
+                for (e in entries.drop(index * 20).take(20)) {
+                    val title = GAMES.firstOrNull { "game:" + it.id == e.lessonId }?.title ?: e.titleFor(content)
+                    ListCard(title, DF.format(Date(e.ts)) + entrySuffix(e.mode), if (e.fav) "★" else null, C.gold) { vm.go(Screen.ENTRY, e.id) }
                 }
             }
         }
@@ -257,20 +279,34 @@ fun EntryScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         BackHeader("Запись", { vm.back() })
         if (e == null) { Txt("Запись удалена.", 14, C.muted); return@Column }
-        val title = if (e.lessonId.startsWith("game:")) GAMES.firstOrNull { it.id == e.lessonId.removePrefix("game:") }?.title ?: "Практика" else content.lessons[e.lessonId]?.title ?: e.lessonId
+        val title = GAMES.firstOrNull { "game:" + it.id == e.lessonId }?.title ?: e.titleFor(content)
         Txt(title, 18, weight = FontWeight.SemiBold)
-        Txt(DF.format(Date(e.ts)) + if (e.mode == 1) " · проверка по фото" else " · самопроверка", 13, C.muted)
+        Txt(DF.format(Date(e.ts)) + entrySuffix(e.mode), 13, C.muted)
+        if (e.note.isNotBlank()) {
+            Section("Разбор")
+            Txt(e.note, 16)
+        }
+        if (e.lessonId.startsWith("game:ink:")) {
+            SecondaryButton("Повторить обводку") { vm.go(Screen.INK, e.lessonId.substringAfterLast(':')) }
+        }
         if (e.photo.isNotEmpty()) { Spacer(Modifier.height(10.dp)); PhotoImage(File(vm.photosDir, e.photo), Modifier.fillMaxWidth()) }
         else if (e.mode == 1) Txt("Фото удалено (лимит архива), оценки сохранены.", 12, C.muted)
         if (e.scores.isNotEmpty()) {
             Section("Измерения")
             Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) { Column(Modifier.padding(16.dp)) { for ((k, v) in e.scores) MetricBar(metricLabel(k), v, null) } }
         }
-        selfScore(e)?.let { Txt("Самооценка: ${(it * 100).toInt()} % ответов «да»", 14, C.muted, modifier = Modifier.padding(top = 10.dp)) }
+        selfScore(e)?.let { Txt("Самооценка: ${(it * 100).toInt()} %", 14, C.muted, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(16.dp))
         SecondaryButton(if (e.fav) "Убрать из избранного" else "В избранное") { vm.toggleEntryFav(e.id) }
         Spacer(Modifier.height(10.dp))
         SecondaryButton("Удалить запись") { ask = true }
         if (ask) Confirm("Удалить запись?", "Вместе с ней удалится фото.", "Удалить", onOk = { vm.deleteEntry(e.id); ask = false; vm.back() }, onCancel = { ask = false })
     }
+}
+
+
+private fun entrySuffix(mode: Int) = when (mode) {
+    1 -> " · по фото"
+    2 -> " · на экране"
+    else -> " · самопроверка"
 }

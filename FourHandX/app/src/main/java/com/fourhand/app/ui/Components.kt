@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BackHeader(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glass(Modifier.size(44.dp), shape = CircleShape, onClick = onBack) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Txt("←", 20) }
+        Glass(Modifier.size(48.dp), shape = CircleShape, onClick = onBack) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Txt("←", 20) }
         }
         Spacer(Modifier.width(12.dp))
         Txt(title, 20, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -43,7 +43,7 @@ fun BackHeader(title: String, onBack: () -> Unit, trailing: (@Composable () -> U
 @Composable
 fun Tag(text: String, color: Color = C.accent) {
     Box(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.10f)).padding(horizontal = 8.dp, vertical = 3.dp),
     ) { Txt(text, 12, color) }
 }
 
@@ -53,7 +53,7 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolea
         modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
         onClick = if (enabled) onClick else null,
     ) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
             Txt(text, 15, if (enabled) C.text else C.muted, FontWeight.Medium)
         }
     }
@@ -70,7 +70,7 @@ fun ToggleRow(title: String, sub: String? = null, checked: Boolean, onChange: (B
         Spacer(Modifier.width(8.dp))
         Switch(
             checked, onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = C.onAccent),
         )
     }
 }
@@ -95,7 +95,7 @@ fun MetricBar(label: String, score: Int?, note: String?) {
             Txt(if (score == null) "нет оценки" else "$score", 14, if (score == null) C.muted else scoreColor(score), FontWeight.Medium)
         }
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.1f))) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.text.copy(alpha = 0.1f))) {
             if (score != null) Box(Modifier.fillMaxWidth(score.coerceIn(0, 100) / 100f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(scoreColor(score)))
         }
         if (!note.isNullOrBlank()) Txt(note, 12, C.muted, modifier = Modifier.padding(top = 3.dp))

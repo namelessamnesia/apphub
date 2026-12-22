@@ -32,11 +32,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-/** Цветовая тема: все оттенки тёмные, отличаются фоном, акцентом и «орбами». */
+/** Stable indices keep themes from earlier backups. */
 data class Palette(
     val id: String, val name: String,
     val bg0: Color, val bg1: Color, val text: Color, val muted: Color, val accent: Color, val gold: Color,
-    val orb1: Color, val orb2: Color, val orb3: Color,
+    val orb1: Color, val orb2: Color, val orb3: Color, val light: Boolean = false,
 )
 
 object Palettes {
@@ -55,6 +55,16 @@ object Palettes {
             Color(0x44D9607A), Color(0x30E8A05A), Color(0x33803050)),
         Palette("dusk", "Сумрак", Color(0xFF0A0714), Color(0xFF1C1236), Color(0xFFEEE8FA), Color(0xFF9D92BC), Color(0xFF9B7CF0), Color(0xFFE8D77A),
             Color(0x449B7CF0), Color(0x30D660A0), Color(0x332F4FBF)),
+        Palette("cotton", "Хлопок", Color(0xFFF9F7F0), Color(0xFFF1EFE6), Color(0xFF19332F), Color(0xFF546561), Color(0xFF076651), Color(0xFF8D5123),
+            Color(0x0E6FA99C), Color(0x11FFCB72), Color.Transparent, true),
+        Palette("porcelain", "Фарфор", Color(0xFFF5F8FF), Color(0xFFEEF1FA), Color(0xFF1C2445), Color(0xFF4D5874), Color(0xFF374BA5), Color(0xFF914037),
+            Color(0x0D927DE0), Color(0x157499EE), Color.Transparent, true),
+        Palette("sakura", "Сакура", Color(0xFFFFF9F9), Color(0xFFFBEFEF), Color(0xFF402534), Color(0xFF765565), Color(0xFF953B59), Color(0xFF8F5321),
+            Color(0x13EFADC6), Color(0x0CBA8AEF), Color.Transparent, true),
+        Palette("lagoon", "Лагуна", Color(0xFF0C2328), Color(0xFF0B1B21), Color(0xFFF3F7F5), Color(0xFFB0C6C7), Color(0xFF87E1C4), Color(0xFFEFC886),
+            Color(0x1920AE94), Color(0x19305673), Color.Transparent),
+        Palette("ember", "Янтарь", Color(0xFF191919), Color(0xFF111111), Color(0xFFF7F1E9), Color(0xFFBFB9AF), Color(0xFFFFCB75), Color(0xFFF3AF9D),
+            Color(0x17B17A37), Color.Transparent, Color.Transparent),
     )
 }
 
