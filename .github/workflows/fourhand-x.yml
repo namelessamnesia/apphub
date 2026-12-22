@@ -56,6 +56,10 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk Fourhand-X.apk
           "$tools/apksigner" verify --verbose --print-certs Fourhand-X.apk
           "$tools/aapt" dump badging Fourhand-X.apk | grep "^package: name='com.fourhand.app'"
+          permissions=$("$tools/aapt" dump permissions Fourhand-X.apk)
+          if grep -q 'android.permission.INTERNET' <<<"$permissions"; then exit 1; fi
+          unzip -p Fourhand-X.apk assets/letters.fhn | sha256sum | grep '^bbff711361999b5d0c81f05f0428f4323901f194d683bf3f53b39a36426a65dd'
+          unzip -p Fourhand-X.apk assets/lines/inference.onnx | sha256sum | grep '^d771f6c56dcab919552b7e2e86aa502a8aec465d186cb72a47022afd8a829559'
           sha256sum Fourhand-X.apk > Fourhand-X.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
@@ -67,6 +71,13 @@ jobs:
           unzip -q ../FourHand.zip -d "$RUNNER_TEMP/legacy"
           gradle -p "$RUNNER_TEMP/legacy/FourHand" assembleDebug --console=plain --no-daemon
           cp "$RUNNER_TEMP/legacy/FourHand/app/build/outputs/apk/debug/app-debug.apk" legacy.apk
+      - name: Verify previous published 2.0 package for migration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download fourhand-x-b6 --pattern 'Fourhand-X.apk' --output v2.apk
+          echo "c4e302c4e65b600821aa0989eaf5a31b7f41e69f61a1c0dfa3fe27c31a365db0  v2.apk" | sha256sum -c -
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

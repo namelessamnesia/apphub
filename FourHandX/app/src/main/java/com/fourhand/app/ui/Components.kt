@@ -2,6 +2,8 @@ package com.fourhand.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,14 +64,14 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolea
 /** Строка настройки с переключателем. */
 @Composable
 fun ToggleRow(title: String, sub: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Switch,onValueChange=onChange).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Txt(title, 15)
             if (sub != null) Txt(sub, 12, C.muted)
         }
         Spacer(Modifier.width(8.dp))
         Switch(
-            checked, onChange,
+            checked, null,
             colors = SwitchDefaults.colors(checkedTrackColor = C.accent, checkedThumbColor = C.onAccent),
         )
     }

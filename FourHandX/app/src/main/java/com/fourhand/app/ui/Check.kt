@@ -79,6 +79,7 @@ fun CheckScreen(vm: AppViewModel) {
     val req = vm.checkRequest
     if (req == null) { LaunchedEffect(Unit) { vm.back() }; return }
     val prof = state.snap.profile
+    var reference by remember { mutableStateOf(req.text) }
     val content = state.content
 
     var step by remember { mutableStateOf(Step.SOURCE) }
@@ -164,7 +165,7 @@ fun CheckScreen(vm: AppViewModel) {
         if (out == null) { failMsg = "Внутренняя ошибка анализа. Результат не получен — это не оценка вашего письма."; step = Step.SOURCE }
         else {
             reading = withContext(Dispatchers.Default) {
-                com.fourhand.app.Offline.page(ctx,prof.neural,out,kind,req.text)
+                com.fourhand.app.Offline.page(ctx,prof.neural,out,kind,reference)
             }
             result = out; flat = out.flat; step = Step.RESULT
         }
@@ -184,7 +185,8 @@ fun CheckScreen(vm: AppViewModel) {
                         Txt("Как снимать", 16, weight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                         Bullets(listOf(
-                            "Лист целиком в кадре, камера строго сверху, без сильного наклона.",
+                            if (req.kind == "GLYPH") "Оставьте в рамке одну букву целиком, включая точки и выносные элементы."
+                            else "Снимайте сверху. Для чтения выберите одну колонку, до 24 строк.",
                             "Ровный свет без бликов и теней от руки и телефона.",
                             "Тёмная ручка на светлой бумаге; пишите крупно (высота строчных 5–8 мм).",
                         ), 13)
@@ -192,6 +194,10 @@ fun CheckScreen(vm: AppViewModel) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                if (req.lessonId == "game:page" && prof.neural) {
+                    WritingField(reference,"Текст для сверки слов, если есть") { reference = it.take(700) }
+                    Spacer(Modifier.height(12.dp))
+                }
                 Txt("Бумага", 14, C.muted)
                 Chips(PAPER_LABELS.take(3), if (paper < 3) paper else -1) { paper = it }
                 Spacer(Modifier.height(6.dp))
@@ -277,7 +283,7 @@ fun CheckScreen(vm: AppViewModel) {
                                     else failMsg = "Сохранены только результаты. Снимок записать не удалось."
                                 }
                                 vm.addEntry(Entry(id, System.currentTimeMillis(), req.lessonId, req.kind,
-                                    if (a.blocked) 0 else 1, req.timeSec, scores, answers, photo, req.text.take(700), confidence = confidence, detail = detail, paper = paper), complete)
+                                    if (a.blocked) 0 else 1, req.timeSec, scores, answers, photo, reference.take(700), confidence = confidence, detail = detail, paper = paper), complete)
                                 saved = true
                                 step = Step.RESULT
                             }
@@ -395,7 +401,7 @@ private fun ResultView(
     }
     val weakest = a.metrics.filter { (it.score ?: 100) < 75 && it.confidence >= .5f }.minByOrNull { it.score ?: 100 }
     val drill = weakest?.let { m -> com.fourhand.app.drills.firstOrNull { m.metric.name in it.metrics } }
-    if (weakest?.metric == com.fourhand.app.analysis.Metric.FORM_MATCH && sample.isNotBlank()) {
+    if (weakest?.metric == com.fourhand.app.analysis.Metric.FORM_MATCH && sample.isNotBlank() && sample.first().uppercaseChar() in com.fourhand.app.analysis.LetterNet.ABC) {
         val ch = sample.first()
         Section("Разберите букву «$ch»")
         Txt(com.fourhand.app.letterTask(ch).tip,15,C.accent)

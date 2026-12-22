@@ -1,6 +1,7 @@
 """Run from FourHandX with OPENBLAS_NUM_THREADS=3 and a local CoMNIST Cyrillic.zip.
 See docs/NETWORK.md for attribution and holdout protocol. No network needed.
 """
+import gzip
 import hashlib
 import io
 import struct
@@ -98,6 +99,17 @@ def train(path):
             if small is not None:
                 (test if key[0]<40 else train).append((small,ABC.index(label)))
     print('unique real train/test', len(train),len(test),flush=True)
+    if '--fixtures' in sys.argv:
+        # Store thresholded crops only in the JVM test source set. Feed them
+        # through the shipping Kotlin resize, HOG, int8 weights and confidence gate.
+        dest = Path('app/src/test/resources/CoMNIST-holdout.bits.gz')
+        dest.parent.mkdir(exist_ok=True)
+        buf = bytearray()
+        for im,label in test:
+            buf.extend([label,im.width,im.height])
+            buf.extend(np.packbits(np.asarray(im)>=96).tobytes())
+        dest.write_bytes(gzip.compress(bytes(buf),mtime=0))
+        return
     train.extend((prepare(im),ABC.index(ch)) for ch,im in render())
     def matrix(pairs,augment):
         imgs = [sample(im,augment) for im,_ in pairs]

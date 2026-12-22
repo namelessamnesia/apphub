@@ -209,7 +209,7 @@ fun reviews(s: Snapshot, today: Long): List<Review> {
 }
 
 fun paceAdvice(records: List<Entry>): String {
-    val trials = records.filter { it.attempted != null && it.readableWords != null && it.attempted >= 5 }.take(12)
+    val trials = records.filter { it.attempted != null && it.readableWords != null && it.attempted-it.skipped >= 5 }.take(12)
     val clear = trials.filter { it.readableWords!! >= .9*(it.attempted!!-it.skipped) }
     val best = clear.maxOfOrNull { it.readableWords!! }
     if (trials.size < 3 || best == null) return "Сравните три замера при разном темпе. Цель — прочитать с первого раза хотя бы 9 слов из 10."

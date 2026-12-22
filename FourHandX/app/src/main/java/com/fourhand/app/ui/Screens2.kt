@@ -92,7 +92,13 @@ fun PracticeScreen(vm: AppViewModel) {
             if (snap.profile.repeatWeak && practice.isNotEmpty()) {
                 Txt("Вернитесь к этим буквам. Сначала ведите по контуру, затем повторите по памяти.", 14, C.muted)
                 for (letter in practice.take(3)) ListCard(
-                    letter.titleFor(content), "Покрытие ${letter.traceCoverage}% • в контуре ${letter.tracePrecision}%", "→", C.accent
+                    letter.titleFor(content), when (letter.issue) {
+                        "part" -> "Пропущена часть буквы"
+                        "direction" -> "Направление штриха"
+                        "order" -> "Порядок штрихов"
+                        "lift" -> "Лишние отрывы"
+                        else -> "Покрытие ${letter.traceCoverage}% • в контуре ${letter.tracePrecision}%"
+                    }, "→", C.accent
                 ) { vm.go(Screen.INK, letter.lessonId.substringAfterLast(':')) }
             }
         }
@@ -257,6 +263,7 @@ fun MyHandScreen(vm: AppViewModel) {
                             Txt("$cap · ${DF.format(Date(e.ts))}", 11, C.muted)
                         }
                     }
+                    ComparePhotos(File(vm.photosDir,first.photo),File(vm.photosDir,last.photo))
                 }
                 var filter by rememberSaveable { mutableStateOf(0) }
                 var page by rememberSaveable { mutableStateOf(0) }
@@ -308,7 +315,8 @@ fun EntryScreen(vm: AppViewModel) {
             Txt(e.note, 16)
         }
         if (e.lessonId.startsWith("game:ink:")) {
-            val attempts = state.snap.entries.filter { it.lessonId == e.lessonId && it.ts <= e.ts && it.traceCoverage != null }.take(12).reversed()
+            val attempts = state.snap.entries.filter { it.lessonId == e.lessonId && it.memory == e.memory && it.ts <= e.ts && it.traceCoverage != null }.take(12).reversed()
+            CompareInk(attempts.firstOrNull { it.path.isNotEmpty() && it.id != e.id }?.path,e.path)
             if (attempts.size >= 2) {
                 val before = attempts.first()
                 Txt("Покрытие • ${before.traceCoverage}% → ${e.traceCoverage}%", 15, C.accent)
@@ -321,7 +329,7 @@ fun EntryScreen(vm: AppViewModel) {
         if (e.photo.isNotEmpty()) { Spacer(Modifier.height(10.dp)); PhotoImage(File(vm.photosDir, e.photo), Modifier.fillMaxWidth()) }
         else if (e.mode == 1) Txt("Фото удалено (лимит архива), оценки сохранены.", 12, C.muted)
         if (e.detail.isNotBlank()) {
-            Section("Разбор")
+            Section("Подробности")
             Txt(e.detail,14,C.muted)
         }
         if (e.scores.isNotEmpty()) {

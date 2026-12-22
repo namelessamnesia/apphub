@@ -65,3 +65,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+tasks.withType<Test>().configureEach {
+    testLogging { events("passed", "failed", "skipped", "standardOut") }
+}
