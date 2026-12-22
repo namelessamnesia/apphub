@@ -53,3 +53,21 @@ body,#page{background:#101112}
 #xsteps .now{background:var(--lime);color:black}
 @media(orientation:landscape) and (max-height:540px){#xstage{height:63vh}}
 .xguide{position:absolute;z-index:4;bottom:42px;left:8px;max-width:calc(100% - 16px);border-radius:14px;touch-action:pan-y}.xguide[open]{max-height:68%}.xguide summary{font-size:12px;padding:7px 0}
+.xmonitor{position:sticky;top:-2px;background:#1d1e21;z-index:2;border-radius:18px;padding:4px 14px 12px;margin:12px 0}
+.xmonitor canvas{width:100%;height:48px;display:block}
+#xmstat{display:grid;grid-template-columns:1.6fr 1fr 1fr;font:14px/1.35 var(--mono);text-align:right}
+#xmstat :nth-child(3n+1){text-align:left}
+#xmstat :nth-child(3n){color:var(--lime)}
+#xmatch{font-size:13px;min-height:28px}
+#xmaster input{max-width:100%}
+@media(max-height:680px){.xmonitor{position:static}}
+.xrec,.xmetrics,.xbeats{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;margin:8px 0}
+.xrec,.xfreq,.xmetrics div{background:#24252a;border-radius:15px;padding:13px 10px;text-align:left}
+.xmetrics div,.xfreq{text-align:center;flex:1;padding:9px 4px}
+.xmetrics b{font-size:21px;display:block}
+.xmetrics small{font-size:11px}
+#xr audio,#xr canvas,#xr input{width:100%;margin-top:12px}
+.xbeats{gap:2px;margin-bottom:16px}
+.xbeats i{font:12px/38px var(--mono);flex:1;border-radius:4px;text-align:center}
+.xbeats i:nth-child(4n+1){border-top:3px solid #fff}
+#xr .xrow button:first-child{flex:.85;font-size:14px}

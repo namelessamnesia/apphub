@@ -25,6 +25,8 @@
     <div class="xfeature"><small>${names[next[0]]}</small><h2>${next[1]}</h2>
     ${button('unit','mx_'+next[0],'Урок','xpill')}${enter(next[0])}
     <div class="xsteps">${XWork.map(([id])=>'<i class="'+(Course.us('mx_'+id).m?'pass':'')+'"></i>').join('')}</div></div>
+    ${button("xrecords","","Gesaffelstein • 8 разборов ↗","xbar")}
+    ${button("xmaster","","Сведение и мастеринг • A/B ↗","xbar")}
     ${button('xall','','Все практикумы и инструменты ↗','xbar')}
     <details><summary>План дня и статистика Michel</summary>${archive()}</details></section>`
  }
@@ -90,7 +92,7 @@
    <div class="xtools"><button id="xplay">▶ Цикл</button><button id="xnote">♪ Держи</button><button id="xzoom">＋ Узел</button><button id="xfit">Общий</button></div>
    <div class="xpanel"><div class="xrow"><select aria-label="Орган управления">${modelControls}</select><output></output></div>
    <input id="xrange" aria-label="Значение" type="range" min="0" max="1" step=".001">
-   <button id="xlevel"></button><p id="xhelp"></p></div>
+   <button id="xlevel"></button><p id="xhelp"></p><p id="xhint" class="xpro"></p><button id="xprep" class="xpill">Услышать на примере</button></div>
    <div class="xtools"><button id="xsave">В память A</button><button id="xrecall">Вернуть A</button><button id="xreset">Исходный</button></div>
    <div class="xpanel"><small>ТРЕНИРОВКА</small><p id="xtask"></p><div class="xtools"><button id="xfind">Показать</button><button id="xcheck">Проверить</button></div></div>
    ${apc?'<p>Слева 8 дорожек × 5 сцен. Последняя колонка запускает ряд, красные кнопки останавливают клипы. Звучат внутренние партии Michel.</p>':'<div class="xcap">16 ШАГОВ · ВЫБЕРИ ДЛЯ ПРАВКИ</div><div id="xsteps"></div><div class="xtools" id="xedit"></div>'}
@@ -111,6 +113,16 @@
      slider.hidden=c.kind==='pad';slider.step=c.options?1/(c.options.length-1):.001;slider.value=params[c.id]
      $x('#xlevel').textContent=pro?'Техника · проще ↗':'На слух · подробнее ↗'
      $x('#xhelp').textContent=pro?c.pro:c.simple
+     let h=''
+     if(c.id==='metal'&&params.tri<.2)h='Подними Triangle, иначе эффект потеряется.'
+     if(['speed','ultra'].includes(c.id)&&(!params.saw||!params.ultra))h='Нужны и Saw, и Ultrasaw.'
+     if(['width','pwm'].includes(c.id)&&!(params.pulse||[1,2,3].some(i=>Math.round(params['wave'+i]*3)===1)))h='Выбери волну Pulse.'
+     if(c.id==='spread'&&(!params.density||params.wave1!==0))h='Выбери Wave 1 → Saw и добавь Density.'
+     if(['span','order','swing','arp'].includes(c.id))h='Включи Arp и держи несколько клавиш. Для Hold есть кнопка «Стоп нот».'
+     if(['rate','delay'].includes(c.id)&&!(params.vib||params.mod))h='Подними Vibrato или LFO → VCF.'
+     if(/^pan|^ch/.test(c.id)&&clips[+c.id.slice(-1)-1]===-1)h='Запусти клип на этой дорожке.'
+     $x('#xhint').textContent=h
+     $x('#xprep').hidden=c.kind==='pad'
    }
    function sync(){
      if(apc)clips.forEach((r,i)=>{for(let j=0;j<5;j++)params['clip'+j+i]=+(j===r)})
@@ -144,7 +156,7 @@
      action(s.on?'Пауза':'Вкл',()=>s.on=!s.on)
      action('−',()=>s.note=Math.max(24,s.note-1));action('+',()=>s.note=Math.min(84,s.note+1))
      action(s.accent?'• Акцент':'Акцент',()=>s.accent=!s.accent)
-     if('glide' in params)action(s.slide?'↗ Slide':'Slide',()=>s.slide=!s.slide)
+     if(id==='mc')action(s.slide?'↗ Slide':'Slide',()=>s.slide=!s.slide)
    }
    function showTask(){
      let t=lessons[id][task]
@@ -164,7 +176,32 @@
    $x('#xlevel').onclick=()=>{pro=!pro;display()}
    $x('#xrange').oninput=e=>change(selected.id,+e.target.value)
    $x('output').ondblclick=()=>change(selected.id,selected.initial)
+   $x('#xprep').onclick=()=>{
+     let key=selected.id
+     if(['arp','span','order','swing'].includes(key)){
+       play(false);params.arp=1;sync()
+       for(let n of [48,51,55])send({on:n})
+       return
+     }
+     if(['width','pwm'].includes(key)){
+       if('pulse' in params){params.pulse=.9;params.saw=0}else params.wave1=1/3
+     }
+     if(['density','spread'].includes(key)){params.wave1=0;params.density=.8}
+     if(['metal','tri'].includes(key)){params.tri=.9;params.saw=0;params.pulse=0;params.sub=0}
+     if(['ultra','speed'].includes(key)){params.saw=.9;params.ultra=.7}
+     if(['vib','rate','delay'].includes(key))params.vib=.34
+     if(['mod','env','track','fa','fd','fs','fr'].includes(key)){params.cut=.26;params.env=.53}
+     if(key==='glide'&&id==='mc')pattern[6].slide=true
+     if(key==='sync')params.semi1=.8
+     if(key==='semi3'||key==='wave3')params.osc3=.75
+     if(key==='mix'||key==='cut2'||key==='q2'||key==='mode2'){params.mix=.95;params.cut2=.32}
+     if(apc)clips.fill(0)
+     sync();edit();play(true);UI.toast('Пример включён. Двигай выбранный регулятор.')
+   }
    $x('#xplay').onclick=()=>play(!playing)
+   if(id==='mini'){
+     const panic=document.createElement('button');panic.textContent='Стоп нот';panic.onclick=()=>play(false);$x('.xtools').append(panic)
+   }
    const hold=$x('#xnote')
    hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);send({on:48})}
    hold.onlostpointercapture=()=>send({off:48})
@@ -175,7 +212,7 @@
      if(!bank.slot)return UI.toast('Сначала сохрани патч')
      ;({params,pattern,clips}=structuredClone(bank.slot));sync();edit()
    }
-   $x('#xreset').onclick=()=>{params={...m.defaults};pattern=fresh();clips=[0,0,0,0,-1,-1,-1,-1];touched=false;sync();edit()}
+   $x('#xreset').onclick=()=>{play(false);params={...m.defaults};pattern=fresh();clips=[0,0,0,0,-1,-1,-1,-1];touched=false;sync();edit()}
    display();edit();showTask()
    const sound=MichelAudio(id,k=>{
      if(alive&&!apc&&playing){$x('.now')?.classList.remove('now');$x('#xsteps').children[(k+15)%16]?.classList.add('now')}
