@@ -61,7 +61,7 @@
     d.ldone = d.ldone || {}; if (d.lsnSnap) { snapApply(d, d.lsnSnap); delete d.lsnSnap; }
   }
   const defState0 = () => ({ juno: { vals: Object.assign({}, RS.JUNO_PATCHES.A11[1]), grp: 0, bank: 1, pat: 1, mem: {}, manual: 0, pend: 0, prot: 0, ch: 1, tape: null, panel: null }, sh: { vals: Object.assign({}, RS.DEF.sh, RS.RECIPES.sh[0].set), sync: 0 } });
-  function saveNow() { if (!st) return; try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.setItem(K2KEY, JSON.stringify(k2)); } catch (e) { } }
+  function saveNow() { if (!st) return; try { localStorage.setItem(KEY, JSON.stringify(st)); localStorage.setItem(K2KEY, JSON.stringify(originalPatch||k2)); } catch (e) { } }
   const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 400); };
   const pat = () => st.pats[st.cur];
   const routes = () => { const r = {}; k2.cables.forEach(c => { r[c.to] = c.from; }); return r; };
@@ -216,6 +216,26 @@
     k2.vals[id] = v; if (eng && engKind === 'k2') eng.param(id, v); if (rig) rig.setVal(id, v); save();
   }
   function allSynth() { D.C.forEach(c => rig.setVal(c.id, k2.vals[c.id])); rig.setCables(k2.cables); }
+  let exercise=null,originalPatch=null
+  function patchProgress(last) {
+    if (!root || !rig) return
+    const box=root.querySelector('.xguide')
+    if(!box)return
+    const info=last?XCableHint(...last):null
+    if(exercise===null){
+      if(info)MichelExplain('k2',{ru:info[0],simple:info[1],music:info[2]})
+      return
+    }
+    const [title,task,hint,why,params,links]=XPatch[exercise]
+    const missing=links.filter(([f,t])=>!k2.cables.some(c=>c.from===f&&c.to===t))
+    const ok=!missing.length&&links.length===k2.cables.length
+    box.hidden=false
+    box.querySelector('summary').textContent=(ok?'✓ ':'')+title+' · '+(links.length-missing.length)+'/'+links.length
+    box.querySelector('article').innerHTML='<p>'+esc(task)+'</p><p>'+esc(ok?why:hint)+'</p>'+
+      (missing.length?'<details><summary>Следующий кабель</summary>'+esc(missing[0].map(id=>D.jack(id).ru).join(' → '))+'</details>':!ok?'Убери лишнее соединение.':'')+
+      (info?'<p>'+esc(info.join(' · '))+'</p>':'')+'<button class="rb" data-r="xlisten">♪ Проверить звук</button>'
+    if(ok){Store.S.xpatch??={};Store.S.xpatch[exercise]=true;Store.save();audition(48)}
+  }
   function jackTap(id) {
     const j = D.jack(id);
     if (!pend) {
@@ -230,9 +250,10 @@
     const old = k2.cables.findIndex(c => c.to === to); if (old >= 0) k2.cables.splice(old, 1);
     const used = k2.cables.map(c => c.col); let col = 0; while (used.includes(col) && col < 6) col++;
     k2.cables.push({ from, to, col }); if (eng && engKind === 'k2') eng.routes(routes()); rig.setCables(k2.cables); drawEditor(); save();
+    patchProgress([from,to]);
     tip(D.jack(from).ru + ' → ' + D.jack(to).ru, '', D.PATCHTXT[from + '>' + to] || 'Чтобы вынуть кабель, коснись его или входа', 4500);
   }
-  function removeCable(i) { const c = k2.cables[i]; if (!c) return; k2.cables.splice(i, 1); if (eng && engKind === 'k2') eng.routes(routes()); rig.setCables(k2.cables); drawEditor(); save(); tip('Кабель вынут', '', D.jack(c.from).ru + ' → ' + D.jack(c.to).ru); }
+  function removeCable(i) { const c = k2.cables[i]; if (!c) return; k2.cables.splice(i, 1); if (eng && engKind === 'k2') eng.routes(routes()); rig.setCables(k2.cables); drawEditor(); save(); patchProgress(); tip('Кабель вынут', '', D.jack(c.from).ru + ' → ' + D.jack(c.to).ru); }
   function applyPatch(set, cables) {
     D.C.forEach(c => { k2.vals[c.id] = c.def; }); Object.assign(k2.vals, set);
     k2.cables = (cables || []).map((c, i) => ({ from: c[0], to: c[1], col: i % 7 }));
@@ -558,6 +579,7 @@
   const defView = portrait => st.synth === 'juno' ? (portrait ? 'jdco' : 'jall') : st.synth === 'sh' ? (portrait ? 'svco' : 'sall') : (portrait ? 'vco' : 'synth');
   function paintSynth() { const b = root && root.querySelector('[data-r="synthcycle"]'); if (b) b.textContent = SYNS.find(x => x[0] === st.synth)[1]; }
   async function switchSynth(kind) {
+    if(exercise!==null && kind!=='k2'){UI.toast('Сначала выйди из задания');return}
     if (!SYNS.some(x => x[0] === kind) || (kind === st.synth && eng && engKind === kind)) return;
     if (lsn) lsnExit(false, true);
     panic(); finishRec(); armed = false; midiMode = false; lastDisp = ''; lastSig = '';
@@ -798,6 +820,7 @@
     hold: () => { hold = !hold; if (engKind === 'juno') { if (eng) eng.pedal(hold); drawSynBlock(); drawEditor(); return; } if (eng) { if (hold) { eng.clear(); eng.on(holdNote); showKey(holdNote, true); } else { showKey(holdNote, false); if (!held.size) eng.off(); } } drawEditor(); },
     oct: v => { const low = Math.max(24, Math.min(60, st.low + (+v))); if (low === st.low) return; panic(); for (let m = 0; m < 128; m++) showKey(m, false); st.low = low; rollTop = null; drawEditor(); tip('Клавиши', A.mname(st.low) + ' – ' + A.mname(st.low + 24)); },
     panic: () => { if (playing) stopSeq(); panic(); for (let m = 0; m < 128; m++) showKey(m, false); drawEditor(); },
+    xlisten: () => audition(48),
     patch: v => { applyPatch(R.PATCH[v]); audition(); },
     recipe: v => { const r = D.RECIPES.find(x => x.id === v); applyPatch(r.set, r.cables); tip(r.t, '', r.why, 4500); audition(r.note); },
     uncable: v => removeCable(+v),
@@ -886,7 +909,7 @@
     knobReset: id => { const c = D.ctl(id); setSynth(id, c.def); tip(c.ru, fmt(c), 'Вернул по умолчанию'); },
     knobEnd: () => { const e = root && root.querySelector('.rig-tip'); clearTimeout(tipT); tipT = setTimeout(() => { e && e.classList.remove('on'); rig && rig.clearSel(); }, 1500); },
     sw: id => { MichelExplain('k2',D.ctl(id)); setSynth(id, k2.vals[id] ? 0 : 1); const c = D.ctl(id); tip(c.ru, fmt(c), c.short); },
-    jack: id => { MichelExplain('k2',D.jack(id)); jackTap(id) },
+    jack: id => { if(exercise===null)MichelExplain('k2',D.jack(id));else patchProgress(); jackTap(id) },
     cable: i => removeCable(i),
     trigSw: v => { if (eng && engKind === 'k2') eng.sw(v ? 1 : 0); },
     key: (off, down) => { A.init(); const m = st.low + off; down ? liveOn(m) : liveOff(m); },
@@ -924,6 +947,7 @@
       rig = window.Rig3D(root.querySelector('.rig-3d'), api);
       allSynth(); rig.setKnobStyle(st.knob); if (st.synth !== 'k2') { rig.setKind(st.synth); allPanel(); } setTab(st.tab); paintPads(); drumKnobs(); stepPaint(); lcdPaint();
       root.querySelector('.rig-load').remove();
+      if(exercise!==null){goView('patch');patchProgress()}
     } catch (e) { const l = root.querySelector('.rig-load'); if (l) l.textContent = '3D не запустилось: ' + e.message + '. Секвенсор ниже работает.'; setTab(st.tab); }
     try { await initAudio(); } catch (e) { UI.toast('Звук не запустился: ' + e.message); }
     if (g !== gen) return;
@@ -933,13 +957,19 @@
 
   ACT.rig = el => {
     A.init(); gen++; st = load(); if (SYNS.some(s => s[0] === el?.dataset?.v)) { st.synth = el.dataset.v; st.tab = 'synth'; } st.follow = true; engKind = 'k2'; ktHold = ktLatch = shLeg = midiMode = armed = false; seqNotes = []; flash = {}; lastDisp = ''; lastSig = ''; playing = false; rec = false; hold = false; held = new Map(); recNotes = new Map(); curPos = -1; rollTop = null; orbit = false; pend = null; openHat = null; bufs = {}; lsn = null;
+    exercise=el?.dataset?.exercise==null?null:Number(el.dataset.exercise)
+    originalPatch=null
+    if(exercise!==null){
+      originalPatch=JSON.parse(JSON.stringify(k2))
+      k2={vals:Object.assign(Object.fromEntries(D.C.map(c=>[c.id,c.def])),{vco1wave:3.33,mix1:7,mix2:0,hpc:0,lpc:7,eg2s:8,vol:5},XPatch[exercise][4]),cables:[]}
+    }
     UI.push(page); $('#page').classList.add('rigpage', 'noscroll'); $('#page').scrollTop = 0;
     setTimeout(init, 30);
     labT = setInterval(() => Store.labMinute(), 60000);
     UI.cleanup = () => {
       gen++; swTok++; clearInterval(labT); clearInterval(meterT); clearTimeout(saveT); clearTimeout(audT); clearTimeout(tipT);
       if (lsn) { const l = lsn; lsn = null; if (eng && engKind === 'sh') shIdle(); snapApply(st, l.snap); delete st.lsnSnap; }
-      stopSeq(); panic(); saveNow();
+      stopSeq(); panic(); saveNow(); exercise=null;originalPatch=null;
       document.removeEventListener('visibilitychange', onHide);
       if (rig) { rig.dispose(); rig = null; }
       if (eng) { eng.stop(); eng = null; }

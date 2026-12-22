@@ -15,8 +15,10 @@
   const DUR = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
   const SHARPS = 'FCGDAEB', FLATS = 'BEADGCF';
   const dnum = (L, o) => o * 7 + LET.indexOf(L);
-  const BOT = { g: dnum('E', 4), f: dnum('G', 2), perc: dnum('E', 4) };
+  const BOT = { alto:dnum('F',3), tenor:dnum('D',3), g: dnum('E', 4), f: dnum('G', 2), perc: dnum('E', 4) };
   const KSPOS = {
+    alto:{s:['F4','C4','G4','D4','A3','E4','B3'],f:['B3','E4','A3','D4','G3','C4','F3']},
+    tenor:{s:['F3','C4','G3','D4','A3','E4','B3'],f:['B3','E4','A3','D4','G3','C4','F3']},
     g: { s: ['F5', 'C5', 'G5', 'D5', 'A4', 'E5', 'B4'], f: ['B4', 'E5', 'A4', 'D5', 'G4', 'C5', 'F4'] },
     f: { s: ['F3', 'C3', 'G3', 'D3', 'A2', 'E3', 'B2'], f: ['B2', 'E3', 'A2', 'D3', 'G2', 'C3', 'F2'] }
   };
@@ -187,6 +189,7 @@
         let hx = lead * SP + 0.4 * SP;
         if (clef === 'g') out += glyph('gClef', hx, yOf(2));
         else if (clef === 'f') out += glyph('fClef', hx, yOf(6));
+        else if(clef==='alto'||clef==='tenor')out+=glyph('cClef',hx,yOf(clef==='alto'?4:6));
         else out += glyph('percClef', hx + 0.2 * SP, yOf(4));
         hx += clefW(clef) * SP;
         // знаки при ключе
@@ -324,7 +327,7 @@
   function describe(spec) {
     const ks = spec.key || 0, ts = spec.time, out = [];
     spec.staves.forEach((s, si) => {
-      const cl = { g: 'скрипичный ключ', f: 'басовый ключ', perc: 'ударный стан' }[s.clef || 'g'];
+      const cl = { alto:'альтовый ключ',tenor:'теноровый ключ',g: 'скрипичный ключ', f: 'басовый ключ', perc: 'ударный стан' }[s.clef || 'g'];
       let h = (spec.staves.length > 1 ? (s.share ? 'Второй голос' : 'Стан ' + (si + 1)) + ': ' : 'Нотный стан: ') + cl;
       if (!s.share) { if (ts) h += ', размер ' + ts[0] + ' на ' + ts[1]; if (ks) h += ', ' + Math.abs(ks) + (ks > 0 ? ' диез' : ' бемол') + (Math.abs(ks) > 1 && Math.abs(ks) < 5 ? 'а' : Math.abs(ks) >= 5 ? 'ов' : '') + ' при ключе'; }
       const w = [];

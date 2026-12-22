@@ -70,9 +70,12 @@ function MichelVoiceBank(sr,id){
    const b=(state[0]+g*(x-state[1]))/(1+g*(g+k)),l=state[1]+g*b
    state[0]=2*b-state[0];state[1]=2*l-state[1]
    const h=x-k*b-l
-   return [l,b,h,h+l][Math.round((mode||0)*3)]
+   const n=Math.round((mode||0)*3);return n===0?l:n===1?b:n===2?h:h+l
  }
- function wave(t,w,pw){return [2*t-1,t<pw?1:-1,1-4*Math.abs(t-.5),sin(t)][Math.round(w*3)]}
+ function wave(t,w,pw){
+   const n=Math.round(w*3)
+   return n===0?2*t-1:n===1?(t<pw?1:-1):n===2?1-4*Math.abs(t-.5):sin(t)
+ }
  function draw(left,right){
    const mult=2**((Math.round((p.oct??.5)*4)-2)+(Math.round((p.range??.5)*2)-1)+(((p.tune??.5)-.5)*2+((p.bend??.5)-.5)*4)/12)
    const ratio=i=>2**(Math.round(((p['semi'+i]??.5)-.5)*24)/12)

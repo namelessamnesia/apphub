@@ -5,7 +5,7 @@
   "description": "Michel — тренажёр по синтезу, миксу и структуре тёмного электро",
   "scripts": {
     "sync": "cap sync android",
-    "test": "node tests/smoke.js && node tests/controls.js && node tests/master.js",
+    "test": "node tests/smoke.js && node tests/controls.js && node tests/master.js && node tests/patch.js && node tests/records.js",
     "offline": "python3 tools/standalone.py Michel-X.html"
   },
   "dependencies": {

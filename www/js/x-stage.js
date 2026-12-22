@@ -37,7 +37,8 @@ window.MichelScene=function(T,m){
    const group=new T.Group();root.add(group);group.position.set(x,0,z)
    const radius=Math.min(.34,h*.255,w*.32)
    if(kind==='pad'){
-     const pad=target(box(w*.84,.18,h*.73,'#787c84',0,.1,0,group,.06),id)
+     text(name,x,z+h*.46,.14,w*.9)
+     const pad=target(box(w*.84,.18,h*.61,'#787c84',0,.1,0,group,.06),id)
      visuals[id]=v=>{pad.material=mat(v?'#b4ff47':id.startsWith('stop')?'#da5e4d':id.startsWith('scene')?'#74a4b7':'#909597');pad.position.y=v?.065:.11}
      continue
    }
@@ -86,6 +87,15 @@ window.MichelStage=function(host,m,callbacks){
  scene.add(model.root,new T.HemisphereLight(0xffffff,0xb7c4e0,1.88))
  let sun=new T.DirectionalLight(0xfff8e5,2.3);sun.position.set(-6,11,4);scene.add(sun)
  let yaw=0,pitch=.46,zoom=1,cx=0,cz=0,frame=0
+ const halo=new T.Mesh(new T.TorusGeometry(.43,.025,6,28),new T.MeshBasicMaterial({color:'#acff41'}))
+ halo.rotation.x=Math.PI/2;halo.visible=false;model.root.add(halo)
+ function highlight(part){
+   if(!part)return
+   halo.visible=true
+   halo.position.set(part.x,.49,part.z)
+   halo.scale.set(Math.min(part.w*.92,1.25),Math.min(part.h*.86,1.3),1)
+   paint()
+ }
  function paint(){
    if(frame)return
    frame=requestAnimationFrame(()=>{
@@ -106,10 +116,22 @@ window.MichelStage=function(host,m,callbacks){
    const b=cv.getBoundingClientRect()
    ray.setFromCamera({x:2*(e.clientX-b.left)/b.width-1,y:1-2*(e.clientY-b.top)/b.height},camera)
    let id=ray.intersectObjects(model.targets,false)[0]?.object.userData.control
+   const hit=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3())
+   if(hit&&id===undefined){
+     const x=hit.x+m.width/2,z=hit.z+m.height/2
+     const part=m.parts.find(c=>Math.abs(c.x-x)<.43*c.w&&Math.abs(c.z-z)<.46*c.h)
+     if(part)id=part.id
+   }
    let d={x:e.clientX,y:e.clientY,id,yaw,pitch}
    drags.set(e.pointerId,d)
    if(typeof id==='number'){model.keys[id](true);callbacks.note(id,true)}
-   else if(id){d.start=callbacks.choose(id);d.part=m.parts.find(c=>c.id===id)}
+   else if(id){
+     d.start=callbacks.choose(id);d.part=m.parts.find(c=>c.id===id)
+     if(d.part.kind==='touch'&&hit){
+       d.start=Math.min(1,Math.max(0,.5-(hit.z+m.height/2-d.part.z)/(.66*d.part.h)))
+       callbacks.change(id,d.start)
+     }
+   }
    paint()
  }
  cv.onpointermove=e=>{
@@ -126,8 +148,8 @@ window.MichelStage=function(host,m,callbacks){
    drags.delete(e.pointerId);paint()
  }
  return {
-   update(params){for(let [id,f] of Object.entries(model.visuals))f(params[id]);paint()},
+   highlight,update(params){for(let [id,f] of Object.entries(model.visuals))f(params[id]);paint()},
    focus(c){zoom=c?Math.min(4,m.width/5):1;cx=c?c.x-m.width/2:0;cz=c?c.z-m.height/2:0;yaw=0;pitch=c ? .24 : .46;paint()},
-   dispose(){ro.disconnect();cancelAnimationFrame(frame);model.dispose();renderer.dispose();renderer.forceContextLoss();cv.remove()}
+   dispose(){ro.disconnect();cancelAnimationFrame(frame);halo.material.dispose();model.dispose();renderer.dispose();renderer.forceContextLoss();cv.remove()}
  }
 }

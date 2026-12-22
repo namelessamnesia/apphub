@@ -21,13 +21,18 @@
      <button data-a="session" class="xday"><small>Сегодня</small><b>${d.a}<span> / ${goal}</span></b><span>${due} повторить</span><i>Начать занятие ↗</i></button>
      <button class="xscore" data-a="xear"><div class="xdial" style="--score:${total?right/total*360:0}deg"><b>${total?Math.round(right/total*100)+'%':'A/B'}</b></div>Слух →</button>
     </div>
+    <div class="xpaths">${button("xnotes","","01 · Ноты")} ${button("xpatch","","02 · K-2")} ${button("xfl","","03 · FL 26")}</div>
     <div class="xcap">ПРАКТИКУМ   /   0${n} &nbsp; ИЗ &nbsp; 08</div>
     <div class="xfeature"><small>${names[next[0]]}</small><h2>${next[1]}</h2>
     ${button('unit','mx_'+next[0],'Урок','xpill')}${enter(next[0])}
     <div class="xsteps">${XWork.map(([id])=>'<i class="'+(Course.us('mx_'+id).m?'pass':'')+'"></i>').join('')}</div></div>
     ${button("xrecords","","Gesaffelstein • 8 разборов ↗","xbar")}
+    ${button("xartists","","Методы артистов • интервью ↗","xbar")}
     ${button("xmaster","","Сведение и мастеринг • A/B ↗","xbar")}
     ${button('xall','','Все практикумы и инструменты ↗','xbar')}
+    <div class="xcap">ПРОГРЕСС ПРАКТИКИ</div>
+    ${[['Схемы K‑2',Object.keys(s.xpatch||{}).length,10],['Методы артистов',Object.values(s.xartist||{}).filter(Boolean).length,XArtists.length],['Обработка',Object.keys(s.mxMasters||{}).length,3],['Панели',Object.values(progress().cleared).reduce((a,b)=>a+b,0),18]].map(([label,count,max])=>'<div class="xrow"><span>'+label+'</span><progress max="'+max+'" value="'+count+'"></progress><small>'+count+' / '+max+'</small></div>').join('')}
+    <details><summary>С чего начать?</summary><p>1. В «Нотах» послушай ля A4 и си-бемоль B♭4. Сравни их на клавиатуре. Затем выбери минор и нажми воспроизведение.</p><p>2. Открой «K-2», выбери «Ширина импульса» и соедини гнёзда в 3D. Сравни с тем же звуком без кабеля.</p><p>3. В FL 26 начни с четырёх ударов. Запиши одну партию. В разделе «Сведение и мастеринг» сравни её до и после обработки.</p></details>
     <details><summary>План дня и статистика Michel</summary>${archive()}</details></section>`
  }
  ACT.xall=()=>UI.push(()=>'<section class="mx"><h1>Студия X</h1><p>Выбери название для урока и справочника или открой панель сразу.</p>'+panelList()+'</section>')
@@ -84,8 +89,9 @@
    const id=el.dataset.v,m=MX[id],apc=id==='apc'
    const bank=progress().banks[id]??={}
    let params={...m.defaults,...bank.params},pattern=bank.pattern||fresh(),clips=bank.clips||[0,0,0,0,-1,-1,-1,-1]
-   let selected=m.parts.find(x=>x.id==='cut'),engine,stage,alive=true,playing=false,pro=false,step=0,task=0,touched=false
+   let selected=m.parts.find(x=>x.id==='cut'),engine,stage,alive=true,playing=false,pro=false,step=0,task=Math.min(2,progress().cleared[id]||0),touched=false
    const $x=s=>document.querySelector('#mxlab '+s)
+   for(let key in params)if(key.startsWith('pad'))params[key]=0
    const modelControls=m.parts.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join('')
    UI.push(()=>`<section class="mx" id="mxlab"><header><b>${m.title}</b><small>Учебная модель</small></header>
    <div id="xstage"></div>
@@ -93,7 +99,7 @@
    <div class="xpanel"><div class="xrow"><select aria-label="Орган управления">${modelControls}</select><output></output></div>
    <input id="xrange" aria-label="Значение" type="range" min="0" max="1" step=".001">
    <button id="xlevel"></button><p id="xhelp"></p><p id="xhint" class="xpro"></p><button id="xprep" class="xpill">Услышать на примере</button></div>
-   <div class="xtools"><button id="xsave">В память A</button><button id="xrecall">Вернуть A</button><button id="xreset">Исходный</button></div>
+   <section class="xscope"></section><div class="xtools"><button id="xsave">В память A</button><button id="xrecall">Вернуть A</button><button id="xreset">Исходный</button></div>
    <div class="xpanel"><small>ТРЕНИРОВКА</small><p id="xtask"></p><div class="xtools"><button id="xfind">Показать</button><button id="xcheck">Проверить</button></div></div>
    ${apc?'<p>Слева 8 дорожек × 5 сцен. Последняя колонка запускает ряд, красные кнопки останавливают клипы. Звучат внутренние партии Michel.</p>':'<div class="xcap">16 ШАГОВ · ВЫБЕРИ ДЛЯ ПРАВКИ</div><div id="xsteps"></div><div class="xtools" id="xedit"></div>'}
    <p>Тяни регулятор вверх или вниз. Горизонтальный фейдер веди вбок. Для поворота тяни за корпус. Двойное нажатие на значение вернёт исходную настройку.</p>
@@ -101,10 +107,23 @@
    $('#page').scrollTop=0
    function persist(){Object.assign(bank,{params,pattern,clips});progress().banks[id]=bank;Store.save()}
    const send=e=>engine?.send(e)
-   function play(on){playing=on;send({play:on});$x('#xplay').textContent=on?'■ Стоп':'▶ Цикл';if(!on)$x('.now')?.classList.remove('now')}
-   const hide=()=>{if(document.hidden)play(false)}
+   let previewTimer,previewing=false
+   const manual=new Set()
+   function preview(){
+     if(playing||manual.size||!engine||apc||params.arp)return
+     if(!previewing){send({on:48});previewing=true}
+     clearTimeout(previewTimer)
+     previewTimer=setTimeout(()=>{previewing=false;if(alive&&!manual.has(48))send({off:48})},620)
+   }
+   function manualNote(n,on){
+     if(on)manual.add(n);else manual.delete(n)
+     send(on?{on:n}:{off:n})
+   }
+   function play(on){clearTimeout(previewTimer);previewing=false;manual.clear();playing=on;send({play:on});$x('#xplay').textContent=on?'■ Стоп':'▶ Цикл';if(!on)$x('.now')?.classList.remove('now')}
+   const hide=()=>{if(document.hidden){play(false);persist()}}
    document.addEventListener('visibilitychange',hide)
-   UI.cleanup=()=>{alive=false;document.removeEventListener('visibilitychange',hide);engine?.dispose();stage?.dispose();persist()}
+   const clearScope=MichelScope($x('.xscope'))
+   UI.cleanup=()=>{clearTimeout(previewTimer);clearScope();alive=false;document.removeEventListener('visibilitychange',hide);engine?.dispose();stage?.dispose();persist()}
    function display(){
      const c=selected
      $x('select').value=m.parts.indexOf(c)
@@ -114,6 +133,7 @@
      $x('#xlevel').textContent=pro?'Техника · проще ↗':'На слух · подробнее ↗'
      $x('#xhelp').textContent=pro?c.pro:c.simple
      let h=''
+     if(['a','d','r','fa','fd','fr'].includes(c.id))h='Огибающая слышна при новом запуске ноты. Сравни две атаки в цикле.'
      if(c.id==='metal'&&params.tri<.2)h='Подними Triangle, иначе эффект потеряется.'
      if(['speed','ultra'].includes(c.id)&&(!params.saw||!params.ultra))h='Нужны и Saw, и Ultrasaw.'
      if(['width','pwm'].includes(c.id)&&!(params.pulse||[1,2,3].some(i=>Math.round(params['wave'+i]*3)===1)))h='Выбери волну Pulse.'
@@ -129,9 +149,9 @@
      send({params,clips,pattern});stage?.update(params);display()
    }
    function choose(key,trigger=true){
-     selected=m.parts.find(c=>c.id===key)
+     selected=m.parts.find(c=>c.id===key);stage?.highlight(selected)
      if(trigger&&selected.kind==='pad'){
-       if(key.startsWith('pad')){params[key]=1;send({on:36+Number(key.slice(3))})}
+       if(key.startsWith('pad')){params[key]=1;manualNote(36+Number(key.slice(3)),true)}
        else if(key.startsWith('scene'))clips.fill(+key.at(-1))
        else if(key.startsWith('stop'))clips[+key.at(-1)-1]=-1
        else {let i=+key.at(-1),r=+key.at(-2);clips[i]=clips[i]===r?-1:r}
@@ -139,12 +159,12 @@
      }
      display();return params[key]
    }
-   function release(key){if(key.startsWith('pad')){params[key]=0;send({off:36+Number(key.slice(3))});stage?.update(params)}}
+   function release(key){if(alive&&key.startsWith('pad')){params[key]=0;manualNote(36+Number(key.slice(3)),false);stage?.update(params)}}
    function change(key,v){
      let c=m.parts.find(c=>c.id===key),n=c.options?c.options.length-1:1000
      params[key]=Math.round(Math.min(1,Math.max(0,v))*n)/n
      if(key===lessons[id][task]?.[0])touched=true
-     send({params});stage?.update(params);display()
+     send({params});stage?.update(params);display();preview()
    }
    function edit(){
      if(apc)return
@@ -203,8 +223,8 @@
      const panic=document.createElement('button');panic.textContent='Стоп нот';panic.onclick=()=>play(false);$x('.xtools').append(panic)
    }
    const hold=$x('#xnote')
-   hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);send({on:48})}
-   hold.onlostpointercapture=()=>send({off:48})
+   hold.onpointerdown=e=>{hold.setPointerCapture(e.pointerId);manualNote(48,true)}
+   hold.onlostpointercapture=()=>manualNote(48,false)
    $x('#xzoom').onclick=()=>stage?.focus(selected)
    $x('#xfit').onclick=()=>stage?.focus()
    $x('#xsave').onclick=()=>{bank.slot=structuredClone({params,pattern,clips});persist();UI.toast('Сохранено в A')}
@@ -219,9 +239,9 @@
    })
    try{
      if(!window.THREE)await new Promise((ok,no)=>{let s=document.createElement('script');s.src='js/vendor/three.rig.min.js';s.onload=ok;s.onerror=no;document.head.append(s)})
-     if(alive)stage=MichelStage($x('#xstage'),m,{choose,change,release,note:(n,on)=>send(on?{on:n}:{off:n})})
+     if(alive)stage=MichelStage($x('#xstage'),m,{choose,change,release,note:manualNote})
    }catch(e){console.warn(e);if(alive)$x('#xstage').textContent='WebGL недоступен. Выбери регулятор ниже.'}
-   try{engine=await sound;if(!alive)return engine.dispose();sync();if(playing)play(true)}
+   try{engine=await sound;if(!alive)return engine.dispose();sync();stage?.highlight(selected);if(playing)play(true)}
    catch(e){if(alive)UI.toast('Не удалось запустить звук')}
  }
  // Keep the explanation at the point of contact on the legacy instruments as well.
@@ -282,6 +302,10 @@
        }
      }
    }
-   UI.push(()=>'<section class="mx" id="xear"></section>');UI.cleanup=stop;next()
+   UI.push(()=>'<section class="mx" id="xear"></section>')
+   const hide=()=>{if(document.hidden)stop()}
+   document.addEventListener('visibilitychange',hide)
+   UI.cleanup=()=>{stop();document.removeEventListener('visibilitychange',hide)}
+   next()
  }
 })()

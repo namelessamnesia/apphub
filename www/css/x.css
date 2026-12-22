@@ -71,3 +71,12 @@ body,#page{background:#101112}
 .xbeats i{font:12px/38px var(--mono);flex:1;border-radius:4px;text-align:center}
 .xbeats i:nth-child(4n+1){border-top:3px solid #fff}
 #xr .xrow button:first-child{flex:.85;font-size:14px}
+#xnotes .xrow select{min-width:0;max-width:60%}
+#xstaff .ntfig{overflow-x:auto}
+#xquiz .xbar:disabled{opacity:.55}
+.mx a{color:var(--lime)}.mx input[type=search]{background:#25262a;color:white;min-height:48px;border:1px solid #555;border-radius:14px;width:100%;padding:12px;font-size:16px}
+.xpaths{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.xpaths button{font:600 14px var(--head);background:#28292c;border-radius:18px;min-height:48px}
+.mx progress{width:32%;height:9px;accent-color:#b7fc44}
+.xscope canvas{width:100%;display:block}
+.xscope{margin:20px 0 10px}

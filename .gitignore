@@ -6,3 +6,9 @@ signing/
 *.p12
 *.apk
 .env
+
+*.flac
+*.wav
+*.npz
+*.pdf
+Michel-X.html

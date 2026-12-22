@@ -1,0 +1,54 @@
+
+> michel-x@2.0.0-alpha.1 test
+> node tests/smoke.js && node tests/controls.js && node tests/master.js && node tests/patch.js && node tests/records.js
+
+50 units 435 cards
+Roland MC-202 25 controls 32 keys
+Arturia MiniBrute 39 controls 25 keys
+MFB Synth II 34 controls 25 keys
+Access Virus TI2 Polar 42 controls 37 keys
+Akai MAX49 24 controls 49 keys
+Akai APC40 80 controls 0 keys
+4 clefs, accidentals, chord inversion OK
+K2 39 controls 37 jacks. SH 30 Juno 30
+Lessons 192
+179 continuous and stepped controls checked. No change: []
+1kHz stereo -20 dBFS {
+  pk: -19.99999987057016,
+  rms: -23.010299939330793,
+  loud: -19.993338401130803,
+  crest: 3.010300068760632,
+  corr: 1,
+  mono: 0
+}
+A {
+  pk: -1.518426568933306,
+  rms: -13.927979447166102,
+  loud: -13.223965321683236,
+  crest: 12.409552878232796,
+  corr: 0.8197255234067827,
+  mono: -0.41074713685668124
+}
+-15 4.967222479123007 0 -2.2911348859514344 -15.994144026210302
+-12 3.168804631497714 0 -2.1096517334920937 -14.634307786696157
+-9 1.626893545738661 0 -1.7359592906026475 -13.84746429529598
+-6 0.4454641747765026 0 -1.5930653812952449 -13.392756627789705
+0 0 0 -1.518426568933306 -13.223965321683236
+Ширина импульса 0.14256
+Ступенчатый фильтр 0.07744
+Вторая огибающая для фильтра 0.02705
+Обратное движение 0.02927
+Ворота без клавиш 0.02194
+Шум по команде 0.02588
+Два фильтра навстречу 0.04571
+Случайное вибрато 0.23070
+Удар открывает фильтр 0.09314
+Амплитудный рисунок 0.11526
+Viol 109 343.878 -7.4
+Aufstand 126 479.796 -8.8
+Hatred 126 407.146 -7.7
+The Lack Of Hope 116 384.623 -9.1
+Pursuit 109 249.347 -5.6
+Nameless 142 279.427 -10.2
+Piece Of Future 88 309.88 -7.7
+Hate Or Glory 103 288.787 -7.1

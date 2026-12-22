@@ -17,6 +17,8 @@ jobs:
           node tests/smoke.js
           node tests/controls.js
           node tests/master.js
+          node tests/patch.js
+          node tests/records.js
           python3 tools/standalone.py Michel-X.html
       - uses: actions/upload-artifact@v4
         with:
