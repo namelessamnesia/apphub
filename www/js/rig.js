@@ -873,7 +873,7 @@
     return '<div id="rig" data-bg="' + BG[st.bg] + '" data-tab="' + st.tab + '"' + (st.collapsed ? ' class="wide"' : '') + '>' +
       '<header class="rig-top"><div class="rrow"><button class="rb back2" data-a="back">‹</button><div class="seg">' + [['synth', 'Синт'], ['drum', 'Драм'], ['all', 'Всё']].map(t => btn('tab', t[1], false, t[0])).join('') + '</div>' + btn('synthcycle', SYNS.find(x => x[0] === st.synth)[1], false, undefined, 'syn') + btn('wide', '⤢', false, undefined, 'sq') + '</div>' +
       '<div class="rrow">' + btn('play', '▶', false, undefined, 'play') + '<div class="rbpm">' + btn('bpm', '−', false, -2, 'sq') + '<b></b>' + btn('bpm', '+', false, 2, 'sq') + '</div><span class="rgrow"></span><div class="seg slots">' + SLOTS.map((s, i) => btn('slot', s, false, i)).join('') + '</div></div></header>' +
-      '<div class="rig-stage"><div class="rig-3d"></div><div class="rig-tip"></div><div class="rig-views"></div><div class="rig-load">Собираю студию…</div></div>' +
+      '<div class="rig-stage"><details hidden class="xguide"><summary></summary><article></article></details><div class="rig-3d"></div><div class="rig-tip"></div><div class="rig-views"></div><div class="rig-load">Собираю студию…</div></div>' +
       '<section class="rig-lsn"></section><section class="rig-ed"></section></div>';
   }
   let libP = null;
@@ -881,12 +881,12 @@
 
   const api = {
     get: id => k2.vals[id],
-    knobStart: id => { const c = D.ctl(id); tip(c.ru, fmt(c), c.short, 0); },
+    knobStart: id => { const c = D.ctl(id); MichelExplain('k2',c); tip(c.ru, fmt(c), c.short, 0); },
     knob: (id, v) => { setSynth(id, v); const c = D.ctl(id); tip(c.ru, fmt(c), c.short, 0); },
     knobReset: id => { const c = D.ctl(id); setSynth(id, c.def); tip(c.ru, fmt(c), 'Вернул по умолчанию'); },
     knobEnd: () => { const e = root && root.querySelector('.rig-tip'); clearTimeout(tipT); tipT = setTimeout(() => { e && e.classList.remove('on'); rig && rig.clearSel(); }, 1500); },
-    sw: id => { setSynth(id, k2.vals[id] ? 0 : 1); const c = D.ctl(id); tip(c.ru, fmt(c), c.short); },
-    jack: id => jackTap(id),
+    sw: id => { MichelExplain('k2',D.ctl(id)); setSynth(id, k2.vals[id] ? 0 : 1); const c = D.ctl(id); tip(c.ru, fmt(c), c.short); },
+    jack: id => { MichelExplain('k2',D.jack(id)); jackTap(id) },
     cable: i => removeCable(i),
     trigSw: v => { if (eng && engKind === 'k2') eng.sw(v ? 1 : 0); },
     key: (off, down) => { A.init(); const m = st.low + off; down ? liveOn(m) : liveOff(m); },
@@ -894,7 +894,7 @@
     step: i => { const k = st.page * 16 + i; cycleStep(st.sel, k); stepPaint(); lcdPaint(); drawEditor(); },
     /* ползунки, кнопки и рычаг JUNO-106 / SH-101 */
     pGet: id => SVALS()[id],
-    pStart: id => { const c = RS.CTL[st.synth][id]; if (c) tip(c.ru, fmtP(id), c.tip, 0); },
+    pStart: id => { const c = RS.CTL[st.synth][id]; MichelExplain(st.synth,c); if (c) tip(c.ru, fmtP(id), c.tip, 0); },
     pSet: (id, v) => { A.init(); setP(id, v); const c = RS.CTL[st.synth][id]; if (c) tip(c.ru, fmtP(id), c.tip, 0); },
     pEnd: () => { const e = root && root.querySelector('.rig-tip'); clearTimeout(tipT); tipT = setTimeout(() => { e && e.classList.remove('on'); }, 1600); },
     pReset: id => { const c = RS.CTL[st.synth][id]; if (!c) return; setP(id, c.def); tip(c.ru, fmtP(id), 'Вернул по умолчанию'); },

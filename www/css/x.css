@@ -1,0 +1,55 @@
+:root{--lime:#b7fc44;--bg:#101112;--dim:#b0b2bc;--acc:#b3e972;--card:#202124;--card2:#292b2d;--ok:#b7fc44}
+body,#page{background:#101112}
+#brand{display:none}
+#view,#page{padding-inline:max(16px,calc((100vw - 780px)/2))}
+#tabs{max-width:540px;margin:auto;background:#252629f5}
+#tabs button.on,.btn.primary,.mx .xpill,.mx .xscore,.mx .xbar,.mx .heard,#xplay{background:var(--lime);color:#101112;box-shadow:none}
+.mx{max-width:780px;margin:auto;line-height:1.4}
+.mx header,.mx .xrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mx header{margin:4px 0 19px}
+.mx header strong{font:800 32px/1 var(--head);letter-spacing:-1.5px}
+.mx header em{color:var(--lime);font-style:normal}
+.mx small,.xcap{font:700 13px var(--mono);color:#b7bac3;letter-spacing:.05em}
+.mx header small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
+.xhero{display:grid;grid-template-columns:1.42fr 1fr;gap:9px}
+.xhero button,.xfeature,.xpanel{border-radius:26px;padding:20px;background:#202124;text-align:left}
+.xday{display:flex;flex-direction:column;align-items:flex-start}
+.xday b{font-size:clamp(44px,10vw,68px);font-weight:500;line-height:1.1;margin:9px 0}
+.xday span{color:#bbbdc0;font:400 16px var(--head)}
+.xday i{margin-top:auto;padding-top:18px;font:600 15px var(--head);color:var(--lime)}
+.mx .xscore{text-align:center;font-weight:600;padding:12px}
+.xdial{width:min(26vw,134px);aspect-ratio:1;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center;background:conic-gradient(#151515 var(--score),#15151533 0);position:relative}
+.xdial b{background:var(--lime);width:88%;height:88%;border-radius:50%;display:grid;place-items:center;font-size:clamp(22px,6vw,32px)}
+.xcap{margin:26px 0 12px}
+.xfeature{background:linear-gradient(120deg,#5740c4,#7754e1);color:#fff}
+.xfeature small{color:#eeeaff}
+.xfeature h2{font:550 clamp(24px,6vw,35px)/1.08 var(--head);margin:12px 0 22px;letter-spacing:-.03em}
+.mx .xpill,.mx .xbar{min-height:44px;border-radius:24px;padding:10px 17px;font-weight:600}
+.mx .xpill+.xpill{margin-left:6px;background:#161719;color:white}
+.xsteps,.xtools{display:flex;gap:6px;margin-top:16px}
+.xsteps i{flex:1;height:4px;background:#ffffff40;border-radius:4px}
+.xsteps .pass{background:var(--lime)}
+.mx .xbar{width:100%;margin:10px 0;background:#26272b;color:#fff;border-radius:18px;min-height:53px}
+.mx details,.mx .xrow{border-bottom:1px solid #ffffff20;padding:10px 0}
+.xrow button:first-child{flex:1;text-align:left;font-size:17px;min-height:45px}
+.mx summary,.xguide summary{padding:10px 0;cursor:pointer}
+.mx p,.xguide p{line-height:1.5;color:#dadbe1;margin:10px 0}
+.mx .xpro,.xguide .xpro{color:#c6ed93}
+.xguide{background:#232428;color:white;padding:0 12px;max-height:32vh;overflow:auto;flex:none;font-size:14px}
+#xstage{height:clamp(220px,38vh,470px);background:radial-gradient(ellipse at 50% 75%,#45464b,#1b1b1f 75%);overflow:hidden;border-radius:18px;touch-action:none}
+.xtools{margin:10px 0;flex-wrap:wrap}
+.xtools button,#xsteps button{min-height:44px;padding:9px;flex:1;background:#303136;border-radius:14px;font-size:14px;touch-action:none;user-select:none}
+.xtools button:active{background:#7550e9}
+.xtools button:disabled{opacity:.45}
+.xpanel{margin:10px 0;padding:14px 18px}
+.mx select{font:600 17px var(--head);color:white;background:#292b30;max-width:69%;border:0;border-radius:10px;padding:10px}
+.mx input[type=range]{accent-color:var(--lime);width:100%;margin:5px 0;height:42px}
+.mx output,#xlevel{color:var(--lime)}
+#xlevel{font-size:14px;min-height:32px}
+#xsteps{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+#xsteps button{padding:3px;font:600 12px var(--mono);border-radius:8px}
+#xsteps .active{background:#7153da}
+#xsteps .chosen{outline:2px solid white}
+#xsteps .now{background:var(--lime);color:black}
+@media(orientation:landscape) and (max-height:540px){#xstage{height:63vh}}
+.xguide{position:absolute;z-index:4;bottom:42px;left:8px;max-width:calc(100% - 16px);border-radius:14px;touch-action:pan-y}.xguide[open]{max-height:68%}.xguide summary{font-size:12px;padding:7px 0}
