@@ -6,14 +6,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import android.app.Activity
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,30 +50,30 @@ fun FourHandApp(vm: AppViewModel) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PenLogo(96.dp) }
             return@AppBackground
         }
-        // imePadding: при targetSdk 35 окно не сжимается под клавиатуру само, поле ввода перекрывалось бы.
-        // На вкладках нижний отступ даёт BottomNav, на остальных экранах — сам контент.
-        Column(Modifier.fillMaxSize().imePadding()) {
-            if (state.saveFailed) Txt("Не удалось сохранить прогресс. Освободите память и повторите попытку.", 14, C.bad, modifier = Modifier.statusBarsPadding())
-            Box(Modifier.weight(1f).statusBarsPadding().then(if (screen in TABS) Modifier else Modifier.navigationBarsPadding())) {
+        // A single inset owner keeps both the content and tabs clear of side cutouts,
+        // the system bars and the keyboard, including after a rotation.
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (state.saveFailed) Txt("Не удалось сохранить прогресс. Освободите память и повторите попытку.", 14, C.bad)
+            Box(Modifier.weight(1f)) {
                 holder.SaveableStateProvider(if (screen == Screen.COURSE || screen == Screen.LESSON) "${screen.name}:$arg" else screen.name) {
-                when (screen) {
-                    Screen.ONBOARD -> OnboardScreen(vm)
-                    Screen.HOME -> HomeScreen(vm)
-                    Screen.LEARN -> LearnScreen(vm)
-                    Screen.COURSE -> CourseScreen(vm)
-                    Screen.LESSON -> LessonScreen(vm)
-                    Screen.CHECK -> CheckScreen(vm)
-                    Screen.PRACTICE -> PracticeScreen(vm)
-                    Screen.GAME -> GameScreen(vm)
-                    Screen.INK -> InkScreen(vm)
-                    Screen.SHEET -> Worksheet(vm)
-                    Screen.SPEED -> SpeedScreen(vm)
-                    Screen.COACH -> CoachScreen(vm)
-                    Screen.FREE -> FreeScreen(vm)
-                    Screen.MYHAND -> MyHandScreen(vm)
-                    Screen.ENTRY -> EntryScreen(vm)
-                    Screen.SETTINGS -> SettingsScreen(vm)
-                }
+                    when (screen) {
+                        Screen.ONBOARD -> OnboardScreen(vm)
+                        Screen.HOME -> HomeScreen(vm)
+                        Screen.LEARN -> LearnScreen(vm)
+                        Screen.COURSE -> CourseScreen(vm)
+                        Screen.LESSON -> LessonScreen(vm)
+                        Screen.CHECK -> CheckScreen(vm)
+                        Screen.PRACTICE -> PracticeScreen(vm)
+                        Screen.GAME -> GameScreen(vm)
+                        Screen.INK -> InkScreen(vm)
+                        Screen.SHEET -> Worksheet(vm)
+                        Screen.SPEED -> SpeedScreen(vm)
+                        Screen.COACH -> CoachScreen(vm)
+                        Screen.FREE -> FreeScreen(vm)
+                        Screen.MYHAND -> MyHandScreen(vm)
+                        Screen.ENTRY -> EntryScreen(vm)
+                        Screen.SETTINGS -> SettingsScreen(vm)
+                    }
                 }
             }
             if (screen in TABS) BottomNav(screen) { vm.go(it) }

@@ -60,6 +60,11 @@ jobs:
           name: Fourhand-X-Android
           path: FourHandX/Fourhand-X.apk*
           if-no-files-found: error
+      - name: Compile the archived app for the upgrade check
+        run: |
+          unzip -q ../FourHand.zip -d "$RUNNER_TEMP/legacy"
+          gradle -p "$RUNNER_TEMP/legacy/FourHand" assembleDebug --console=plain --no-daemon
+          cp "$RUNNER_TEMP/legacy/FourHand/app/build/outputs/apk/debug/app-debug.apk" legacy.apk
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

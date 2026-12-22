@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -227,7 +226,7 @@ fun BottomNav(current: Screen, onSelect: (Screen) -> Unit) {
         Triple(Screen.MYHAND, "Журнал", Icons.Outlined.DateRange),
         Triple(Screen.SETTINGS, "Ещё", Icons.Outlined.Settings),
     )
-    Row(Modifier.fillMaxWidth().background(C.bg0).navigationBarsPadding().padding(vertical = 6.dp)) {
+    Row(Modifier.fillMaxWidth().background(C.bg0).padding(vertical = 6.dp)) {
         tabs.forEach { (s, label, icon) ->
             val sel = s == current
             Column(Modifier.weight(1f).selectable(sel, role = Role.Tab) { onSelect(s) }
