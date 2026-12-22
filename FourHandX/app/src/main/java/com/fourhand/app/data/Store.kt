@@ -17,8 +17,8 @@ data class Profile(
     val pace: Int = 1,                // скорость прохождения: 0 — медленно, 1 — обычно, 2 — быстро
     val hints: Boolean = true,
     val repeatWeak: Boolean = true,
-    val theme: Int = 0,
-    val bg: String = "a:ink",
+    val theme: Int = 7,
+    val bg: String = "",
     val bgDim: Int = 1,
     val textScale: Int = 1,           // 0 — мелкий, 1 — обычный, 2 — крупный
     val anim: Boolean = true,
@@ -46,6 +46,11 @@ data class Entry(
     val fav: Boolean = false,
 )
 
+data class Workout(
+    val topic: String, val minutes: Int, val difficulty: Int,
+    val stage: Int = 0, val remaining: Int = minutes * 12, val elapsed: Int = 0,
+)
+
 data class Snapshot(
     val profile: Profile = Profile(),
     val completed: Set<String> = emptySet(),
@@ -54,6 +59,9 @@ data class Snapshot(
     val notes: Map<String, String> = emptyMap(),
     val secLog: Map<Long, Int> = emptyMap(),   // epochDay -> секунд занятий
     val opened: Set<String> = emptySet(),
+    val tasksDone: Set<String> = emptySet(),
+    val workout: Workout? = null,
+    val customText: String = "",
 )
 
 class ProgressStore(private val file: File) {
@@ -72,20 +80,20 @@ class ProgressStore(private val file: File) {
     fun parse(text: String, strict: Boolean = false): Snapshot {
         return try {
             val o = JSONObject(text)
-            if (strict && !o.has("profile") && !o.has("entries")) throw IllegalArgumentException("не файл прогресса")
+            if (strict && (o.optJSONObject("profile") == null && o.optJSONArray("entries") == null || o.has("entries") && o.optJSONArray("entries") == null || o.has("profile") && o.optJSONObject("profile") == null)) throw IllegalArgumentException("не файл прогресса")
             val p = o.optJSONObject("profile") ?: JSONObject()
             val d = Profile()
             val profile = Profile(
-                name = p.optString("name", d.name), onboarded = p.optBoolean("onboarded", d.onboarded), level = p.optInt("level", d.level),
-                checkMode = p.optInt("checkMode", d.checkMode), analysisMode = p.optInt("analysisMode", d.analysisMode),
+                name = p.optString("name", d.name), onboarded = p.optBoolean("onboarded", d.onboarded), level = p.optInt("level", d.level).coerceIn(0,2),
+                checkMode = p.optInt("checkMode", d.checkMode).coerceIn(0,2), analysisMode = p.optInt("analysisMode", d.analysisMode),
                 manualArea = p.optBoolean("manualArea", d.manualArea), autoProcess = p.optBoolean("autoProcess", d.autoProcess),
-                sessionMin = p.optInt("sessionMin", d.sessionMin), difficulty = p.optInt("difficulty", d.difficulty), pace = p.optInt("pace", d.pace),
+                sessionMin = p.optInt("sessionMin", d.sessionMin).coerceIn(5,25), difficulty = p.optInt("difficulty", d.difficulty).coerceIn(0,2), pace = p.optInt("pace", d.pace),
                 hints = p.optBoolean("hints", d.hints), repeatWeak = p.optBoolean("repeatWeak", d.repeatWeak),
-                theme = p.optInt("theme", d.theme), bg = p.optString("bg", d.bg), bgDim = p.optInt("bgDim", d.bgDim),
+                theme = p.optInt("theme", d.theme), bg = p.optString("bg", d.bg).takeIf { '/' !in it && ".." !in it } ?: "", bgDim = p.optInt("bgDim", d.bgDim),
                 textScale = p.optInt("textScale", d.textScale), anim = p.optBoolean("anim", d.anim),
-                keepOriginals = p.optBoolean("keepOriginals", d.keepOriginals), archiveMb = p.optInt("archiveMb", d.archiveMb),
-                reminderOn = p.optBoolean("reminderOn", d.reminderOn), reminderHour = p.optInt("reminderHour", d.reminderHour),
-                paper = p.optInt("paper", d.paper), slant = p.optInt("slant", d.slant), startStage = p.optInt("startStage", d.startStage),
+                keepOriginals = p.optBoolean("keepOriginals", d.keepOriginals), archiveMb = p.optInt("archiveMb", d.archiveMb).coerceIn(100,1000),
+                reminderOn = p.optBoolean("reminderOn", d.reminderOn), reminderHour = p.optInt("reminderHour", d.reminderHour).coerceIn(0,23),
+                paper = p.optInt("paper", d.paper).coerceIn(0,4), slant = p.optInt("slant", d.slant).coerceIn(0,30), startStage = p.optInt("startStage", d.startStage),
             )
             fun strSet(k: String): Set<String> { val a = o.optJSONArray(k) ?: return emptySet(); return (0 until a.length()).map { a.getString(it) }.toSet() }
             val entries = ArrayList<Entry>()
@@ -98,14 +106,26 @@ class ProgressStore(private val file: File) {
                 entries.add(Entry(
                     e.getString("id"), e.optLong("ts"), e.optString("lesson"), e.optString("kind"), e.optInt("mode"),
                     e.optInt("sec"), sc, if (sa == null) emptyList() else (0 until sa.length()).map { sa.optInt(it) },
-                    e.optString("photo"), e.optString("note"), e.optBoolean("fav", false),
+                    e.optString("photo").takeIf { '/' !in it && ".." !in it } ?: "", e.optString("note"), e.optBoolean("fav", false),
                 ))
             }
             val log = HashMap<Long, Int>()
             o.optJSONObject("log")?.let { lo -> for (k in lo.keys()) log[k.toLong()] = lo.getInt(k) }
             val notes = HashMap<String, String>()
             o.optJSONObject("notes")?.let { no -> for (k in no.keys()) notes[k] = no.getString(k) }
-            Snapshot(profile, strSet("completed"), entries, strSet("favorites"), notes, log, strSet("opened"))
+            val workout = o.optJSONObject("workout")?.let { w ->
+                val topic = w.optString("topic")
+                val minutes = w.optInt("minutes")
+                val stage = w.optInt("stage")
+                val drill = com.fourhand.app.drills.find { it.id == topic } ?: return@let null
+                if (minutes !in 5..25 || stage !in 0..4) return@let null
+                val difficulty = w.optInt("difficulty").coerceIn(0, 2)
+                val limit = drill.rounds(minutes, difficulty).getOrNull(stage)?.seconds ?: 0
+                Workout(topic, minutes, difficulty, stage, w.optInt("left").coerceIn(0, limit),
+                    w.optInt("elapsed").coerceIn(0, minutes * 60))
+            }
+            Snapshot(profile, strSet("completed"), entries, strSet("favorites"), notes, log, strSet("opened"),
+                strSet("tasksDone"), workout, o.optString("customText").take(700))
         } catch (e: Exception) {
             if (strict) throw e
             Snapshot()
@@ -113,13 +133,14 @@ class ProgressStore(private val file: File) {
     }
 
     @Synchronized
-    fun save(s: Snapshot) {
+    fun save(s: Snapshot): Boolean {
         val json = toJson(s)
         try {
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(json)
-            if (!tmp.renameTo(file)) { file.writeText(json); tmp.delete() }
-        } catch (e: Exception) { }
+            if (!tmp.renameTo(file)) { tmp.delete(); return false }
+            return true
+        } catch (e: Exception) { return false }
     }
 
     fun toJson(s: Snapshot): String {
@@ -134,6 +155,14 @@ class ProgressStore(private val file: File) {
             put("keepOriginals", p.keepOriginals); put("archiveMb", p.archiveMb)
             put("reminderOn", p.reminderOn); put("reminderHour", p.reminderHour); put("paper", p.paper); put("slant", p.slant); put("startStage", p.startStage)
         })
+        o.put("tasksDone", JSONArray(s.tasksDone.toList()))
+        o.put("customText", s.customText)
+        s.workout?.let { w ->
+            o.put("workout", JSONObject().apply {
+                put("topic", w.topic); put("minutes", w.minutes); put("difficulty", w.difficulty)
+                put("stage", w.stage); put("left", w.remaining); put("elapsed", w.elapsed)
+            })
+        }
         o.put("completed", JSONArray(s.completed.toList()))
         o.put("favorites", JSONArray(s.favorites.toList()))
         o.put("opened", JSONArray(s.opened.toList()))

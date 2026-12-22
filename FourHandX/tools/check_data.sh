@@ -37,7 +37,7 @@ TIMERS=tools/jvmcheck/TimerTests.kt
 [ -n "$FH_SKIP_TIMERS" ] && TIMERS=tools/jvmcheck/TimerTestsStub.kt
 [ -f "$TIMERS" ] || TIMERS=tools/jvmcheck/TimerTestsStub.kt
 "$KOTLINC" -nowarn -cp "$OUT/j:$CACHE/orgjson:$KLIB/kotlinx-coroutines-core-jvm.jar" \
-  $A/analysis/*.kt $A/data/Store.kt $A/data/Content.kt $A/Stats.kt $A/AppViewModel.kt \
+  $A/analysis/*.kt $A/data/Store.kt $A/data/Content.kt $A/Stats.kt $A/Coach.kt $A/AppViewModel.kt \
   tools/jvmcheck/stubs/LifecycleStubs.kt tools/jvmcheck/stubs/ReminderStub.kt tools/jvmcheck/DataCheck.kt "$TIMERS" \
   -d "$OUT/k" 2>&1 | grep -v -E "^warning|^Picked up" || true
 [ -f "$OUT/k/DataCheckKt.class" ] || { echo "ОШИБКА: проверки не скомпилировались (см. сообщения выше)"; exit 1; }

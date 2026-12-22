@@ -62,6 +62,10 @@ fun PracticeScreen(vm: AppViewModel) {
     val weak = weakMetrics(snap, 3)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Txt("Практика", 26, weight = FontWeight.Light)
+        Section("Мастерская")
+        PrimaryButton(if (snap.workout == null) "Тренировка дня" else "Продолжить тренировку") { vm.go(Screen.COACH) }
+        ListCard("Обводка на экране", "66 букв • ручка, кисть, широкое перо", "→", C.accent) { vm.go(Screen.INK) }
+        ListCard("Своя пропись", "Свой текст, образец и лист A4 для печати", "PDF", C.accent) { vm.go(Screen.SHEET) }
         Section("Свободная практика")
         SecondaryButton("Генератор упражнений: слова, фразы, тексты") { vm.go(Screen.FREE) }
         if (weak.isNotEmpty() && snap.profile.repeatWeak) {

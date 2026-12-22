@@ -8,6 +8,7 @@ import com.fourhand.app.data.Entry
 import com.fourhand.app.data.Profile
 import com.fourhand.app.data.ProgressStore
 import com.fourhand.app.data.Snapshot
+import com.fourhand.app.data.Workout
 import com.fourhand.app.notify.Reminder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,11 +19,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class Screen { ONBOARD, HOME, LEARN, PRACTICE, MYHAND, SETTINGS, COURSE, LESSON, CHECK, GAME, ENTRY, FREE }
+enum class Screen { ONBOARD, HOME, LEARN, PRACTICE, MYHAND, SETTINGS, COURSE, LESSON, CHECK, GAME, ENTRY, FREE, COACH, INK, SHEET }
 
 val TABS = setOf(Screen.HOME, Screen.LEARN, Screen.PRACTICE, Screen.MYHAND, Screen.SETTINGS)
 
-data class AppState(val loaded: Boolean = false, val snap: Snapshot = Snapshot(), val content: Content? = null)
+data class AppState(val loaded: Boolean = false, val snap: Snapshot = Snapshot(), val content: Content? = null, val saveFailed: Boolean = false)
 
 /** Запрос на проверку по фото: что проверяем и куда вернуться. */
 class CheckRequest(
@@ -33,7 +34,8 @@ class CheckRequest(
     val targetSlant: Float?,
     val paper: List<String>,
     val selfcheck: List<String>,
-    val timeSec: Int,              // сколько времени заняло упражнение (0 — неизвестно)
+    val initialSelf: List<Int> = emptyList(),
+    val timeSec: Int = 0,              // сколько времени заняло упражнение (0 — неизвестно)
 )
 
 fun todayEpoch(): Long = java.time.LocalDate.now().toEpochDay()
@@ -68,8 +70,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val snap = store.load()
             val content = Content.load(ctx)
-            _state.value = AppState(true, snap, content)
             _screen.value = if (snap.profile.onboarded) Screen.HOME else Screen.ONBOARD
+            _state.value = AppState(true, snap, content)
             Reminder.apply(ctx, snap.profile.reminderOn, snap.profile.reminderHour)
         }
     }
@@ -105,7 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         saveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(SAVE_DELAY_MS)
-            store.save(_state.value.snap)
+            persist()
         }
     }
 
@@ -119,7 +121,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Synchronized
     fun flush() {
         saveJob?.cancel()
-        store.save(_state.value.snap)
+        persist()
+    }
+
+    @Synchronized
+    private fun persist() {
+        if (!_state.value.loaded) return
+        val success = store.save(_state.value.snap)
+        _state.update { it.copy(saveFailed = !success) }
+    }
+
+    fun setCustomText(text: String) = update { it.copy(customText = text.take(700)) }
+
+    fun newWorkout(id: String) {
+        if (drills.none { it.id == id }) return
+        update { it.copy(workout = Workout(id, it.profile.sessionMin, it.profile.difficulty)) }
+    }
+
+    // Account only for real foreground ticks. Saving and crediting use the same snapshot.
+    fun checkpoint(previous: Workout, next: Workout?) {
+        val day = todayEpoch()
+        update { s ->
+            if (s.workout != previous) return@update s
+            val delta = ((next?.elapsed ?: previous.elapsed) - previous.elapsed).coerceAtLeast(0)
+            s.copy(workout = next, secLog = if (delta == 0) s.secLog
+                else s.secLog + (day to ((s.secLog[day] ?: 0) + delta)))
+        }
+    }
+
+    fun finishWorkout(rating: Int, note: String) {
+        val w = _state.value.snap.workout ?: return
+        if (w.stage != 4 || rating !in 0..2) return
+        val drill = drills.firstOrNull { it.id == w.topic } ?: return
+        val feedback = if (rating < 2) drill.fix else "Повторите фразу позже без образца."
+        addEntry(Entry(java.util.UUID.randomUUID().toString(), System.currentTimeMillis(),
+            "game:coach:" + w.topic, "TEXT", 0, w.elapsed, emptyMap(), listOf(rating), "",
+            listOf(drill.line, drill.check, feedback, note.trim()).filter { it.isNotEmpty() }.joinToString("\n")), false,
+            finishWorkout = true)
     }
 
     fun setProfile(f: (Profile) -> Profile) {
@@ -143,7 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var timerAccumMs = 0L        // накоплено за заход, но ещё не записано (меньше MIN_TIMED_SEC)
     private var timerWanted = false      // открыт экран с секундомером (идёт или приостановлен в фоне)
 
-    fun startTimer() { timerWanted = true; timerAccumMs = 0L; timerStart = System.currentTimeMillis() }
+    fun startTimer() { timerWanted = true; timerAccumMs = 0L; timerStart = System.nanoTime() / 1_000_000L }
 
     /** Уход с экрана урока/игры: дозаписывает время. Заход короче [MIN_TIMED_SEC] с в сумме — случайный, не считается. */
     fun leaveTimed() { timerWanted = false; pauseTimer(); timerAccumMs = 0L }
@@ -154,13 +192,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun pauseTimer() {
         if (timerStart == 0L) return
-        timerAccumMs += System.currentTimeMillis() - timerStart
+        timerAccumMs += System.nanoTime() / 1_000_000L - timerStart
         timerStart = 0L
         val sec = (timerAccumMs / 1000).toInt()
         if (sec >= MIN_TIMED_SEC) { timerAccumMs = 0L; addSeconds(sec.coerceAtMost(MAX_TIMED_SEC)) }
     }
 
-    fun resumeTimer() { if (timerWanted && timerStart == 0L) timerStart = System.currentTimeMillis() }
+    fun resumeTimer() { if (timerWanted && timerStart == 0L) timerStart = System.nanoTime() / 1_000_000L }
 
     // ───────────── уроки ─────────────
 
@@ -175,7 +213,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleComplete(id: String) {
-        update { it.copy(completed = if (id in it.completed) it.completed - id else it.completed + id) }
+        update { s ->
+            if (id in s.completed) s.copy(completed = s.completed - id,
+                tasksDone = s.tasksDone.filterNot { it.startsWith("$id:") }.toSet())
+            else s.copy(completed = s.completed + id)
+        }
     }
 
     fun markComplete(id: String) { update { it.copy(completed = it.completed + id) } }
@@ -198,16 +240,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         File(photosDir, n).delete(); File(photosDir, "o_$n").delete()
     }
 
-    fun addEntry(e: Entry, completeLesson: Boolean) {
+    fun addEntry(e: Entry, completeLesson: Boolean, finishWorkout: Boolean = false) {
         // записи сверх лимита вытесняются; их фото удаляем сразу, иначе они остались бы в хранилище навсегда
         (listOf(e) + _state.value.snap.entries).drop(MAX_ENTRIES).forEach { deletePhotoFiles(it.photo) }
         update { s ->
             var next = s.copy(entries = (listOf(e) + s.entries).take(MAX_ENTRIES))
-            if (completeLesson && !e.lessonId.startsWith("game:")) next = next.copy(completed = next.completed + e.lessonId)
+            if (finishWorkout) next = next.copy(workout = null)
+            val lesson = _state.value.content?.lessons?.get(e.lessonId)
+            if (completeLesson && lesson != null && lesson.tasks.any { it.kind.name == e.kind }) {
+                val done = next.tasksDone + "${e.lessonId}:${e.kind}"
+                val all = lesson.tasks.all { "${e.lessonId}:${it.kind.name}" in done }
+                next = next.copy(tasksDone = done, completed = if (all) next.completed + e.lessonId else next.completed)
+            }
             next
         }
-        if (e.sec > 0) addSeconds(e.sec)
-        trimArchive()
+        if (e.sec > 0 && !finishWorkout) addSeconds(e.sec)
+        if (e.photo.isNotEmpty()) trimArchive()
     }
 
     fun toggleEntryFav(id: String) {
@@ -221,8 +269,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Удаляет фотографии записей (оценки остаются), если архив превышает лимит; избранные не трогаем. */
+    private var trimJob: Job? = null
     fun trimArchive() {
-        viewModelScope.launch(Dispatchers.IO) {
+        trimJob?.cancel()
+        trimJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(200)
             val limit = _state.value.snap.profile.archiveMb * 1024L * 1024L
             val files = (photosDir.listFiles() ?: emptyArray()).toList()
             var total = files.sumOf { it.length() }
@@ -268,6 +319,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         photosDir.listFiles()?.forEach { it.delete() }
         val keep = _state.value.snap.profile.copy(onboarded = false)
         update { Snapshot(profile = keep) }
+        stack.clear()
         _screen.value = Screen.ONBOARD
     }
 }

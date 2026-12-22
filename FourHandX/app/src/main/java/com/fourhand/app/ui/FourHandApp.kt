@@ -39,6 +39,7 @@ fun FourHandApp(vm: AppViewModel) {
         // imePadding: при targetSdk 35 окно не сжимается под клавиатуру само, поле ввода перекрывалось бы.
         // На вкладках нижний отступ даёт BottomNav, на остальных экранах — сам контент.
         Column(Modifier.fillMaxSize().imePadding()) {
+            if (state.saveFailed) Txt("Нет места для сохранения прогресса. Освободите память и повторите попытку.", 14, C.bad, modifier = Modifier.statusBarsPadding())
             Box(Modifier.weight(1f).statusBarsPadding().then(if (screen in TABS) Modifier else Modifier.navigationBarsPadding())) {
                 when (screen) {
                     Screen.ONBOARD -> OnboardScreen(vm)
@@ -49,6 +50,9 @@ fun FourHandApp(vm: AppViewModel) {
                     Screen.CHECK -> CheckScreen(vm)
                     Screen.PRACTICE -> PracticeScreen(vm)
                     Screen.GAME -> GameScreen(vm)
+                    Screen.INK -> InkScreen(vm)
+                    Screen.SHEET -> Worksheet(vm)
+                    Screen.COACH -> CoachScreen(vm)
                     Screen.FREE -> FreeScreen(vm)
                     Screen.MYHAND -> MyHandScreen(vm)
                     Screen.ENTRY -> EntryScreen(vm)

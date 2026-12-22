@@ -164,6 +164,29 @@ fun vmTests() {
     vm.flush()
     check("flush() записывает на диск", waitFor { ProgressStore(File(ctx.filesDir, "progress.json")).load().let { it.completed.contains("s0-01") && it.notes["s0-01"] == "заметка" } })
 
+    val letter = vm.state.value.content!!.course("s3")!!.lessons.first()
+    vm.addEntry(entry("a").copy(lessonId = letter.id, kind = "GLYPH"), true)
+    check("одна буква не закрывает второе задание", letter.id !in vm.state.value.snap.completed)
+    vm.addEntry(entry("b").copy(lessonId = letter.id, kind = "LETTER_ROW"), false)
+    check("сохранить без зачёта", letter.id !in vm.state.value.snap.completed)
+    vm.addEntry(entry("c").copy(lessonId = letter.id, kind = "LETTER_ROW"), true)
+    check("оба задания закрывают урок", letter.id in vm.state.value.snap.completed)
+    vm.toggleComplete(letter.id)
+    check("сброс отметки очищает шаги", vm.state.value.snap.tasksDone.isEmpty())
+    vm.newWorkout("space")
+    val w = vm.state.value.snap.workout!!
+    val next = w.copy(elapsed = 44, remaining = 0, stage = 4)
+    val before = vm.state.value.snap.secLog.values.sum()
+    vm.checkpoint(w, next)
+    vm.checkpoint(w, next)
+    vm.flush()
+    val restart = newVmQuiet(ctx)
+    check("тренировка пережила перезапуск", restart.state.value.snap.workout == next)
+    restart.finishWorkout(1, "тест")
+    restart.finishWorkout(1, "тест")
+    val done = restart.state.value.snap
+    check("время тренировки засчитано один раз", done.secLog.values.sum() == before + 44)
+    check("двойное нажатие не дублирует результат", done.workout == null && done.entries.count { it.lessonId == "game:coach:space" } == 1)
     // быстрая серия правок: на диске должно оказаться ПОСЛЕДНЕЕ состояние
     var stale = 0
     repeat(8) { round ->

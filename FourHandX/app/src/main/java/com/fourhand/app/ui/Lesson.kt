@@ -73,6 +73,12 @@ fun LessonScreen(vm: AppViewModel) {
         if (lesson.subtitle.isNotBlank()) Txt(lesson.subtitle, 14, C.muted, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
 
+        val glyphId = lesson.blocks.firstOrNull { it.t == "glyph" }?.g
+        if (glyphId != null) {
+            val count = lesson.tasks.count { "$id:${it.kind.name}" in snap.tasksDone }
+            Txt("Задания на бумаге • $count из ${lesson.tasks.size}", 14, C.muted)
+            PrimaryButton("Обвести букву на экране") { vm.go(Screen.INK, glyphId) }
+        }
         BlocksView(content, lesson.blocks, snap.profile.slant.toFloat(), snap.profile.anim)
 
         lesson.tasks.forEachIndexed { ti, task ->
@@ -113,11 +119,14 @@ fun LessonScreen(vm: AppViewModel) {
 /** Ячейка задания: что делать, на что смотреть, самопроверка, проверка по фото. */
 @Composable
 fun TaskCard(vm: AppViewModel, content: Content, lessonId: String, title: String, t: Task, mode: Int, onMode: (Int) -> Unit, entriesCount: Int) {
+    val app by vm.state.collectAsState()
+    val credited = "$lessonId:${t.kind.name}" in app.snap.tasksDone
     val self = remember(t) { mutableStateListOf<Int>().also { l -> repeat(t.selfcheck.size) { l.add(-1) } } }
     var recorded by remember(t) { mutableStateOf(false) }
     var showMistakes by remember(t) { mutableStateOf(false) }
     Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), tint = C.accent.copy(alpha = 0.14f)) {
         Column(Modifier.padding(16.dp)) {
+            if (credited) Tag("Задание выполнено", C.good)
             Txt(t.what, 16, weight = FontWeight.Medium)
             if (t.text.isNotBlank() && t.kind != Kind.GLYPH) {
                 Glass(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(14.dp)) {
@@ -155,13 +164,13 @@ fun TaskCard(vm: AppViewModel, content: Content, lessonId: String, title: String
                 Spacer(Modifier.height(10.dp))
                 if (mode != 0) {
                     PrimaryButton("Проверить по фото") {
-                        vm.requestCheck(CheckRequest(lessonId, title, t.kind.name, t.text, t.targetSlant, t.paper, t.selfcheck, 0))
+                        vm.requestCheck(CheckRequest(lessonId, title, t.kind.name, t.text, t.targetSlant, t.paper, t.selfcheck, self.toList()))
                     }
                     Spacer(Modifier.height(10.dp))
                 }
             }
             if (!checkable || mode != 1) {
-                SecondaryButton(if (recorded) "Записано ✓" else "Выполнено — записать самооценку") {
+                SecondaryButton(if (recorded) "Записано ✓" else if (credited) "Записать повтор" else "Засчитать задание", enabled = !recorded) {
                     if (!recorded) {
                         vm.addEntry(Entry(UUID.randomUUID().toString().take(12), System.currentTimeMillis(), lessonId, t.kind.name, 0, 0, emptyMap(), self.filter { it >= 0 }, "", "", false), true)
                         recorded = true

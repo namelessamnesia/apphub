@@ -88,7 +88,7 @@ fun CheckScreen(vm: AppViewModel) {
     var result by remember { mutableStateOf<Analysis?>(null) }
     val corners = remember { mutableStateListOf<Offset>() } // в долях изображения 0..1
     var autoNote by remember { mutableStateOf("") }
-    val self = remember { mutableStateListOf<Int>().also { l -> repeat(req.selfcheck.size) { l.add(-1) } } }
+    val self = remember { mutableStateListOf<Int>().also { l -> repeat(req.selfcheck.size) { l.add(req.initialSelf.getOrNull(it) ?: -1) } } }
     var saved by remember { mutableStateOf(false) }
 
     fun setBitmap(b: Bitmap?) {
@@ -356,9 +356,9 @@ private fun ResultView(
     }
     Spacer(Modifier.height(16.dp))
     if (!saved) {
-        PrimaryButton("Сохранить и засчитать урок") { onSave(true) }
+        PrimaryButton("Сохранить и засчитать задание") { onSave(true) }
         Spacer(Modifier.height(10.dp))
-        SecondaryButton("Сохранить без зачёта урока") { onSave(false) }
+        SecondaryButton("Сохранить без зачёта задания") { onSave(false) }
         Spacer(Modifier.height(10.dp))
         SecondaryButton("Переснять", onClick = onRetake)
     } else {

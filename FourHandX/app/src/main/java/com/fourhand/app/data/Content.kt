@@ -175,7 +175,7 @@ class Content(
         }
 
         private fun letterLesson(l: LetterInfo): Lesson {
-            val id = "s3-%02d".format(l.order)
+            val id = "s3-%02d".format(java.util.Locale.ROOT, l.order)
             val b = ArrayList<Block>()
             b.add(Block("glyph", g = "ru.lower.${l.lower}", caption = "Строчная «${l.lower}»: порядок и направление штрихов"))
             b.add(Block("glyph", g = "ru.upper.${l.upper}", caption = "Заглавная «${l.upper}»"))
