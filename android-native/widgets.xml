@@ -1,0 +1,20 @@
+        <receiver android:name=".IconWidget$S1x1" android:label="1×1" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logo_1x1" />
+        </receiver>
+        <receiver android:name=".IconWidget$S2x2" android:label="2×2" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logo_2x2" />
+        </receiver>
+        <receiver android:name=".IconWidget$S4x1" android:label="4×1" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logo_4x1" />
+        </receiver>
+        <receiver android:name=".IconWidget$S4x2" android:label="4×2" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logo_4x2" />
+        </receiver>
+        <receiver android:name=".IconWidget$S4x4" android:label="4×4" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_logo_4x4" />
+        </receiver>

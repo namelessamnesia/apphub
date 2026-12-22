@@ -1,0 +1,29 @@
+/* Нотная грамота: рисунки нот */
+.ntfig{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px 6px 8px;margin:10px 0;text-align:center;color:#e9edf3}
+.ntfig svg.nt{width:100%;height:auto;display:block;margin:0 auto;overflow:visible}
+.ntfig .cap{font-size:13px;line-height:1.35;color:var(--dim);margin:4px 8px 2px}
+.ntfig .chip{margin-top:6px}
+.nt .nn.hl{color:var(--acc)}.nt .nn.ok{color:var(--ok)}.nt .nn.play{color:var(--acc2)}
+.nt .nn.hl text,.nt .nn.ok text{font-weight:700}
+.nt text.lb{font-size:11.5px}.nt text.l2{opacity:.65}.nt text.tl{font-weight:700;fill:#ffd2ca}
+.nt text.ln{opacity:.6}
+.ntgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.ntgrid .ntfig{margin:0;padding:8px 4px}
+.ntgrid .cap{font-size:12.5px}
+.ntq{margin:6px 0 8px;text-align:center}
+.ntq .ntfig{margin:6px 0}
+.ntkeys{position:relative;display:flex;height:140px;touch-action:none;user-select:none;-webkit-user-select:none;margin-top:8px}
+.ntkeys .tk span{font-size:9px}
+.ntbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.ntbtns .chip{padding:12px 4px;font-size:15px;border-radius:12px;text-align:center}
+.ntbtns.s7{grid-template-columns:repeat(7,1fr)}.ntbtns.s7 .chip{padding:11px 0;font-size:14px}
+.ntbtns.s2{grid-template-columns:repeat(3,1fr)}.ntbtns.s2 .chip{padding:10px 4px}
+.ntbtns .chip small{display:block;font-size:11px;opacity:.7}
+.ntbtns .chip.dis{opacity:.4;pointer-events:none}
+.ntgoal{background:rgba(139,226,139,.08);border:1px solid rgba(139,226,139,.25);border-radius:12px;padding:9px 12px;margin:0 0 12px;font-size:14px;line-height:1.4}
+.ntc{background:rgba(92,196,255,.07);border:1px solid rgba(92,196,255,.3);border-radius:14px;padding:12px;margin:14px 0}
+.ntc .cq{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--acc2);margin-bottom:4px}
+.ntc .co{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ntc .co .chip.good{background:rgba(139,226,139,.2);border-color:#8be28b}.ntc .co .chip.bad{background:rgba(255,107,94,.15);border-color:#ff6b5e;opacity:.7}
+.ntc .cr{margin-top:8px;font-size:14px;line-height:1.4}
+.ntc .ntfig{margin:8px 0 0}
+.ntq .ntfig.tap{cursor:pointer;border-width:2px}

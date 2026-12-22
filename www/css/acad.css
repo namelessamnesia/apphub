@@ -1,0 +1,18 @@
+/* логотип и сплэш */
+#brand{position:fixed;right:16px;top:calc(12px + env(safe-area-inset-top,0px));width:38px;height:auto;opacity:.9;pointer-events:none;z-index:5}
+#splash{position:fixed;inset:0;background:#1A1A1A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:99;animation:spl 1.3s ease .5s forwards}
+#splash img{width:150px;height:auto}#splash b{font-size:26px;letter-spacing:.14em;color:#e9dede;font-weight:600}
+@keyframes spl{to{opacity:0;visibility:hidden}}
+/* уроки K-2 */
+.lesson .term,.term{border-left:3px solid var(--acc,#ff4d3d);padding:7px 11px;margin:9px 0;background:rgba(255,255,255,.04);border-radius:10px}
+.tip{border-left:3px solid #4fb477;padding:7px 11px;margin:9px 0;background:rgba(79,180,119,.08);border-radius:10px}
+.warnb{border-left:3px solid #e0a030;padding:7px 11px;margin:9px 0;background:rgba(224,160,48,.09);border-radius:10px}
+.bad{border-left:3px solid #e0503a;padding:7px 11px;margin:9px 0;background:rgba(224,80,58,.09);border-radius:10px}
+table.tbl{width:100%;border-collapse:collapse;margin:9px 0;font-size:13.5px}
+table.tbl th,table.tbl td{border-bottom:1px solid rgba(255,255,255,.1);padding:6px 5px;text-align:left;vertical-align:top}
+table.tbl th{color:var(--dim,#aaa);font-weight:600;font-size:12px}
+.lesson svg.diag{width:100%;height:auto;margin:8px 0}
+.v-sound{color:#4fb477}.v-cool{color:#4fa8e0}.v-odd{color:#e0a030}.v-bad{color:#e0503a}
+.pv{display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.pv b.ic{font-size:20px;line-height:1.1;min-width:24px;text-align:center}
+.pv small{display:block;color:var(--dim,#aaa);margin-top:2px;line-height:1.35}

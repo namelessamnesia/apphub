@@ -1,0 +1,15 @@
+{
+  "appId": "app.michel.x",
+  "appName": "Michel X",
+  "webDir": "www",
+  "backgroundColor": "#1A1A1A",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_michel",
+      "iconColor": "#7F0120"
+    }
+  }
+}
