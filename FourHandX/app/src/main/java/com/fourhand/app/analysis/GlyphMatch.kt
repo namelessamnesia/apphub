@@ -26,7 +26,19 @@ object GlyphMatch {
         if (tpl == null || tpl.isEmpty()) return listOf(MetricResult(Metric.FORM_MATCH, null, 0f, "—", "Для этой буквы нет эталона штрихов."))
         val mx = blobs.maxOfOrNull { it.size } ?: 0
         val pts = ArrayList<Pair<Int, Int>>()
-        for (b in blobs) if (b.size >= max(10, mx / 15)) pts.addAll(b)   // точки над ё и й не отбрасываем, шум — отбрасываем
+        val body = blobs.maxByOrNull { it.size } ?: emptyList()
+        val left = body.minOfOrNull { it.first } ?: 0
+        val right = body.maxOfOrNull { it.first } ?: 0
+        val top = body.minOfOrNull { it.second } ?: 0
+        val h = (body.maxOfOrNull { it.second } ?: top)-top
+        val accents = blobs.filter { b ->
+            b.size >= max(8,mx/700) && b.size < mx/2 &&
+                b.all { it.second < top && it.second >= top-h*.7 && it.first in (left-h/4)..(right+h/2) }
+        }
+        for (b in blobs) if (b.size >= max(10, mx / 15) || b in accents) pts.addAll(b)
+        val marks = tpl.drop(1).count { s -> s.isNotEmpty() && s.maxOf { it.y } < tpl.first().minOf { it.y } }
+        val missing = marks > accents.size
+        if (missing) notes.add("Проверьте верхнюю часть буквы. Видно отдельных знаков ${accents.size} из $marks. Возможно, деталь слилась с буквой или обрезана.")
         if (pts.size < 150) return listOf(MetricResult(Metric.FORM_MATCH, null, 0f, "—", "Буква слишком мала на снимке. Пишите крупно: примерно на половину ячейки или больше."))
         val r = compare(pts, tpl) ?: return listOf(MetricResult(Metric.FORM_MATCH, null, 0f, "—", "Не удалось выделить форму буквы."))
         val parts = ArrayList<String>()
@@ -41,7 +53,7 @@ object GlyphMatch {
         parts.add("Оценка ориентировочная: у почерка может быть своя допустимая форма.")
         notes.add("Наклон буквы ≈ ${"%.0f".format(r.slant)}° снят перед сравнением.")
         val conf = min(0.7f, pts.size / 1500f)
-        return listOf(MetricResult(Metric.FORM_MATCH, r.similarity, conf, "расстояние до эталона ${"%.3f".format(r.distance)}", parts.joinToString(" ")))
+        return listOf(MetricResult(Metric.FORM_MATCH, if (missing) min(70, r.similarity) else r.similarity, if (missing) min(.45f,conf) else conf, "расстояние до эталона ${"%.3f".format(r.distance)}", parts.joinToString(" ")))
     }
 
     private fun shearBest(pts: List<Pair<Int, Int>>): Double {

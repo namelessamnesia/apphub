@@ -86,6 +86,8 @@ fun PracticeHeader(vm: AppViewModel, snap: Snapshot, today: Long) {
         }
     }
     Spacer(Modifier.height(12.dp))
+    PlanCard(vm,snap,today)
+    Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((route,label) in listOf(Screen.INK to "Обводка", Screen.SHEET to "Пропись PDF")) {
             Glass(Modifier.weight(1f), onClick = { vm.go(route) }) {

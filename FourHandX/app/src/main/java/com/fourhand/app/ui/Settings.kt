@@ -130,6 +130,13 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
+        Section("Распознавание на устройстве")
+        Glass(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                ToggleRow("Локальные нейросети", "Буквы на экране и на фото, текст со страницы. При выключении останутся геометрия и самопроверка.", p.neural) { v -> vm.setProfile { it.copy(neural = v) } }
+                ToggleRow("Свой стиль", "Допускайте свой порядок и направление движений. Форма и пропуски проверяются всегда.", p.personal) { v -> vm.setProfile { it.copy(personal = v) } }
+            }
+        }
         Section("Проверка по фото")
         Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(16.dp)) {
@@ -196,7 +203,7 @@ fun SettingsScreen(vm: AppViewModel) {
         Section("О приложении")
         val ver = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "" }
         Txt("Fourhand X $ver", 14)
-        Txt("Анализ фото — собственные алгоритмы на Kotlin (без нейросетей и без распознавания рукописного текста). Показывает геометрию письма и честно отказывается оценивать то, в чём не уверен.", 12, C.muted, modifier = Modifier.padding(top = 4.dp))
+        Txt("Геометрия работает независимо от распознавания. Нейросеть подсказывает возможное прочтение, в том числе ошибочное. В журнале сохраняются эскизы обводки.\nБуквы • Fourhand X, адаптация CoMNIST, Gregory Vial и участники, CC BY-SA 4.0.\nСтроки • PP-OCRv6, PaddlePaddle, Metrika Labs, vladlinv, Apache 2.0.", 12, C.muted, modifier = Modifier.padding(top = 4.dp))
         state.content?.loadErrors?.takeIf { it.isNotEmpty() }?.let { Txt("Ошибки контента: " + it.joinToString("; "), 12, C.bad, modifier = Modifier.padding(top = 6.dp)) }
         Spacer(Modifier.height(12.dp))
         SecondaryButton("Сбросить весь прогресс") { confirmReset = true }

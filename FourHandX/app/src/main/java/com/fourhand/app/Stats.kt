@@ -73,8 +73,10 @@ val METRIC_KINDS: Map<String, List<Kind>> = mapOf(
 )
 
 /** Ряд значений показателя по времени (только измеренные по фото). */
+fun Entry.reliable(metric: String) = metric in scores && (confidence[metric] ?: 100) >= 50
+
 fun metricSeries(s: Snapshot, metric: String): List<Pair<Long, Int>> =
-    s.entries.filter { it.scores.containsKey(metric) }.sortedBy { it.ts }.map { it.ts to it.scores[metric]!! }
+    s.entries.filter { it.reliable(metric) }.sortedBy { it.ts }.map { it.ts to it.scores[metric]!! }
 
 /** Текущий уровень показателя: среднее по последним трём измерениям. */
 fun latestScores(s: Snapshot): Map<String, Int> {

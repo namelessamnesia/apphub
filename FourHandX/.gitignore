@@ -10,4 +10,3 @@
 *.apk
 *.apk.sha256
 __pycache__/
-/app/src/main/assets/lines/

@@ -1,0 +1,9 @@
+Fourhand X letter model 2.1 (letters.fhn).
+Adapted from CoMNIST, Gregory Vial and contributors, Anna Migushina.
+https://github.com/GregVial/CoMNIST
+https://github.com/GregVial/CoMNIST/blob/master/misc/contributors.md
+The original images and this trained model are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+Changes: removed duplicate images, blended in generated letterforms,
+augmented the training split, trained a new HOG + MLP classifier and
+quantized its weights. Original authors do not endorse this app.

@@ -47,6 +47,8 @@ import com.fourhand.app.streakOf
 import com.fourhand.app.todayEpoch
 import com.fourhand.app.weakMetrics
 import com.fourhand.app.titleFor
+import com.fourhand.app.needsReview
+import com.fourhand.app.reliable
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,6 +71,8 @@ fun PracticeScreen(vm: AppViewModel) {
         ListCard("Обводка на экране", "66 букв • ручка, кисть, широкое перо", "→", C.accent) { vm.go(Screen.INK) }
         ListCard("Своя пропись", "Свой текст, образец и лист A4 для печати", "PDF", C.accent) { vm.go(Screen.SHEET) }
         ListCard("Минута письма", "Контроль скорости и разборчивости", "60 с", C.accent) { vm.go(Screen.SPEED) }
+        PlanCard(vm,snap,todayEpoch())
+        if (snap.profile.checkMode != 0) ListCard("Разбор страницы","Строки, наклон, интервалы и чтение по фото","→",C.accent) { pageReview(vm) }
         Section("Свободная практика")
         SecondaryButton("Генератор упражнений: слова, фразы, тексты") { vm.go(Screen.FREE) }
         if (weak.isNotEmpty() && snap.profile.repeatWeak) {
@@ -84,7 +88,7 @@ fun PracticeScreen(vm: AppViewModel) {
         }
         if (letters.isNotEmpty()) {
             Section("Обводка • ${letters.size} из 66")
-            val practice = letters.filter { (it.traceCoverage ?: 100) < 75 || (it.tracePrecision ?: 100) < 75 }
+            val practice = letters.filter { it.needsReview() }
             if (snap.profile.repeatWeak && practice.isNotEmpty()) {
                 Txt("Вернитесь к этим буквам. Сначала ведите по контуру, затем повторите по памяти.", 14, C.muted)
                 for (letter in practice.take(3)) ListCard(
@@ -316,9 +320,13 @@ fun EntryScreen(vm: AppViewModel) {
         }
         if (e.photo.isNotEmpty()) { Spacer(Modifier.height(10.dp)); PhotoImage(File(vm.photosDir, e.photo), Modifier.fillMaxWidth()) }
         else if (e.mode == 1) Txt("Фото удалено (лимит архива), оценки сохранены.", 12, C.muted)
+        if (e.detail.isNotBlank()) {
+            Section("Разбор")
+            Txt(e.detail,14,C.muted)
+        }
         if (e.scores.isNotEmpty()) {
             Section("Измерения")
-            Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) { Column(Modifier.padding(16.dp)) { for ((k, v) in e.scores) MetricBar(metricLabel(k), v, null) } }
+            Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) { Column(Modifier.padding(16.dp)) { for ((k, v) in e.scores) MetricBar(metricLabel(k),v,if (e.reliable(k)) null else "Мало данных • вне плана") } }
         }
         selfScore(e)?.let { Txt("Самооценка: ${(it * 100).toInt()} %", 14, C.muted, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(16.dp))

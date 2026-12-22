@@ -6,6 +6,10 @@ import org.json.JSONObject
 import java.io.File
 
 data class Profile(
+    val neural: Boolean = true,
+    val personal: Boolean = false,
+    val planDays: Int = 30,
+    val planStart: Long = -1L,
     val name: String = "",
     val onboarded: Boolean = false,
     val level: Int = 0,               // 0 — с нуля, 1 — пишу, но неаккуратно, 2 — хочу развивать стиль
@@ -48,6 +52,15 @@ data class Entry(
     val readableWords: Int? = null,
     val traceCoverage: Int? = null,
     val tracePrecision: Int? = null,
+    val issue: String = "",
+    val memory: Boolean = false,
+    val path: String = "",
+    val confidence: Map<String, Int> = emptyMap(),
+    val detail: String = "",
+    val attempted: Int? = null,
+    val skipped: Int = 0,
+    val paper: Int = -1,
+
 )
 
 data class Workout(
@@ -88,6 +101,9 @@ class ProgressStore(private val file: File) {
             val p = o.optJSONObject("profile") ?: JSONObject()
             val d = Profile()
             val profile = Profile(
+                neural = p.optBoolean("neural",true), personal = p.optBoolean("personal"),
+                planDays = p.optInt("planDays").takeIf { it in listOf(30,60,90) } ?: 30,
+                planStart = p.optLong("planStart",-1L),
                 name = p.optString("name", d.name), onboarded = p.optBoolean("onboarded", d.onboarded), level = p.optInt("level", d.level).coerceIn(0,2),
                 checkMode = p.optInt("checkMode", d.checkMode).coerceIn(0,2), analysisMode = p.optInt("analysisMode", d.analysisMode),
                 manualArea = p.optBoolean("manualArea", d.manualArea), autoProcess = p.optBoolean("autoProcess", d.autoProcess),
@@ -106,6 +122,10 @@ class ProgressStore(private val file: File) {
                 val e = ea.getJSONObject(i)
                 val sc = HashMap<String, Int>()
                 e.optJSONObject("scores")?.let { so -> for (k in so.keys()) sc[k] = so.getInt(k) }
+                val certainty = mutableMapOf<String,Int>()
+                e.optJSONObject("confidence")?.let { obj ->
+                    for (key in obj.keys()) certainty[key] = obj.optInt(key).coerceIn(0,100)
+                }
                 val sa = e.optJSONArray("self")
                 entries.add(Entry(
                     e.getString("id"), e.optLong("ts"), e.optString("lesson"), e.optString("kind"), e.optInt("mode"),
@@ -113,6 +133,9 @@ class ProgressStore(private val file: File) {
                     e.optString("photo").takeIf { '/' !in it && ".." !in it } ?: "", e.optString("note"), e.optBoolean("fav", false), e.optInt("wpm", -1).takeIf { it in 0..200 },
                     e.optInt("coverage", -1).takeIf { it in 0..100 },
                     e.optInt("precision", -1).takeIf { it in 0..100 },
+                    e.optString("issue").take(32), e.optBoolean("memory"), e.optString("path").take(1200),
+                    certainty, e.optString("detail").take(1300), e.optInt("attempted",-1).takeIf { it in 0..200 },
+                    e.optInt("skipped").coerceIn(0,200), e.optInt("sheet",-1).coerceIn(-1,4),
                 ))
             }
             val log = HashMap<Long, Int>()
@@ -153,6 +176,10 @@ class ProgressStore(private val file: File) {
         val p = s.profile
         val o = JSONObject()
         o.put("profile", JSONObject().apply {
+            if (!p.neural) put("neural",false)
+            if (p.personal) put("personal",true)
+            if (p.planDays != 30) put("planDays",p.planDays)
+            if (p.planStart >= 0) put("planStart",p.planStart)
             put("name", p.name); put("onboarded", p.onboarded); put("level", p.level)
             put("checkMode", p.checkMode); put("analysisMode", p.analysisMode); put("manualArea", p.manualArea); put("autoProcess", p.autoProcess)
             put("sessionMin", p.sessionMin); put("difficulty", p.difficulty); put("pace", p.pace)
@@ -180,6 +207,13 @@ class ProgressStore(private val file: File) {
                 put("self", JSONArray(e.self)); e.readableWords?.let { put("wpm", it) }
                 e.traceCoverage?.let { put("coverage", it) }
                 e.tracePrecision?.let { put("precision", it) }
+                if (e.issue.isNotEmpty()) put("issue",e.issue)
+                if (e.memory) put("memory",true)
+                if (e.path.isNotEmpty()) put("path",e.path)
+                if (e.confidence.isNotEmpty()) put("confidence", JSONObject(e.confidence))
+                if (e.detail.isNotEmpty()) put("detail",e.detail)
+                e.attempted?.let { put("attempted",it); put("skipped",e.skipped) }
+                if (e.paper >= 0) put("sheet",e.paper)
                 put("photo", e.photo); put("note", e.note); put("fav", e.fav)
             })
         }

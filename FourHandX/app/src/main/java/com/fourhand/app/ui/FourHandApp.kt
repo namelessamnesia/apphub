@@ -68,6 +68,7 @@ fun FourHandApp(vm: AppViewModel) {
                         Screen.INK -> InkScreen(vm)
                         Screen.SHEET -> Worksheet(vm)
                         Screen.SPEED -> SpeedScreen(vm)
+                        Screen.PLAN -> PlanScreen(vm)
                         Screen.COACH -> CoachScreen(vm)
                         Screen.FREE -> FreeScreen(vm)
                         Screen.MYHAND -> MyHandScreen(vm)

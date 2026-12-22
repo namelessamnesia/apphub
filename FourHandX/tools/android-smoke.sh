@@ -46,4 +46,4 @@ for screen in today round trace sheet themes dark lesson speed; do
     adb exec-out run-as com.fourhand.app cat "files/$screen.png" >"screens/$screen.png"
   fi
 done
-grep -Fq 'OK (3 tests)' screens/tests.txt
+grep -Fq 'OK (4 tests)' screens/tests.txt

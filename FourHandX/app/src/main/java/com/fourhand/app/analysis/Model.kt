@@ -76,6 +76,9 @@ class Analysis(
     val notes: List<String>,
     /** Обработанное изображение (выровненный свет): его же сохраняет архив. */
     val flat: Gray?,
+    val bands: List<Band> = emptyList(),
+    val glyphMask: BooleanArray? = null,
+    val quality: String = "",
 ) {
     val blocked: Boolean get() = issues.any { it.level >= 2 }
 }

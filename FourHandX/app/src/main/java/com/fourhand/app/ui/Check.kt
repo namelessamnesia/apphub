@@ -87,6 +87,7 @@ fun CheckScreen(vm: AppViewModel) {
     var original by remember { mutableStateOf<Bitmap?>(null) }
     var failMsg by remember { mutableStateOf<String?>(null) }
     var flat by remember { mutableStateOf<Gray?>(null) }
+    var reading by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Analysis?>(null) }
     val corners = remember { mutableStateListOf<Offset>() } // в долях изображения 0..1
     var autoNote by remember { mutableStateOf("") }
@@ -103,6 +104,7 @@ fun CheckScreen(vm: AppViewModel) {
         original = null
         flat = null
         result = null
+        reading = ""
         corners.clear()
         scope.launch {
             val b = withContext(Dispatchers.IO) {
@@ -160,7 +162,12 @@ fun CheckScreen(vm: AppViewModel) {
             } catch (t: Throwable) { null }
         }
         if (out == null) { failMsg = "Внутренняя ошибка анализа. Результат не получен — это не оценка вашего письма."; step = Step.SOURCE }
-        else { result = out; flat = out.flat; step = Step.RESULT }
+        else {
+            reading = withContext(Dispatchers.Default) {
+                com.fourhand.app.Offline.page(ctx,prof.neural,out,kind,req.text)
+            }
+            result = out; flat = out.flat; step = Step.RESULT
+        }
     }
 
     val scroll = rememberScrollState()
@@ -242,13 +249,16 @@ fun CheckScreen(vm: AppViewModel) {
             Step.RESULT -> {
                 val a = result
                 failMsg?.let { Txt(it, 14, C.bad) }
-                if (a != null) ResultView(vm, a, req.title, req.selfcheck, self, saved,
+                if (a != null) ResultView(vm, a, req.title, req.selfcheck, self, saved, reading, req.text,
                     onRetake = { saved = false; step = Step.SOURCE },
                     onSave = { complete ->
                         if (step == Step.RESULT && !saved) {
                             step = Step.SAVING
                             val id = UUID.randomUUID().toString().take(12)
                             val scores = a.metrics.mapNotNull { m -> m.score?.let { m.metric.name to it } }.toMap()
+                            val confidence = a.metrics.associate { it.metric.name to (it.confidence*100).toInt() }
+                            val detail = listOf(a.quality, a.issues.joinToString(" ") { it.text }, reading, a.notes.joinToString(" "))
+                                .filter { it.isNotBlank() }.joinToString("\n").take(1300)
                             val fl = flat
                             val keep = original
                             val answers = self.filter { it >= 0 }
@@ -267,7 +277,7 @@ fun CheckScreen(vm: AppViewModel) {
                                     else failMsg = "Сохранены только результаты. Снимок записать не удалось."
                                 }
                                 vm.addEntry(Entry(id, System.currentTimeMillis(), req.lessonId, req.kind,
-                                    if (a.blocked) 0 else 1, req.timeSec, scores, answers, photo, req.text.take(700)), complete)
+                                    if (a.blocked) 0 else 1, req.timeSec, scores, answers, photo, req.text.take(700), confidence = confidence, detail = detail, paper = paper), complete)
                                 saved = true
                                 step = Step.RESULT
                             }
@@ -320,7 +330,7 @@ private fun CropBox(b: Bitmap, corners: MutableList<Offset>) {
 
 @Composable
 private fun ResultView(
-    vm: AppViewModel, a: Analysis, title: String, selfQ: List<String>, self: MutableList<Int>, saved: Boolean,
+    vm: AppViewModel, a: Analysis, title: String, selfQ: List<String>, self: MutableList<Int>, saved: Boolean, reading: String, sample: String,
     onRetake: () -> Unit, onSave: (Boolean) -> Unit, onDone: () -> Unit,
 ) {
     for (i in a.issues) {
@@ -362,6 +372,17 @@ private fun ResultView(
         Txt("Красным отмечено то, что заметно выбивается из вашего собственного письма на снимке.", 12, C.muted, modifier = Modifier.padding(top = 6.dp))
     }
     Spacer(Modifier.height(12.dp))
+    Txt(a.quality, 12, C.muted)
+    if (reading.isNotEmpty()) {
+        Section("Как прочитала нейросеть")
+        Glass(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+            Txt(reading, 16)
+            Txt("Сверьте со своей записью. Ошибки распознавания не меняют оценки.", 12, C.muted)
+        } }
+    }
+    if (a.metrics.any { it.score != null && it.confidence < .5f }) {
+        Txt("Ориентировочные баллы сохранятся отдельно от расчёта прогресса. Для уточнения добавьте строку или переснимите лист.",13,C.gold)
+    }
     Section("Что измерено")
     Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
         Column(Modifier.padding(16.dp)) {
@@ -374,6 +395,12 @@ private fun ResultView(
     }
     val weakest = a.metrics.filter { (it.score ?: 100) < 75 && it.confidence >= .5f }.minByOrNull { it.score ?: 100 }
     val drill = weakest?.let { m -> com.fourhand.app.drills.firstOrNull { m.metric.name in it.metrics } }
+    if (weakest?.metric == com.fourhand.app.analysis.Metric.FORM_MATCH && sample.isNotBlank()) {
+        val ch = sample.first()
+        Section("Разберите букву «$ch»")
+        Txt(com.fourhand.app.letterTask(ch).tip,15,C.accent)
+        SecondaryButton("Показать движение") { vm.go(Screen.INK,com.fourhand.app.glyphId(ch)) }
+    }
     if (drill != null) {
         Section("Что изменить в следующей строке")
         Txt(drill.fix, 16, C.accent)

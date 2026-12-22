@@ -1,1 +1,2 @@
 -keep class com.fourhand.app.analysis.** { *; }
+-keep class ai.onnxruntime.** { *; }

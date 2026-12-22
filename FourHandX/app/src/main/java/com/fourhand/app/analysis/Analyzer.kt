@@ -167,6 +167,7 @@ object Analyzer {
         }
 
         val out = ArrayList<MetricResult>()
+        val bands = mutableListOf<Band>()
         when (spec.kind) {
             Kind.LINES_PARALLEL -> out += linesParallel(blobs, ctx)
             Kind.LINES_HORIZONTAL -> out += linesHorizontal(blobs, ctx)
@@ -177,10 +178,16 @@ object Analyzer {
             Kind.SPIRAL -> out += spiral(blobs, ctx)
             Kind.GLYPH -> out += GlyphMatch.analyze(blobs.map { b -> b.ox.zip(b.oy) }, spec, ctx.notes)
             Kind.LOOPS, Kind.JOINS, Kind.WORDS, Kind.SENTENCES, Kind.TEXT, Kind.SPEED, Kind.SLANT ->
-                out += textLike(blobs, ctx, spec)
+                out += textLike(blobs, ctx, spec, bands)
             Kind.NONE -> ctx.notes.add("Для этого упражнения автоматическая проверка не предусмотрена.")
         }
-        return Analysis(issues, out, ctx.marks, ctx.notes, flat)
+        val quality = "Контраст ${q.contrast.roundToInt()} / 255 • резкость %.2f • чернила %.1f%%".format(q.sharpness,q.inkFraction*100)
+        val checked = if (issues.isEmpty()) out else out.map {
+            MetricResult(it.metric,it.score,min(.49f,it.confidence),it.value,it.comment)
+        }
+        val mask = if (spec.kind == Kind.GLYPH)
+            BooleanArray(raw.size) { lb.lab[it] != 0 && keepIdx[lb.lab[it]] >= 0 } else null
+        return Analysis(issues, checked, ctx.marks, ctx.notes, flat, bands, mask, quality)
     }
 
     // ───────────── перекос ─────────────
@@ -427,11 +434,31 @@ object Analyzer {
 
     // ───────────── текст, соединения, петли, наклон ─────────────
 
-    private fun textLike(blobs: List<Blob>, ctx: Ctx, spec: Spec): List<MetricResult> {
+    private fun textLike(blobs: List<Blob>, ctx: Ctx, spec: Spec, bands: MutableList<Band>): List<MetricResult> {
         val lines = sortedLines(blobs)
         val out = ArrayList<MetricResult>()
         val wins = lines.map { windows(it, true) }
+        if (spec.kind in setOf(Kind.WORDS,Kind.SENTENCES,Kind.TEXT,Kind.SPEED)) {
+            for (line in lines) {
+                val band = Band(line.minX,line.blobs.minOf { it.minY },line.maxX,line.blobs.maxOf { it.maxY },ctx.ca,ctx.sa)
+                if (band.width > band.height && band.height >= 10 && line.xs.size > 80) bands.add(band)
+            }
+        }
         val usable = lines.indices.filter { wins[it].size >= 3 }
+        if (usable.size >= 4) {
+            fun variation(i: Int): Double {
+                val row = wins[i]
+                val fit = fitLine(row.map { it.cx }, row.map { it.base })
+                val h = row.map { it.base-it.top }
+                return fit.third / max(1.0,median(h)) + cv(h)
+            }
+            val n = usable.size / 2
+            val start = median(usable.take(n).map { variation(it) })
+            val end = median(usable.takeLast(n).map { variation(it) })
+            if (end > start*1.35 && end-start > .055) {
+                ctx.notes.add("К концу страницы сильнее меняются высота и линия письма. Сделайте паузу и повторите последнюю строку. Возможны усталость или искажение снимка.")
+            }
+        }
         if (usable.isEmpty()) {
             val why = "Строка слишком короткая или буквы слишком мелкие для измерения. Пишите крупнее или обрежьте снимок ближе к тексту."
             return listOf(Metric.EVENNESS, Metric.HEIGHT, Metric.SLANT_STAB).map { unknown(it, why) }
