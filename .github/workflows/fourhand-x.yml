@@ -33,6 +33,18 @@ jobs:
           gradle-version: '8.9'
       - name: Check lesson data
         run: python3 tools/validate_content.py
+      - name: Reuse the personal debug certificate from the original archive
+        run: |
+          python3 - <<'PYTHON'
+          import os, re, zipfile, pathlib
+          with zipfile.ZipFile('../FourHand.zip') as archive:
+              config = archive.read('FourHand/app/build.gradle.kts').decode()
+              password = re.search(r'storePassword = "([a-zA-Z0-9_.!-]+)"', config).group(1)
+              pathlib.Path("app/fourhand.keystore").write_bytes(archive.read("FourHand/app/fourhand.keystore"))
+          print("::add-mask::" + password)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("FOURHAND_LEGACY_DEBUG=" + password, file=env)
+          PYTHON
       - name: Compile and test Android app
         run: gradle assembleDebug testDebugUnitTest --console=plain --no-daemon
       - name: Check APK signature and package

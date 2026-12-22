@@ -1,0 +1,153 @@
+package com.fourhand.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class Profile(
+    val name: String = "",
+    val onboarded: Boolean = false,
+    val level: Int = 0,               // 0 — с нуля, 1 — пишу, но неаккуратно, 2 — хочу развивать стиль
+    val checkMode: Int = 2,           // проверка по фото: 0 — отключена, 1 — включена, 2 — спрашивать перед каждой проверкой
+    val analysisMode: Int = 1,        // 0 — быстрый (меньше разрешение), 1 — расширенный
+    val manualArea: Boolean = true,   // всегда показывать выбор области перед анализом
+    val autoProcess: Boolean = true,  // автоопределение листа и выравнивание света
+    val sessionMin: Int = 15,         // желаемая длительность занятия
+    val difficulty: Int = 1,          // 0 — мягко, 1 — обычно, 2 — строго (пороги оценок и размер заданий)
+    val pace: Int = 1,                // скорость прохождения: 0 — медленно, 1 — обычно, 2 — быстро
+    val hints: Boolean = true,
+    val repeatWeak: Boolean = true,
+    val theme: Int = 0,
+    val bg: String = "a:ink",
+    val bgDim: Int = 1,
+    val textScale: Int = 1,           // 0 — мелкий, 1 — обычный, 2 — крупный
+    val anim: Boolean = true,
+    val keepOriginals: Boolean = false,
+    val archiveMb: Int = 300,
+    val reminderOn: Boolean = false,
+    val reminderHour: Int = 19,
+    val paper: Int = 0,               // бумага по умолчанию: индекс в Paper
+    val slant: Int = 20,              // наклон направляющих букв на экране, градусы
+    val startStage: Int = 0,          // с какого этапа основного курса предлагать «Продолжить» (order курса); 0 — с самого начала
+)
+
+/** Запись о выполненной работе: урок или игра, с оценкой по фото и/или самооценкой. */
+data class Entry(
+    val id: String,
+    val ts: Long,
+    val lessonId: String,         // id урока либо "game:<id>"
+    val kind: String,             // вид упражнения (Kind)
+    val mode: Int,                // 0 — самопроверка, 1 — проверка по фото
+    val sec: Int,
+    val scores: Map<String, Int>, // показатель -> оценка 0..100 (только измеренные)
+    val self: List<Int>,          // самооценка: 0 нет, 1 частично, 2 да
+    val photo: String,            // имя файла в photos/ или ""
+    val note: String,
+    val fav: Boolean = false,
+)
+
+data class Snapshot(
+    val profile: Profile = Profile(),
+    val completed: Set<String> = emptySet(),
+    val entries: List<Entry> = emptyList(),
+    val favorites: Set<String> = emptySet(),
+    val notes: Map<String, String> = emptyMap(),
+    val secLog: Map<Long, Int> = emptyMap(),   // epochDay -> секунд занятий
+    val opened: Set<String> = emptySet(),
+)
+
+class ProgressStore(private val file: File) {
+
+    @Synchronized
+    fun load(): Snapshot {
+        if (!file.exists()) return Snapshot()
+        return try {
+            parse(file.readText(), strict = true)
+        } catch (e: Exception) {
+            try { file.copyTo(File(file.parentFile, file.name + ".bak"), overwrite = true) } catch (e2: Exception) { }
+            Snapshot()
+        }
+    }
+
+    fun parse(text: String, strict: Boolean = false): Snapshot {
+        return try {
+            val o = JSONObject(text)
+            if (strict && !o.has("profile") && !o.has("entries")) throw IllegalArgumentException("не файл прогресса")
+            val p = o.optJSONObject("profile") ?: JSONObject()
+            val d = Profile()
+            val profile = Profile(
+                name = p.optString("name", d.name), onboarded = p.optBoolean("onboarded", d.onboarded), level = p.optInt("level", d.level),
+                checkMode = p.optInt("checkMode", d.checkMode), analysisMode = p.optInt("analysisMode", d.analysisMode),
+                manualArea = p.optBoolean("manualArea", d.manualArea), autoProcess = p.optBoolean("autoProcess", d.autoProcess),
+                sessionMin = p.optInt("sessionMin", d.sessionMin), difficulty = p.optInt("difficulty", d.difficulty), pace = p.optInt("pace", d.pace),
+                hints = p.optBoolean("hints", d.hints), repeatWeak = p.optBoolean("repeatWeak", d.repeatWeak),
+                theme = p.optInt("theme", d.theme), bg = p.optString("bg", d.bg), bgDim = p.optInt("bgDim", d.bgDim),
+                textScale = p.optInt("textScale", d.textScale), anim = p.optBoolean("anim", d.anim),
+                keepOriginals = p.optBoolean("keepOriginals", d.keepOriginals), archiveMb = p.optInt("archiveMb", d.archiveMb),
+                reminderOn = p.optBoolean("reminderOn", d.reminderOn), reminderHour = p.optInt("reminderHour", d.reminderHour),
+                paper = p.optInt("paper", d.paper), slant = p.optInt("slant", d.slant), startStage = p.optInt("startStage", d.startStage),
+            )
+            fun strSet(k: String): Set<String> { val a = o.optJSONArray(k) ?: return emptySet(); return (0 until a.length()).map { a.getString(it) }.toSet() }
+            val entries = ArrayList<Entry>()
+            val ea = o.optJSONArray("entries") ?: JSONArray()
+            for (i in 0 until ea.length()) {
+                val e = ea.getJSONObject(i)
+                val sc = HashMap<String, Int>()
+                e.optJSONObject("scores")?.let { so -> for (k in so.keys()) sc[k] = so.getInt(k) }
+                val sa = e.optJSONArray("self")
+                entries.add(Entry(
+                    e.getString("id"), e.optLong("ts"), e.optString("lesson"), e.optString("kind"), e.optInt("mode"),
+                    e.optInt("sec"), sc, if (sa == null) emptyList() else (0 until sa.length()).map { sa.optInt(it) },
+                    e.optString("photo"), e.optString("note"), e.optBoolean("fav", false),
+                ))
+            }
+            val log = HashMap<Long, Int>()
+            o.optJSONObject("log")?.let { lo -> for (k in lo.keys()) log[k.toLong()] = lo.getInt(k) }
+            val notes = HashMap<String, String>()
+            o.optJSONObject("notes")?.let { no -> for (k in no.keys()) notes[k] = no.getString(k) }
+            Snapshot(profile, strSet("completed"), entries, strSet("favorites"), notes, log, strSet("opened"))
+        } catch (e: Exception) {
+            if (strict) throw e
+            Snapshot()
+        }
+    }
+
+    @Synchronized
+    fun save(s: Snapshot) {
+        val json = toJson(s)
+        try {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(file)) { file.writeText(json); tmp.delete() }
+        } catch (e: Exception) { }
+    }
+
+    fun toJson(s: Snapshot): String {
+        val p = s.profile
+        val o = JSONObject()
+        o.put("profile", JSONObject().apply {
+            put("name", p.name); put("onboarded", p.onboarded); put("level", p.level)
+            put("checkMode", p.checkMode); put("analysisMode", p.analysisMode); put("manualArea", p.manualArea); put("autoProcess", p.autoProcess)
+            put("sessionMin", p.sessionMin); put("difficulty", p.difficulty); put("pace", p.pace)
+            put("hints", p.hints); put("repeatWeak", p.repeatWeak)
+            put("theme", p.theme); put("bg", p.bg); put("bgDim", p.bgDim); put("textScale", p.textScale); put("anim", p.anim)
+            put("keepOriginals", p.keepOriginals); put("archiveMb", p.archiveMb)
+            put("reminderOn", p.reminderOn); put("reminderHour", p.reminderHour); put("paper", p.paper); put("slant", p.slant); put("startStage", p.startStage)
+        })
+        o.put("completed", JSONArray(s.completed.toList()))
+        o.put("favorites", JSONArray(s.favorites.toList()))
+        o.put("opened", JSONArray(s.opened.toList()))
+        val ea = JSONArray()
+        for (e in s.entries) {
+            ea.put(JSONObject().apply {
+                put("id", e.id); put("ts", e.ts); put("lesson", e.lessonId); put("kind", e.kind); put("mode", e.mode); put("sec", e.sec)
+                put("scores", JSONObject().apply { for ((k, v) in e.scores) put(k, v) })
+                put("self", JSONArray(e.self)); put("photo", e.photo); put("note", e.note); put("fav", e.fav)
+            })
+        }
+        o.put("entries", ea)
+        o.put("log", JSONObject().apply { for ((d, n) in s.secLog) put(d.toString(), n) })
+        o.put("notes", JSONObject().apply { for ((k, v) in s.notes) put(k, v) })
+        return o.toString()
+    }
+}
