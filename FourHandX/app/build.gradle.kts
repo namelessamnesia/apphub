@@ -14,7 +14,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = 10000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "2.0.0"
+        versionName = "2.1.0"
     }
 
     // Only CI opts into the original, publicly distributed personal debug key.
@@ -43,6 +43,7 @@ android {
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     val bom = platform("androidx.compose:compose-bom:2024.12.01")

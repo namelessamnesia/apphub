@@ -32,6 +32,8 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false
+      - name: Prepare offline Russian handwriting model
+        run: python3 tools/fetch_lines.py
       - name: Check lesson data
         run: python3 tools/validate_content.py
       - name: Reuse the personal debug certificate from the original archive
@@ -123,5 +125,5 @@ jobs:
           sha256sum -c Fourhand-X.apk.sha256
           gh release create "fourhand-x-b${GITHUB_RUN_NUMBER}" Fourhand-X.apk Fourhand-X.apk.sha256 \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Fourhand X 2.0 · сборка $GITHUB_RUN_NUMBER" \
-            --notes "Личная тестовая сборка Android. 134 урока, 12 тренировок, обводка, печать своих прописей и журнал. Сохраните резервную копию 4hand до обновления. Сохранены пакет и исходный открытый debug-ключ. Для публикации в магазине потребуется отдельная подпись."
+            --title "Fourhand X 2.1 · сборка $GITHUB_RUN_NUMBER" \
+            --notes "Личная тестовая сборка Android. Автономное распознавание кириллицы, карта ошибок, обучение по памяти, диктанты и личный план. Сохраните резервную копию 4hand до обновления. Сохранены пакет и исходный открытый debug-ключ. Для публикации в магазине потребуется отдельная подпись."
