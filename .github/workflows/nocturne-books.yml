@@ -1,0 +1,47 @@
+name: Nocturne Books • Android
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['nocturne.zip', 'nocturne-books/**', '.github/workflows/nocturne-books.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nocturne-books-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Nocturne
+        run: bash nocturne-books/prepare.sh
+      - name: Android tests and APK
+        working-directory: nocturne
+        run: gradle --no-daemon --console=plain testDebugUnitTest assembleDebug
+      - name: Verify APK
+        run: |
+          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Nocturne-Books.apk
+          sha256sum Nocturne-Books.apk
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('nocturne-books/integration.patch') != ''
+        with:
+          name: Nocturne-Books-Android
+          path: Nocturne-Books.apk
+          compression-level: 0
+          if-no-files-found: error
