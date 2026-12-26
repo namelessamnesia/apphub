@@ -30,6 +30,17 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare Nocturne
         run: bash nocturne-books/prepare.sh
+      - name: Check Russian voice samples
+        run: |
+          python3 -m venv "$RUNNER_TEMP/voice-check"
+          source "$RUNNER_TEMP/voice-check/bin/activate"
+          pip install -q sherpa-onnx==2.0.4 numpy
+          python3 nocturne-books/voice_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Russian-voice-check
+          path: samples/ru-*.wav
+          retention-days: 5
       - name: Android tests and APK
         working-directory: nocturne
         run: gradle --no-daemon --console=plain testDebugUnitTest assembleDebug
