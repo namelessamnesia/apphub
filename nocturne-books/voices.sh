@@ -26,5 +26,6 @@ else
   get https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/main/LICENSE "$dir/LICENSE.txt"
 fi
 grep -q 'Attachment A' "$dir/LICENSE.txt"
+cp "$tmp/$model/LICENSE" "$dir/MODEL-CODE.txt"
 get https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE "$dir/SHERPA.txt"
 get https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE "$dir/ORT.txt"

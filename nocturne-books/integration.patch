@@ -32,14 +32,41 @@
      implementation(bom)
 --- a/app/src/main/java/app/nocturne/data/AppState.kt
 +++ b/app/src/main/java/app/nocturne/data/AppState.kt
-@@ -46,4 +46,6 @@
+@@ -1,4 +1,5 @@
+ package app.nocturne.data
+ 
++import app.nocturne.books.*
+ import android.content.Context
+ import androidx.compose.runtime.getValue
+@@ -9,5 +10,5 @@
+ import androidx.compose.runtime.setValue
+ 
+-enum class ThemeMode { System, Dark, Light }
++enum class ThemeMode { System, Dark, Light, Masque, Paper }
+ 
+ object AppState {
+@@ -46,7 +47,9 @@
      var backupMedia by mutableStateOf(true) // свои ролики и звуки входят в резервную копию
      var currentBookId by mutableStateOf<Long?>(null)
 +    var speechBusy by mutableStateOf(false)
 +    var termsFor by mutableStateOf<Pair<Long, Int?>?>(null)
      var playing by mutableStateOf(false)
  
-@@ -250,4 +252,8 @@
+-    var themeMode by mutableStateOf(ThemeMode.Dark)
++    var themeMode by mutableStateOf(ThemeMode.Masque)
+     var gridView by mutableStateOf(true)
+     var rewindSec by mutableIntStateOf(15)
+@@ -67,7 +70,8 @@
+ 
+     fun init(ctx: Context) {
++        ReadingDiary.reset()
+         appCtx = ctx.applicationContext
+         val p = prefs()
+-        themeMode = runCatching { ThemeMode.valueOf(p.getString("theme", "Dark") ?: "Dark") }.getOrDefault(ThemeMode.Dark)
++        themeMode = runCatching { ThemeMode.valueOf(p.getString("theme", "Masque") ?: "Masque") }.getOrDefault(ThemeMode.Dark)
+         gridView = p.getBoolean("grid", true)
+         rewindSec = p.getInt("rewind", 15)
+@@ -250,4 +254,8 @@
          val b = book(id)
          b?.coverPath?.let { runCatching { java.io.File(it).delete() } }
 +        if (b?.isText == true) {
@@ -50,26 +77,39 @@
          bookmarks.removeAll { it.bookId == id }
 --- a/app/src/main/java/app/nocturne/data/LibraryStore.kt
 +++ b/app/src/main/java/app/nocturne/data/LibraryStore.kt
-@@ -18,4 +18,5 @@
+@@ -1,4 +1,5 @@
+ package app.nocturne.data
+ 
++import app.nocturne.books.*
+ import android.content.Context
+ import org.json.JSONArray
+@@ -18,4 +19,5 @@
              arr.put(
                  JSONObject()
-+                    .put("format", b.format).put("voice", b.voice)
++                    .put("format", b.format).put("voice", b.voice).put("layout", b.layout)
                      .put("id", b.id).put("title", b.title).put("author", b.author)
                      .put("series", b.series ?: "").put("hue", b.hue.toDouble())
-@@ -50,5 +51,5 @@
+@@ -50,5 +52,5 @@
                  val added = o.optLong("added")
                  Book(
 -                    id = id,
-+                    id = id, format = o.optString("format"), voice = o.optInt("voice"),
++                    id = id, format = o.optString("format"), voice = o.optInt("voice"), layout = o.optInt("layout").coerceIn(0, 2),
                      title = o.getString("title"),
                      author = o.optString("author"),
 --- a/app/src/main/java/app/nocturne/data/Models.kt
 +++ b/app/src/main/java/app/nocturne/data/Models.kt
-@@ -26,5 +26,8 @@
+@@ -1,4 +1,5 @@
+ package app.nocturne.data
+ 
++import app.nocturne.books.*
+ enum class BookStatus { NotStarted, InProgress, Finished }
+ 
+@@ -26,5 +27,9 @@
      val description: String = "",
      val metaChecked: Boolean = false,
 +    val format: String = "",
 +    val voice: Int = 0,
++    val layout: Int = 0,
  ) {
 +    val isText: Boolean get() = format.isNotBlank() && chapters.firstOrNull()?.uri?.startsWith("nocturne://") == true
      val durationSec: Int get() = chapters.sumOf { it.durationSec }
@@ -88,14 +128,20 @@
      /** Сколько файлов книги не найдено. Демо-главы без файлов не считаются. */
 --- a/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
 +++ b/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
-@@ -17,4 +17,6 @@
+@@ -1,4 +1,5 @@
+ package app.nocturne.playback
+ 
++import app.nocturne.books.*
+ import android.content.ComponentName
+ import android.content.Context
+@@ -17,4 +18,6 @@
  import android.os.VibrationEffect
  import android.os.Vibrator
 +import app.nocturne.books.Speech
 +import app.nocturne.books.SpeechPosition
  import app.nocturne.data.AppLog
  import app.nocturne.data.AppState
-@@ -85,4 +87,9 @@
+@@ -85,4 +88,9 @@
  
      private val listener = object : Player.Listener {
 +        override fun onEvents(player: Player, events: Player.Events) {
@@ -105,7 +151,7 @@
 +
          override fun onIsPlayingChanged(isPlaying: Boolean) {
              AppState.playing = isPlaying
-@@ -126,5 +133,9 @@
+@@ -126,5 +134,9 @@
              val uri = controller?.currentMediaItem?.localConfiguration?.uri
              AppLog.add("E", "player", "${error.errorCodeName}: ${error.message} | файл: $uri", error)
 -            toast("Ошибка воспроизведения: файл повреждён или не поддерживается")
@@ -116,7 +162,13 @@
 +            } else toast("Ошибка воспроизведения: файл повреждён или не поддерживается")
          }
      }
-@@ -156,5 +167,9 @@
+@@ -137,4 +149,5 @@
+             checkSleep(mc)
+             if (mc.isPlaying) {
++                if(msAcc==0) loadedBookId?.let { ReadingDiary.add(ctx,it,true) }
+                 msAcc += 500
+                 if (msAcc >= 1000) { AppState.addListened(loadedBookId, msAcc / 1000); msAcc %= 1000 }
+@@ -156,5 +169,9 @@
          if (b.chapters.isEmpty() || mc.mediaItemCount == 0) return
          val idx = mc.currentMediaItemIndex.coerceIn(0, b.chapters.lastIndex)
 -        val sec = b.chapterStart(idx) + (mc.currentPosition / 1000).toInt()
@@ -127,7 +179,7 @@
 +        val sec = b.chapterStart(idx) + elapsed
          if (sec != b.positionSec) {
              AppState.update(b.copy(positionSec = sec, lastPlayedAt = System.currentTimeMillis()))
-@@ -187,4 +202,8 @@
+@@ -187,4 +204,8 @@
      fun open(bookId: Long, startSec: Int? = null, play: Boolean = true) {
          val book = AppState.book(bookId) ?: return
 +        if (book.isText && !Speech.permitted(ctx)) {
@@ -136,13 +188,13 @@
 +        }
          if (book.chapters.isEmpty() || book.chapters.any { it.uri.isEmpty() }) {
              toast("Это демо-книга без аудиофайлов. Добавьте настоящую книгу через «+».")
-@@ -192,4 +211,5 @@
+@@ -192,4 +213,5 @@
          }
          if ((AppState.missing[bookId] ?: 0) > 0) {
 +            if (book.isText) { toast("Текст недоступен. Импортируйте книгу заново."); return }
              toast("Не найдены файлы книги. Откройте страницу книги и нажмите «Найти файлы».")
              return
-@@ -197,9 +217,9 @@
+@@ -197,9 +219,9 @@
          AppState.currentBookId = bookId
          withController { mc ->
 -            val rewind = rewindFor(book)
@@ -154,7 +206,7 @@
 +                        .setUri(if (book.isText) "${c.uri}&v=${book.voice}" else c.uri)
                          .setMediaId("$bookId:$i")
                          .setMediaMetadata(
-@@ -219,5 +239,7 @@
+@@ -219,5 +241,7 @@
                  if (pos >= book.durationSec || pos < 0) pos = 0
                  val idx = book.chapterIndexAt(pos)
 -                mc.setMediaItems(items, idx, (pos - book.chapterStart(idx)) * 1000L)
@@ -163,14 +215,14 @@
 +                mc.setMediaItems(items, idx, start)
                  mc.playbackParameters = PlaybackParameters(book.speed, 1f)
                  mc.prepare()
-@@ -239,5 +261,5 @@
+@@ -239,5 +263,5 @@
              return
          }
 -        if (mc.isPlaying) {
 +        if (mc.isPlaying || (cur.isText && mc.playWhenReady && mc.playbackState == Player.STATE_BUFFERING)) {
              mc.pause()
          } else {
-@@ -267,5 +289,8 @@
+@@ -267,5 +291,8 @@
          val mc = controller?.takeIf { it.isConnected }
          if (mc != null && loadedBookId == b.id && mc.mediaItemCount > 0) {
 -            mc.seekTo(idx, (s - b.chapterStart(idx)) * 1000L)
@@ -180,7 +232,7 @@
 +            mc.seekTo(idx, start)
          }
          AppState.update(b.copy(positionSec = s))
-@@ -276,4 +301,25 @@
+@@ -276,4 +303,25 @@
          val b = AppState.currentBook ?: return
          seekToSec(b.positionSec + deltaSec)
 +    }
@@ -206,7 +258,7 @@
 +        if (resume) open(id, startSec = pos)
      }
  
-@@ -303,4 +349,5 @@
+@@ -303,4 +351,5 @@
              controller?.takeIf { it.isConnected }?.run { pause(); clearMediaItems() }
              loadedBookId = null
 +            AppState.speechBusy = false
@@ -226,3 +278,822 @@
 +        Thread { app.nocturne.books.Speech.release() }.start()
          super.onDestroy()
      }
+--- a/app/src/main/java/app/nocturne/ui/ImportHost.kt
++++ b/app/src/main/java/app/nocturne/ui/ImportHost.kt
+@@ -1,8 +1,13 @@
+ package app.nocturne.ui
+ 
++import app.nocturne.books.*
+ import android.widget.Toast
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.*
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.Composable
+@@ -23,5 +28,5 @@
+ /** Регистрирует выбор файлов/папки и показывает диалоги импорта. */
+ @Composable
+-fun ImportHost() {
++fun ImportHost(imported: (Long) -> Unit) {
+     val ctx = LocalContext.current
+     val scope = rememberCoroutineScope()
+@@ -51,4 +56,27 @@
+     }
+ 
++    var problem by remember { mutableStateOf<String?>(null) }
++    val textLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++        if(uri!=null) scope.launch {
++            AppState.importBusy="Разбираю книгу и главы…"
++            try {
++                val book=BookImport.load(ctx,uri,ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0))
++                if(AppState.demoData) AppState.setDemo(false)
++                AppState.books.add(0,book)
++                if(!AppState.playing && !AppState.speechBusy) app.nocturne.playback.PlaybackManager.reading(book.id)
++                AppState.persistAll()
++                imported(book.id)
++            } catch(e:kotlinx.coroutines.CancellationException) { throw e }
++            catch(e:ReadProblem) {problem=e.message}
++            catch(e:Exception) {
++                AppLog.add("E","book","Не удалось прочитать книгу",e)
++                problem="Не удалось прочитать файл. Проверьте формат, доступ к книге и отсутствие защиты."
++            } finally {AppState.importBusy=null}
++        }
++    }
++    problem?.let { why ->
++        AlertDialog(onDismissRequest={problem=null},title={Text("Не удалось добавить книгу")},text={Text(why)},
++            confirmButton={TextButton(onClick={problem=null}){Text("Понятно")}})
++    }
+     val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+         if (uris.isNotEmpty()) scope.launch { doImport { ImportManager.importFiles(ctx, uris) } }
+@@ -91,9 +119,21 @@
+         AlertDialog(
+             onDismissRequest = { AppState.showImport = false },
+-            title = { Text("Добавить аудиокнигу") },
++            title = { Text("Добавить книгу") },
+             text = {
+-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                    Surface(onClick={AppState.showImport=false;textLauncher.launch(arrayOf("*/*"))},
++                        shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
++                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
++                            if(theatre) MaskPair(Modifier.width(74.dp).height(50.dp))
++                            Text("Электронная книга",style=MaterialTheme.typography.titleLarge)
++                            Text("Читать или слушать голосом",style=MaterialTheme.typography.bodyMedium)
++                            Spacer(Modifier.height(6.dp))
++                            Text("FB2 · FB2.ZIP · EPUB · TXT · PDF с текстом · DOCX · ODT · HTML · MD",style=MaterialTheme.typography.bodySmall)
++                        }
++                    }
++                    Spacer(Modifier.height(2.dp))
++                    Text("Аудиокниги",style=MaterialTheme.typography.titleLarge)
+                     Text(
+-                        "«Папка со многими книгами»: каждая подпапка станет отдельной книгой. Порядок глав определяется автоматически.",
++                        "При импорте нескольких книг каждая подпапка станет отдельной книгой.",
+                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                     )
+@@ -109,5 +149,5 @@
+                         onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
+                         modifier = Modifier.fillMaxWidth(),
+-                    ) { Text("Выбрать файлы") }
++                    ) { Text("Выбрать аудиофайлы") }
+                 }
+             },
+--- a/app/src/main/java/app/nocturne/ui/MiniPlayer.kt
++++ b/app/src/main/java/app/nocturne/ui/MiniPlayer.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.*
+@@ -33,11 +34,11 @@
+                     Text(book.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                     Text(
+-                        "${book.percent}% · ${book.author.ifEmpty { "Автор не указан" }}", style = MaterialTheme.typography.bodySmall,
++                        if(AppState.speechBusy)"Готовлю голос…" else "${book.percent}% · ${book.author.ifEmpty { "Автор не указан" }}", style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                     )
+                 }
+                 IconButton(onClick = { PlaybackManager.toggle() }) {
+-                    Icon(
+-                        if (AppState.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
++                    InkIcon(
++                        if (AppState.playing || AppState.speechBusy) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                         contentDescription = if (AppState.playing) "Пауза" else "Играть",
+                         tint = MaterialTheme.colorScheme.primary,
+--- a/app/src/main/java/app/nocturne/ui/NocturneApp.kt
++++ b/app/src/main/java/app/nocturne/ui/NocturneApp.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.material.icons.Icons
+@@ -51,4 +52,5 @@
+     const val SETTINGS = "settings"
+     const val PLAYER = "player"
++    const val READER = "reader"
+     const val NOTES = "notes"
+     const val WISHLIST = "wishlist"
+@@ -74,5 +76,9 @@
+     val entry by nav.currentBackStackEntryAsState()
+     val route = entry?.destination?.route
+-    val inPlayer = route == Routes.PLAYER
++    val inPlayer = route == Routes.PLAYER || route==Routes.READER
++    fun read(id: Long) {
++        PlaybackManager.reading(id)
++        if (!nav.popBackStack(Routes.READER, false)) nav.navigate(Routes.READER) { launchSingleTop=true }
++    }
+ 
+     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+@@ -80,5 +86,6 @@
+         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+     }
+-    ImportHost()
++    ImportHost { id -> nav.navigate(Routes.book(id)) }
++    PlaybackConsent()
+     if (AppState.firstRun) {
+         AlertDialog(
+@@ -87,7 +94,7 @@
+             text = {
+                 Text(
+-                    "1. Нажмите «+» и выберите папку с аудиокнигой: главы выстроятся по порядку сами.\n" +
+-                        "2. В плеере доступны скорость, таймер сна, закладки и главы.\n" +
+-                        "3. Прогресс сохраняется автоматически, звук идёт в фоне."
++                    "1. Нажмите «+» и выберите электронную книгу или аудиофайлы.\n" +
++                        "2. Читайте сами или выберите голос. В плеере можно менять вид и скорость.\n" +
++                        "3. Позиция общая для чтения и прослушивания. Озвучка работает в фоне."
+                 )
+             },
+@@ -114,5 +121,5 @@
+                                 selected = route == t.route,
+                                 onClick = { nav.goTab(t.route) },
+-                                icon = { Icon(t.icon, contentDescription = t.label) },
++                                icon = { InkIcon(t.icon, contentDescription = t.label) },
+                                 label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                 colors = NavigationBarItemDefaults.colors(
+@@ -131,5 +138,5 @@
+     ) { pad ->
+         NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(pad)) {
+-            composable(Routes.HOME) { HomeScreen(onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
++            composable(Routes.HOME) { HomeScreen(onRead = {read(it)}, onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
+             composable(Routes.LIBRARY) { LibraryScreen(onOpenBook = { nav.navigate(Routes.book(it)) }) }
+             composable(Routes.COLLECTIONS) { CollectionsScreen(onOpen = { nav.navigate(Routes.collection(it)) }, onOpenWishlist = { nav.navigate(Routes.WISHLIST) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }) }
+@@ -156,7 +163,12 @@
+                 )
+             }
+-            composable(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }) }
++            composable(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onRead={read(it)}) }
++            composable(Routes.READER) { ReaderScreen({ nav.popBackStack() }, {
++                if (nav.previousBackStackEntry?.destination?.route == Routes.PLAYER) nav.popBackStack()
++                else nav.navigate(Routes.PLAYER)
++            }) }
+             composable(Routes.BOOK, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                 BookDetailScreen(
++                    onRead = {read(it)},
+                     id = it.arguments?.getLong("id") ?: 0L,
+                     onBack = { nav.popBackStack() },
+--- a/app/src/main/java/app/nocturne/ui/ambience/AmbienceControls.kt
++++ b/app/src/main/java/app/nocturne/ui/ambience/AmbienceControls.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.ambience
+ 
++import app.nocturne.books.InkIcon
+ import android.widget.Toast
+ import androidx.activity.compose.rememberLauncherForActivityResult
+@@ -267,5 +268,5 @@
+         ) {
+             if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+-            else if (title != "Градиент") Icon(Icons.Outlined.Movie, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
++            else if (title != "Градиент") InkIcon(Icons.Outlined.Movie, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+         }
+         Text(
+@@ -285,5 +286,5 @@
+             Text("$kind · ${"%.1f".format(mb)} МБ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+         }
+-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, "Удалить") }
++        IconButton(onClick = onDelete) { InkIcon(Icons.Outlined.Delete, "Удалить") }
+     }
+ }
+--- a/app/src/main/java/app/nocturne/ui/book/BookDetailScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/book/BookDetailScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.book
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+@@ -61,5 +62,5 @@
+ 
+ @Composable
+-fun BookDetailScreen(id: Long, onBack: () -> Unit, onPlay: () -> Unit) {
++fun BookDetailScreen(id: Long, onRead: (Long) -> Unit, onBack: () -> Unit, onPlay: () -> Unit) {
+     val book = AppState.book(id)
+     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+@@ -138,10 +139,10 @@
+             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                 Row(Modifier.fillMaxWidth()) {
+-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
++                    IconButton(onClick = onBack) { InkIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
+                     Spacer(Modifier.weight(1f))
+-                    IconButton(onClick = { showMarks = true }) { Icon(Icons.Outlined.BookmarkBorder, "Закладки") }
+-                    IconButton(onClick = { showEdit = true }) { Icon(Icons.Outlined.Edit, "Изменить") }
++                    IconButton(onClick = { showMarks = true }) { InkIcon(Icons.Outlined.BookmarkBorder, "Закладки") }
++                    IconButton(onClick = { showEdit = true }) { InkIcon(Icons.Outlined.Edit, "Изменить") }
+                     IconButton(onClick = { AppState.update(book.copy(favorite = !book.favorite)); AppState.persistAll() }) {
+-                        Icon(
++                        InkIcon(
+                             if (book.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, "Избранное",
+                             tint = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+@@ -149,5 +150,7 @@
+                     }
+                 }
+-                BookCover(book, Modifier.width(230.dp), radius = 22.dp)
++                BookCover(book, Modifier.width(if(book.isText) 164.dp else 230.dp),ratio=if(book.isText) .72f else 1f, radius=15.dp)
++                if(book.isText) Text("${book.format}    ·    ТЕКСТ И ЗВУК",style=MaterialTheme.typography.labelSmall,
++                    color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(top=14.dp))
+                 Spacer(Modifier.height(20.dp))
+                 Text(book.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+@@ -164,7 +167,7 @@
+                 Spacer(Modifier.height(18.dp))
+                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    Tile(fmtHm(book.durationSec), "длительность", Modifier.weight(1f))
++                    Tile((if(book.isText)"≈ " else "")+fmtHm(book.durationSec), "длительность", Modifier.weight(1f))
+                     Tile("${book.chapters.size}", "глав", Modifier.weight(1f))
+-                    Tile("${book.percent}%", "прослушано", Modifier.weight(1f))
++                    Tile("${book.percent}%", if(book.isText)"пройдено" else "прослушано", Modifier.weight(1f))
+                 }
+                 if (book.description.isNotBlank()) {
+@@ -180,5 +183,6 @@
+                 Spacer(Modifier.height(18.dp))
+                 val miss = AppState.missing[book.id] ?: 0
+-                if (miss > 0) {
++                if(book.isText && miss>0) Text("Текст недоступен. Добавьте книгу заново.", color=MaterialTheme.colorScheme.error)
++                if (miss > 0 && !book.isText) {
+                     Row(
+                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+@@ -195,12 +199,25 @@
+                     Spacer(Modifier.height(12.dp))
+                 }
+-                Button(
++                if(book.isText) {
++                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
++                        Button(onClick={onRead(book.id)},Modifier.weight(1f).heightIn(min=52.dp),
++                            colors=ButtonDefaults.buttonColors(containerColor=if(theatre)Sun else MaterialTheme.colorScheme.primary,
++                                contentColor=MaterialTheme.colorScheme.onPrimary)) {Text("Читать")}
++                        Button(onClick={PlaybackManager.open(book.id,book.positionSec);onPlay()},
++                            modifier=Modifier.weight(1f).heightIn(min=52.dp),contentPadding=PaddingValues(6.dp)) {Text("Слушать")}
++                    }
++                    Spacer(Modifier.height(9.dp))
++                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
++                        Text("Голос",style=MaterialTheme.typography.labelLarge)
++                        VoiceButton(book)
++                    }
++                } else Button(
+                     onClick = { AppState.currentBookId = book.id; PlaybackManager.open(book.id); onPlay() },
+                     shape = CircleShape, modifier = Modifier.fillMaxWidth().height(56.dp),
+                 ) {
+-                    Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
++                    InkIcon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
+                     Text(if (book.positionSec > 0) "Продолжить" else "Слушать", style = MaterialTheme.typography.titleMedium)
+                 }
+-                if (miss == 0) {
++                if (miss == 0 && !book.isText) {
+                     TextButton(onClick = { rescanLauncher.launch(null) }) { Text("Обновить из папки") }
+                 }
+@@ -250,7 +267,13 @@
+                     .background(if (dragKey == key) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
+                     .clickable(enabled = !reorder) {
+-                        AppState.currentBookId = book.id
+-                        PlaybackManager.open(book.id, startSec = book.chapterStart(i))
+-                        onPlay()
++                        if (book.isText) {
++                            PlaybackManager.reading(book.id)
++                            PlaybackManager.seekToSec(book.chapterStart(i))
++                            onRead(book.id)
++                        } else {
++                            AppState.currentBookId = book.id
++                            PlaybackManager.open(book.id, startSec = book.chapterStart(i))
++                            onPlay()
++                        }
+                     }.padding(horizontal = 24.dp, vertical = 10.dp),
+                 verticalAlignment = Alignment.CenterVertically,
+@@ -261,8 +284,8 @@
+                 )
+                 if (reorder) {
+-                    IconButton(onClick = { renameIdx = i }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Edit, "Переименовать главу") }
+-                    IconButton(onClick = { move(i, -1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, "Выше") }
+-                    IconButton(onClick = { move(i, 1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, "Ниже") }
+-                    Icon(
++                    IconButton(onClick = { renameIdx = i }, modifier = Modifier.size(40.dp)) { InkIcon(Icons.Outlined.Edit, "Переименовать главу") }
++                    IconButton(onClick = { move(i, -1) }, modifier = Modifier.size(40.dp)) { InkIcon(Icons.Outlined.KeyboardArrowUp, "Выше") }
++                    IconButton(onClick = { move(i, 1) }, modifier = Modifier.size(40.dp)) { InkIcon(Icons.Outlined.KeyboardArrowDown, "Ниже") }
++                    InkIcon(
+                         Icons.Outlined.DragHandle, "Перетащить",
+                         Modifier.size(44.dp).padding(10.dp).pointerInput(key) {
+@@ -361,5 +384,5 @@
+             onDismissRequest = { confirmRemove = false },
+             title = { Text("Убрать из библиотеки?") },
+-            text = { Text("Аудиофайлы на устройстве останутся на месте. Прогресс, закладки и заметки этой книги будут удалены.") },
++            text = { Text("Исходные файлы останутся на месте. Прогресс, закладки и заметки этой книги будут удалены.") },
+             confirmButton = {
+                 TextButton(onClick = { PlaybackManager.invalidate(book.id); AppState.removeBook(book.id); onRemoved() }) { Text("Убрать") }
+--- a/app/src/main/java/app/nocturne/ui/book/BookmarkDialogs.kt
++++ b/app/src/main/java/app/nocturne/ui/book/BookmarkDialogs.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.book
+ 
++import app.nocturne.books.InkIcon
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.*
+@@ -88,5 +89,5 @@
+                                 if (b.note.isNotEmpty()) Text(b.note, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                             }
+-                            IconButton(onClick = { AppState.deleteBookmark(b.id) }) { Icon(Icons.Outlined.Delete, "Удалить") }
++                            IconButton(onClick = { AppState.deleteBookmark(b.id) }) { InkIcon(Icons.Outlined.Delete, "Удалить") }
+                         }
+                     }
+--- a/app/src/main/java/app/nocturne/ui/collections/CollectionsScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/collections/CollectionsScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.collections
+ 
++import app.nocturne.books.InkIcon
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -52,5 +53,5 @@
+         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+             Text("Коллекции", style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
+-            IconButton(onClick = { creating = true }) { Icon(Icons.Outlined.Add, "Новая коллекция") }
++            IconButton(onClick = { creating = true }) { InkIcon(Icons.Outlined.Add, "Новая коллекция") }
+         }
+         Row(
+@@ -88,5 +89,5 @@
+                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                             IconButton(onClick = { toDelete = c }, modifier = Modifier.size(32.dp)) {
+-                                Icon(Icons.Outlined.Delete, "Удалить каталог", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
++                                InkIcon(Icons.Outlined.Delete, "Удалить каталог", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                             }
+                         }
+@@ -160,10 +161,10 @@
+     Column(Modifier.fillMaxSize().padding(top = top)) {
+         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
++            IconButton(onClick = onBack) { InkIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
+             Text(name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+             if (userCol != null) {
+-                IconButton(onClick = { picking = true }) { Icon(Icons.Outlined.Add, "Добавить книги") }
+-                IconButton(onClick = { renaming = true }) { Icon(Icons.Outlined.Edit, "Переименовать") }
+-                IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, "Удалить коллекцию") }
++                IconButton(onClick = { picking = true }) { InkIcon(Icons.Outlined.Add, "Добавить книги") }
++                IconButton(onClick = { renaming = true }) { InkIcon(Icons.Outlined.Edit, "Переименовать") }
++                IconButton(onClick = { deleting = true }) { InkIcon(Icons.Outlined.Delete, "Удалить коллекцию") }
+             }
+         }
+--- a/app/src/main/java/app/nocturne/ui/components/Components.kt
++++ b/app/src/main/java/app/nocturne/ui/components/Components.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.components
+ 
++import app.nocturne.books.*
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+@@ -80,4 +81,6 @@
+         if (img != null) {
+             Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
++        } else if (theatre) {
++            TheatreCover(book,maxWidth.value)
+         } else {
+             val s = maxWidth.value
+@@ -132,6 +135,9 @@
+     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+         items(books, key = { it.id }) { b ->
+-            Column(Modifier.width(132.dp).clickable { onClick(b) }) {
+-                BookCover(b, Modifier.fillMaxWidth())
++            Column(Modifier.width(116.dp).clickable { onClick(b) }) {
++                BookCover(b, Modifier.fillMaxWidth(),ratio=.70f,radius=9.dp)
++                Spacer(Modifier.height(8.dp))
++                androidx.compose.material3.LinearProgressIndicator(progress={b.progress}, modifier=Modifier.fillMaxWidth().height(3.dp),
++                    color=if(theatre) Flame else MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.outlineVariant)
+                 Spacer(Modifier.height(8.dp))
+                 Text(b.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+@@ -154,5 +160,5 @@
+         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+     ) {
+-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
++        InkIcon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+         Text(
+--- a/app/src/main/java/app/nocturne/ui/home/HomeScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/home/HomeScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.home
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.background
+@@ -14,4 +15,5 @@
+ import androidx.compose.material.icons.outlined.Add
+ import androidx.compose.material.icons.outlined.Pause
++import androidx.compose.material.icons.outlined.LocalLibrary
+ import androidx.compose.material.icons.outlined.PlayArrow
+ import androidx.compose.material.icons.outlined.Search
+@@ -40,5 +42,5 @@
+ 
+ @Composable
+-fun HomeScreen(onOpenBook: (Long) -> Unit, onOpenPlayer: () -> Unit, onSearch: () -> Unit = {}, onOpenCatalog: (Long) -> Unit = {}, onOpenNotes: () -> Unit = {}) {
++fun HomeScreen(onRead: (Long) -> Unit, onOpenBook: (Long) -> Unit, onOpenPlayer: () -> Unit, onSearch: () -> Unit = {}, onOpenCatalog: (Long) -> Unit = {}, onOpenNotes: () -> Unit = {}) {
+     val books = AppState.books
+     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+@@ -51,5 +53,5 @@
+                 Column(Modifier.weight(1f)) {
+                     Row(verticalAlignment = Alignment.CenterVertically) {
+-                        Icon(painterResource(R.drawable.ic_logo_mark), null, Modifier.size(width = 34.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onBackground)
++                        if (theatre) MaskPair(Modifier.size(52.dp,38.dp)) else Icon(painterResource(R.drawable.ic_logo_mark), null, Modifier.size(width = 34.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onBackground)
+                         Spacer(Modifier.width(10.dp))
+                         Text("Nocturne", style = MaterialTheme.typography.displaySmall)
+@@ -61,14 +63,18 @@
+                     Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                 }
+-                IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Поиск") }
+-                IconButton(onClick = { AppState.showImport = true }) { Icon(Icons.Outlined.Add, "Добавить книгу") }
++                IconButton(onClick = onSearch) { InkIcon(Icons.Outlined.Search, "Поиск") }
++                IconButton(onClick = { AppState.showImport = true }) { InkIcon(Icons.Outlined.Add, "Добавить книгу") }
+             }
+         }
+         if (books.isEmpty()) {
+             item {
++                if(theatre) {
++                    Image(painterResource(R.drawable.masquerade),null,Modifier.fillMaxWidth().aspectRatio(2f))
++                }
+                 EmptyState(
+-                    title = "Библиотека пуста",
+-                    text = "Добавьте папку с главами или несколько аудиофайлов. Порядок глав определится автоматически.",
+-                    actionLabel = "Добавить аудиокнигу",
++                    icon=Icons.Outlined.LocalLibrary,
++                    title = "Что почитаем?",
++                    text = "Откройте электронную книгу или аудиозапись. Текст можно слушать шестью голосами.",
++                    actionLabel = "Добавить книгу",
+                     onAction = { AppState.showImport = true },
+                 )
+@@ -76,7 +82,18 @@
+         } else {
+             AppState.currentBook?.let { cur ->
+-                item { Hero(cur, onOpenPlayer) }
+-            }
+-            item { Section("Моя библиотека", books, onOpenBook) }
++                item { if(cur.isText) ContinueBook(cur, {onRead(cur.id)}, onOpenPlayer) else Hero(cur, onOpenPlayer) }
++            }
++            item { Section("Моя полка", books, onOpenBook) }
++            if(theatre) item {
++                Row(Modifier.padding(horizontal=20.dp).fillMaxWidth()
++                    .clip(RoundedCornerShape(22.dp)).background(Ink).clickable {AppState.showImport=true},
++                    verticalAlignment=Alignment.CenterVertically) {
++                    Image(painterResource(R.drawable.masquerade),null,Modifier.weight(1f).aspectRatio(2f))
++                    Column(Modifier.weight(1f).padding(10.dp)) {
++                        Text("Новая книга",style=TheatreType.titleLarge,color=Lilac)
++                        Text("Из файла или папки",style=MaterialTheme.typography.bodySmall,color=Cream)
++                    }
++                }
++            }
+             val cats = AppState.catalogs.map { it to AppState.catalogBooks(it).size }.filter { it.second > 0 }
+             if (cats.isNotEmpty()) item {
+@@ -113,5 +130,5 @@
+             }
+             val recent = books.filter { it.addedDaysAgo <= 14 }.sortedBy { it.addedDaysAgo }
+-            if (recent.isNotEmpty()) item { Section("Недавно добавленные", recent, onOpenBook) }
++            if (recent.isNotEmpty() && recent.size<books.size) item { Section("Недавно добавленные", recent, onOpenBook) }
+             val done = books.filter { it.status == BookStatus.Finished }
+             if (done.isNotEmpty()) item { Section("Недавно завершённые", done, onOpenBook) }
+@@ -164,5 +181,5 @@
+                     contentAlignment = Alignment.Center,
+                 ) {
+-                    Icon(
++                    InkIcon(
+                         if (AppState.playing && AppState.currentBookId == book.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                         "Продолжить", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp),
+@@ -200,5 +217,5 @@
+         }
+         IconButton(onClick = { AppState.update(book.copy(favorite = !book.favorite)); AppState.persistAll() }) {
+-            Icon(
++            InkIcon(
+                 if (book.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, "Избранное",
+                 tint = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+--- a/app/src/main/java/app/nocturne/ui/library/LibraryScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/library/LibraryScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.library
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -42,4 +43,6 @@
+ private enum class Cat(val label: String, val ok: (Book) -> Boolean) {
+     All("Все", { true }),
++    TextBooks("Читать", {it.isText}),
++    Audio("Аудио", {!it.isText}),
+     Going("В процессе", { it.status == BookStatus.InProgress }),
+     New("Не начатые", { it.status == BookStatus.NotStarted }),
+@@ -88,5 +91,5 @@
+             Text("Мои книги", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+             Box {
+-                IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Сортировка") }
++                IconButton(onClick = { menu = true }) { InkIcon(Icons.AutoMirrored.Outlined.Sort, "Сортировка") }
+                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                     SortBy.entries.forEach { s ->
+@@ -96,5 +99,5 @@
+             }
+             IconButton(onClick = { showFilter = true }) {
+-                Icon(
++                InkIcon(
+                     Icons.Outlined.FilterList, "Фильтры",
+                     tint = if (AppState.filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+@@ -102,5 +105,5 @@
+             }
+             IconButton(onClick = { selectMode = !selectMode; selected = emptySet() }) {
+-                Icon(
++                InkIcon(
+                     Icons.Outlined.Checklist, "Выбрать несколько",
+                     tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+@@ -108,5 +111,5 @@
+             }
+             IconButton(onClick = { AppState.gridView = !AppState.gridView; AppState.saveSettings() }) {
+-                Icon(if (AppState.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, "Вид")
++                InkIcon(if (AppState.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, "Вид")
+             }
+         }
+@@ -123,5 +126,5 @@
+             value = query, onValueChange = { query = it }, singleLine = true,
+             placeholder = { Text("Название или автор") },
+-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
++            leadingIcon = { InkIcon(Icons.Outlined.Search, null) },
+             shape = RoundedCornerShape(14.dp),
+             colors = TextFieldDefaults.colors(
+@@ -161,11 +164,11 @@
+             EmptyState(
+                 title = if (AppState.books.isEmpty()) "Пока нет книг" else "Ничего не найдено",
+-                text = if (AppState.books.isEmpty()) "Добавьте папку с главами или аудиофайлы." else "Измените запрос, категорию или фильтры.",
+-                actionLabel = if (AppState.books.isEmpty()) "Добавить аудиокнигу" else null,
++                text = if (AppState.books.isEmpty()) "Откройте электронную книгу, папку или аудиофайл." else "Измените запрос, категорию или фильтры.",
++                actionLabel = if (AppState.books.isEmpty()) "Добавить книгу" else null,
+                 onAction = { AppState.showImport = true },
+             )
+         } else if (AppState.gridView) {
+             LazyVerticalGrid(
+-                columns = GridCells.Adaptive(112.dp),
++                columns = GridCells.Adaptive(98.dp),
+                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+@@ -174,5 +177,10 @@
+                     Column(Modifier.clickable { if (selectMode) pick(b.id) else onOpenBook(b.id) }) {
+                         Box {
+-                            BookCover(b, Modifier.fillMaxWidth())
++                            BookCover(b, Modifier.fillMaxWidth(),ratio=.70f, radius=9.dp)
++                            if(!selectMode) Text(if(b.isText)b.format else "АУДИО",
++                                style=MaterialTheme.typography.labelSmall,color=if(theatre) Ink else MaterialTheme.colorScheme.onPrimary,
++                                modifier=Modifier.align(Alignment.TopEnd).padding(5.dp).clip(CircleShape)
++                                    .background(if(theatre && b.isText) Sun else MaterialTheme.colorScheme.primary)
++                                    .padding(horizontal=7.dp,vertical=2.dp))
+                             if (selectMode) {
+                                 Checkbox(checked = b.id in selected, onCheckedChange = null, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
+--- a/app/src/main/java/app/nocturne/ui/notes/NotesScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/notes/NotesScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.notes
+ 
++import app.nocturne.books.InkIcon
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.*
+@@ -38,5 +39,5 @@
+     Column(Modifier.fillMaxSize().padding(top = top)) {
+         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
++            IconButton(onClick = onBack) { InkIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
+             Text("Заметки и закладки", style = MaterialTheme.typography.headlineSmall)
+         }
+@@ -44,5 +45,5 @@
+             value = q, onValueChange = { q = it }, singleLine = true,
+             placeholder = { Text("Поиск по заметкам, цитатам, книгам") },
+-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
++            leadingIcon = { InkIcon(Icons.Outlined.Search, null) },
+             shape = RoundedCornerShape(14.dp),
+             colors = TextFieldDefaults.colors(
+--- a/app/src/main/java/app/nocturne/ui/player/PlayerScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/player/PlayerScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.player
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -54,5 +55,5 @@
+ 
+ @Composable
+-fun PlayerScreen(onBack: () -> Unit) {
++fun PlayerScreen(onBack: () -> Unit, onRead:(Long)->Unit) {
+     val book = AppState.currentBook
+     if (book == null) { LaunchedEffect(Unit) { onBack() }; return }
+@@ -67,5 +68,5 @@
+ 
+     // Фон с лёгким оттенком цвета книги (глубина, как в референсах) — или ролик, если он выбран в «Фон и звук»
+-    val bg = Brush.verticalGradient(listOf(Color.hsv(book.hue, 0.5f, 0.22f), MaterialTheme.colorScheme.background), endY = 1400f)
++    val bg = Brush.verticalGradient(listOf(if(theatre) Color(0xFF302239) else Color.hsv(book.hue, 0.5f, 0.22f), MaterialTheme.colorScheme.background), endY = 1400f)
+     val appCtx = LocalContext.current
+     val onVideo = remember(AppState.bgId, UserMedia.version) { BgCatalog.isVideo(appCtx, AppState.bgId) }
+@@ -84,17 +85,26 @@
+     ) {
+         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-            IconButton(onClick = onBack) { Icon(Icons.Outlined.KeyboardArrowDown, "Свернуть") }
++            IconButton(onClick = onBack) { InkIcon(Icons.Outlined.KeyboardArrowDown, "Свернуть") }
+             Text(
+                 "СЕЙЧАС ИГРАЕТ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+             )
+-            IconButton(onClick = { dialog = 6 }) { Icon(Icons.Outlined.MoreVert, "Фон и звук") }
++            IconButton(onClick = { dialog = 6 }) { InkIcon(Icons.Outlined.MoreVert, "Фон и звук") }
+         }
+         Spacer(Modifier.height(8.dp))
+-        BookCover(book, Modifier.fillMaxWidth(0.80f), ratio = 1f, radius = 28.dp)
+-        Spacer(Modifier.height(24.dp))
++        PlayerModes(book) { onRead(book.id) }
++        Spacer(Modifier.height(14.dp))
++        PlayerCover(book)
++        Spacer(Modifier.height(10.dp))
+         Text(book.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+         Text(book.author.ifEmpty { "Автор не указан" }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+-        Spacer(Modifier.height(10.dp))
++        if(book.isText) {
++            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
++                VoiceButton(book)
++                TextButton(onClick={onRead(book.id)}){Text("К тексту")}
++            }
++            if(AppState.speechBusy) Text("Готовлю голос…",style=MaterialTheme.typography.labelMedium)
++        }
++        Spacer(Modifier.height(6.dp))
+         Text(
+             "Глава ${ch + 1} из ${book.chapters.size} · ${book.chapters.getOrNull(ch)?.title ?: ""}",
+@@ -103,6 +113,7 @@
+                 .padding(horizontal = 14.dp, vertical = 6.dp),
+         )
+-        Spacer(Modifier.height(20.dp))
+-
++        Spacer(Modifier.height(6.dp))
++
++        if(book.layout==1) {
+         // Прогресс главы
+         val chFrac = if (dragCh >= 0f) dragCh else (pos - chStart).toFloat() / chDur
+@@ -120,4 +131,5 @@
+         Spacer(Modifier.height(10.dp))
+ 
++        }
+         // Прогресс всей книги
+         val bookFrac = if (dragBook >= 0f) dragBook else book.progress
+@@ -135,5 +147,5 @@
+         }
+         Text(
+-            "Осталось ${fmtHm(book.durationSec - shownPos)}",
++            (if(book.isText) "Осталось ≈ " else "Осталось ") + fmtHm(book.durationSec-shownPos),
+             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+             modifier = Modifier.align(Alignment.Start).padding(top = 2.dp),
+@@ -143,8 +155,8 @@
+         // Управление: Play — главная кнопка
+         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+-            IconButton(onClick = { PlaybackManager.previousChapter() }) { Icon(Icons.Outlined.SkipPrevious, "Предыдущая глава", Modifier.size(30.dp)) }
++            IconButton(onClick = { PlaybackManager.previousChapter() }) { InkIcon(Icons.Outlined.SkipPrevious, "Предыдущая глава", Modifier.size(30.dp)) }
+             SeekButton(Icons.Outlined.Replay, AppState.rewindSec, "Назад") { PlaybackManager.seekBy(-AppState.rewindSec) }
+             Box(
+-                Modifier.size(80.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable {
++                Modifier.size(if(book.layout==2) 90.dp else 68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable {
+                     if (AppState.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                     PlaybackManager.toggle()
+@@ -152,12 +164,12 @@
+                 contentAlignment = Alignment.Center,
+             ) {
+-                Icon(
+-                    if (AppState.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+-                    if (AppState.playing) "Пауза" else "Играть",
++                InkIcon(
++                    if (AppState.playing || AppState.speechBusy) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
++                    if (AppState.playing || AppState.speechBusy) "Пауза" else "Играть",
+                     tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(42.dp),
+                 )
+             }
+             SeekButton(Icons.Outlined.Refresh, AppState.forwardSec, "Вперёд") { PlaybackManager.seekBy(AppState.forwardSec) }
+-            IconButton(onClick = { PlaybackManager.nextChapter() }) { Icon(Icons.Outlined.SkipNext, "Следующая глава", Modifier.size(30.dp)) }
++            IconButton(onClick = { PlaybackManager.nextChapter() }) { InkIcon(Icons.Outlined.SkipNext, "Следующая глава", Modifier.size(30.dp)) }
+         }
+         Spacer(Modifier.height(22.dp))
+@@ -289,5 +301,5 @@
+     IconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
+         Box(contentAlignment = Alignment.Center) {
+-            Icon(icon, "$desc $seconds с", Modifier.size(34.dp))
++            InkIcon(icon, "$desc $seconds с", Modifier.size(34.dp))
+             Text("$seconds", fontSize = 9.sp, style = MaterialTheme.typography.labelSmall)
+         }
+@@ -299,7 +311,7 @@
+     Column(
+         horizontalAlignment = Alignment.CenterHorizontally,
+-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
++        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+     ) {
+-        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
++        InkIcon(icon, label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+--- a/app/src/main/java/app/nocturne/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/settings/SettingsScreen.kt
+@@ -1,4 +1,7 @@
+ package app.nocturne.ui.settings
+ 
++import androidx.compose.foundation.shape.RoundedCornerShape
++import app.nocturne.books.*
++import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -123,6 +126,14 @@
+                 Switch(checked = AppState.haptics, onCheckedChange = { AppState.haptics = it; AppState.saveSettings() })
+             }
+-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+-                listOf(ThemeMode.Dark to "Тёмная", ThemeMode.Light to "Светлая", ThemeMode.System to "Системная").forEach { (m, l) ->
++            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
++                .background(Ink).clickable { AppState.themeMode=ThemeMode.Masque;AppState.saveSettings() }
++                .padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
++                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.nocturne.R.drawable.masquerade),
++                    null, Modifier.width(102.dp).height(62.dp))
++                Spacer(Modifier.width(10.dp))
++                Text(if(theatre) "Маскарад  ✓" else "Маскарад",style=TheatreType.titleLarge,color=Lilac)
++            }
++            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
++                listOf(ThemeMode.Paper to "Бумага", ThemeMode.Dark to "Тёмная", ThemeMode.Light to "Светлая", ThemeMode.System to "Системная").forEach { (m, l) ->
+                     val sel = AppState.themeMode == m
+                     Text(
+--- a/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.stats
+ 
++import app.nocturne.books.*
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -61,4 +62,5 @@
+             }
+         }
++        ReadingCalendar()
+         if (showYear) YearSummaryDialog(onDismiss = { showYear = false })
+         TextButton(onClick = { showYear = true }) { Text("Итоги года") }
+--- a/app/src/main/java/app/nocturne/ui/theme/Theme.kt
++++ b/app/src/main/java/app/nocturne/ui/theme/Theme.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.theme
+ 
++import app.nocturne.books.*
+ import android.app.Activity
+ import androidx.compose.foundation.isSystemInDarkTheme
+@@ -71,6 +72,6 @@
+     val dark = when (AppState.themeMode) {
+         ThemeMode.System -> isSystemInDarkTheme()
+-        ThemeMode.Dark -> true
+-        ThemeMode.Light -> false
++        ThemeMode.Dark, ThemeMode.Masque -> true
++        ThemeMode.Light, ThemeMode.Paper -> false
+     }
+     val view = LocalView.current
+@@ -81,4 +82,9 @@
+         c.isAppearanceLightNavigationBars = !dark
+     }
+-    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = NTypography, content = content)
++    val scheme=when (AppState.themeMode) {
++        ThemeMode.Masque -> Masque
++        ThemeMode.Paper -> Paper
++        else -> if (dark) Dark else Light
++    }
++    MaterialTheme(colorScheme=scheme,typography=if(theatre) TheatreType else NTypography,content=content)
+ }
+--- a/app/src/main/java/app/nocturne/ui/wishlist/WishlistScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/wishlist/WishlistScreen.kt
+@@ -1,4 +1,5 @@
+ package app.nocturne.ui.wishlist
+ 
++import app.nocturne.books.InkIcon
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.lazy.LazyColumn
+@@ -27,7 +28,7 @@
+     Column(Modifier.fillMaxSize().padding(top = top)) {
+         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
++            IconButton(onClick = onBack) { InkIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") }
+             Text("Хочу послушать", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+-            IconButton(onClick = { adding = true }) { Icon(Icons.Outlined.Add, "Добавить") }
++            IconButton(onClick = { adding = true }) { InkIcon(Icons.Outlined.Add, "Добавить") }
+         }
+         if (AppState.wishlist.isEmpty()) {
+@@ -49,5 +50,5 @@
+                             }
+                         }
+-                        IconButton(onClick = { AppState.removeWish(w.id) }) { Icon(Icons.Outlined.Delete, "Убрать из списка") }
++                        IconButton(onClick = { AppState.removeWish(w.id) }) { InkIcon(Icons.Outlined.Delete, "Убрать из списка") }
+                     }
+                 }

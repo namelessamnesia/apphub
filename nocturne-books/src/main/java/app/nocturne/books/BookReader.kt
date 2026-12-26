@@ -18,7 +18,7 @@ object BookReader {
     private const val MB = 1024 * 1024
     private const val BAD = "Формат не поддерживается или файл повреждён."
     private const val PROTECTED = "Книга защищена. Выберите файл без DRM и пароля."
-    private val label = Regex("""(?i)^(?:глава|часть|книга|том|раздел|пролог|эпилог|введение|заключение|chapter|part)\b.{0,90}$""")
+    private val label = Regex("""^(?:глава|часть|книга|том|раздел|пролог|эпилог|введение|заключение|chapter|part)(?=\s|$|[.:—-]).{0,90}$""",RegexOption.IGNORE_CASE)
     private val markdownTitle = Regex("^#{1,6}\\s+")
     private val link = Regex("""!?\[([^]]*)]\([^)]*\)""")
     private val encoding = Regex("""(?i)(?:encoding|charset)\s*=\s*["']?\s*([\w-]+)""")

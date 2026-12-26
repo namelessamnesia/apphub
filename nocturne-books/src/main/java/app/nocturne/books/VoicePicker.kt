@@ -1,0 +1,185 @@
+package app.nocturne.books
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.widget.Toast
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.nocturne.data.AppState
+import app.nocturne.data.Book
+import app.nocturne.playback.PlaybackManager
+import java.io.File
+import kotlinx.coroutines.*
+
+@Composable
+fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val license = remember {
+        listOf("LICENSE", "MODEL-CODE", "SHERPA", "ORT").joinToString("\n\n") {
+            runCatching { ctx.assets.open("speech/$it.txt").bufferedReader().use { r -> r.readText() } }.getOrDefault("")
+        }
+    }
+    AlertDialog(
+        onDismissRequest = dismiss, title = { Text("Голоса на устройстве") },
+        text = {
+            Column(Modifier.heightIn(max=390.dp).verticalScroll(rememberScrollState())) {
+                if (theatre) MaskPair(Modifier.fillMaxWidth().height(80.dp))
+                Text("Шесть голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
+                Spacer(Modifier.height(12.dp))
+                Text("Модель Supertonic 3 от Supertone Inc. • версия INT8 от k2-fsa, движок sherpa-onnx. Для использования модели нужно соблюдать лицензию OpenRAIL-M, включая пункт 5 и ограничения приложения A.",
+                    style=MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(16.dp))
+                Text(license, style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick={Speech.accept(ctx); accept()}) { Text("Принимаю условия") } },
+        dismissButton = { TextButton(onClick=dismiss) { Text("Закрыть") } }
+    )
+}
+
+@Composable
+fun PlaybackConsent() {
+    AppState.termsFor?.let { (id, pos) ->
+        SpeechTerms(accept={ AppState.termsFor=null; PlaybackManager.open(id, pos) },
+            dismiss={ AppState.termsFor=null })
+    }
+}
+
+private class Preview(private val ctx: Context) {
+    var busy by mutableStateOf<Int?>(null)
+    var sound by mutableStateOf<Int?>(null)
+    var pausedId: Long? = null
+    private var task: Job? = null
+    private var player: MediaPlayer? = null
+    private var file: File? = null
+    fun stop() {
+        task?.cancel()
+        player?.release()
+        player=null
+        file?.delete()
+        file=null
+        busy=null
+        sound=null
+    }
+    fun resume() {
+        val id=pausedId
+        pausedId=null
+        if (id!=null && AppState.currentBookId==id) PlaybackManager.open(id, AppState.book(id)?.positionSec)
+    }
+    fun play(scope: CoroutineScope, voice: Int) {
+        if (busy==voice || sound==voice) { stop(); return }
+        stop()
+        if (AppState.playing || AppState.speechBusy) {
+            pausedId=AppState.currentBookId
+            PlaybackManager.pause()
+        }
+        busy=voice
+        task=scope.launch {
+            try {
+                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,Speech.SAMPLE) }
+                ensureActive()
+                val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
+                file=tmp
+                withContext(Dispatchers.IO) { tmp.writeBytes(bytes) }
+                ensureActive()
+                val p=MediaPlayer()
+                player=p
+                p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                p.setDataSource(tmp.absolutePath)
+                p.setOnPreparedListener { if (player==it) { busy=null; sound=voice; it.start() } }
+                p.setOnCompletionListener { stop() }
+                p.setOnErrorListener { _,_,_ -> stop(); true }
+                p.prepareAsync()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Throwable) {
+                stop()
+                Toast.makeText(ctx,"Не удалось запустить образец голоса",Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+@Composable
+fun VoicePicker(book: Book, dismiss: () -> Unit) {
+    val ctx=LocalContext.current.applicationContext
+    val scope=rememberCoroutineScope()
+    val preview=remember { Preview(ctx) }
+    var chosen by remember { mutableIntStateOf(book.voice) }
+    var terms by remember { mutableStateOf(!Speech.permitted(ctx)) }
+    DisposableEffect(Unit) { onDispose { preview.stop() } }
+    LifecycleResumeEffect(Unit) { onPauseOrDispose { preview.stop() } }
+    if (terms) {
+        SpeechTerms({terms=false},{if(!Speech.permitted(ctx)) dismiss() else terms=false})
+        return
+    }
+    fun cancel() { preview.stop(); preview.resume(); dismiss() }
+    AlertDialog(
+        onDismissRequest={ cancel() },
+        title={ Text("Кто читает?") },
+        text={
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Нажмите ▶ для сравнения. Голос запоминается для этой книги.",
+                    style=MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                for ((i,v) in Voices.all.withIndex()) {
+                    val selected = v.id == chosen
+                    val m=MaterialTheme.colorScheme
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if(selected) m.primary.copy(alpha=.15f) else m.surface)
+                        .clickable {chosen=v.id; if (preview.sound!=chosen) preview.stop()}
+                        .padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                        if (theatre) MaskPair(Modifier.size(40.dp),i)
+                        else RadioButton(selected,onClick=null,modifier=Modifier.size(32.dp))
+                        Column(Modifier.padding(horizontal=8.dp).weight(1f)) {
+                            Text(v.name,style=MaterialTheme.typography.titleMedium,color=if(selected)m.primary else m.onSurface)
+                            Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
+                        }
+                        if (selected && theatre) Text("✓",color=m.primary)
+                        IconButton(onClick={chosen=v.id;preview.play(scope,v.id)}) {
+                            if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
+                            else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                "Образец · ${v.name}")
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                }
+                TextButton(onClick={preview.stop();terms=true}) {Text("Supertonic 3 · Лицензии")}
+            }
+        },
+        confirmButton={Button(onClick={
+            val wasPlaying = (AppState.currentBookId==book.id && (AppState.playing||AppState.speechBusy)) || preview.pausedId==book.id
+            preview.stop()
+            PlaybackManager.changeVoice(book.id,chosen,wasPlaying)
+            if (preview.pausedId!=book.id) preview.resume()
+            ctx.getSharedPreferences("nocturne",0).edit().putInt("book_voice",chosen).apply()
+            dismiss()
+        }) {Text("Выбрать")}},
+        dismissButton={TextButton(onClick={cancel()}) {Text("Отмена")}},
+    )
+}
+
+@Composable
+fun VoiceButton(book: Book, modifier: Modifier = Modifier) {
+    var show by remember { mutableStateOf(false) }
+    OutlinedButton(onClick={show=true},modifier=modifier,contentPadding=PaddingValues(horizontal=14.dp,vertical=8.dp)) {
+        InkIcon(Icons.Outlined.Headphones,null,Modifier.size(20.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(Voices.get(book.voice).name, maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+    if (show) VoicePicker(book) {show=false}
+}
