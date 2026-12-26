@@ -1,0 +1,228 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,8 +13,9 @@
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+-        versionName = "0.12.1"
++        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
++        versionName = "0.13.0"
+         // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
+-        ndk { abiFilters += listOf("arm64-v8a") }
++        ndk { abiFilters += if (project.hasProperty("bookEmulator")) "x86_64" else "arm64-v8a" }
++        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+@@ -45,8 +46,15 @@
+     buildFeatures { compose = true }
+     // Встроенные ролики читаются прямо из APK (нужно для превью и воспроизведения), поэтому не сжимаем их
+-    androidResources { noCompress += listOf("mp4", "webm", "mkv", "mov", "m4v", "3gp") }
++    androidResources { noCompress += listOf("onnx", "bin", "mp4", "webm", "mkv", "mov", "m4v", "3gp") }
+ }
+ 
+ dependencies {
++    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
++    implementation("org.jsoup:jsoup:1.18.3")
++    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
++    androidTestImplementation("androidx.test:runner:1.6.2")
++    androidTestImplementation("androidx.test.ext:junit:1.2.1")
++    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
++    androidTestImplementation("androidx.test:rules:1.6.1")
+     val bom = platform("androidx.compose:compose-bom:2024.10.01")
+     implementation(bom)
+--- a/app/src/main/java/app/nocturne/data/AppState.kt
++++ b/app/src/main/java/app/nocturne/data/AppState.kt
+@@ -46,4 +46,6 @@
+     var backupMedia by mutableStateOf(true) // свои ролики и звуки входят в резервную копию
+     var currentBookId by mutableStateOf<Long?>(null)
++    var speechBusy by mutableStateOf(false)
++    var termsFor by mutableStateOf<Pair<Long, Int?>?>(null)
+     var playing by mutableStateOf(false)
+ 
+@@ -250,4 +252,8 @@
+         val b = book(id)
+         b?.coverPath?.let { runCatching { java.io.File(it).delete() } }
++        if (b?.isText == true) {
++            val folder = app.nocturne.books.SpeechFiles.folder(appCtx.filesDir, id)
++            Thread { folder.deleteRecursively() }.start()
++        }
+         books.removeAll { it.id == id }
+         bookmarks.removeAll { it.bookId == id }
+--- a/app/src/main/java/app/nocturne/data/LibraryStore.kt
++++ b/app/src/main/java/app/nocturne/data/LibraryStore.kt
+@@ -18,4 +18,5 @@
+             arr.put(
+                 JSONObject()
++                    .put("format", b.format).put("voice", b.voice)
+                     .put("id", b.id).put("title", b.title).put("author", b.author)
+                     .put("series", b.series ?: "").put("hue", b.hue.toDouble())
+@@ -50,5 +51,5 @@
+                 val added = o.optLong("added")
+                 Book(
+-                    id = id,
++                    id = id, format = o.optString("format"), voice = o.optInt("voice"),
+                     title = o.getString("title"),
+                     author = o.optString("author"),
+--- a/app/src/main/java/app/nocturne/data/Models.kt
++++ b/app/src/main/java/app/nocturne/data/Models.kt
+@@ -26,5 +26,8 @@
+     val description: String = "",
+     val metaChecked: Boolean = false,
++    val format: String = "",
++    val voice: Int = 0,
+ ) {
++    val isText: Boolean get() = format.isNotBlank() && chapters.firstOrNull()?.uri?.startsWith("nocturne://") == true
+     val durationSec: Int get() = chapters.sumOf { it.durationSec }
+     val progress: Float get() = if (durationSec == 0) 0f else (positionSec.toFloat() / durationSec).coerceIn(0f, 1f)
+--- a/app/src/main/java/app/nocturne/importing/FileChecker.kt
++++ b/app/src/main/java/app/nocturne/importing/FileChecker.kt
+@@ -9,5 +9,8 @@
+ object FileChecker {
+     fun exists(ctx: Context, uri: String): Boolean =
+-        runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri))?.exists() == true }.getOrDefault(false)
++        if (uri.startsWith("nocturne://")) runCatching {
++            val ref = Uri.parse(uri)
++            app.nocturne.books.SpeechFiles.path(ctx.filesDir, ref.host!!.toLong(), ref.lastPathSegment!!.toInt()).isFile
++        }.getOrDefault(false) else runCatching { DocumentFile.fromSingleUri(ctx, Uri.parse(uri))?.exists() == true }.getOrDefault(false)
+ 
+     /** Сколько файлов книги не найдено. Демо-главы без файлов не считаются. */
+--- a/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
+@@ -17,4 +17,6 @@
+ import android.os.VibrationEffect
+ import android.os.Vibrator
++import app.nocturne.books.Speech
++import app.nocturne.books.SpeechPosition
+ import app.nocturne.data.AppLog
+ import app.nocturne.data.AppState
+@@ -85,4 +87,9 @@
+ 
+     private val listener = object : Player.Listener {
++        override fun onEvents(player: Player, events: Player.Events) {
++            AppState.speechBusy = AppState.currentBook?.isText == true &&
++                player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
++        }
++
+         override fun onIsPlayingChanged(isPlaying: Boolean) {
+             AppState.playing = isPlaying
+@@ -126,5 +133,9 @@
+             val uri = controller?.currentMediaItem?.localConfiguration?.uri
+             AppLog.add("E", "player", "${error.errorCodeName}: ${error.message} | файл: $uri", error)
+-            toast("Ошибка воспроизведения: файл повреждён или не поддерживается")
++            if (AppState.currentBook?.isText == true) {
++                AppState.speechBusy = false
++                loadedBookId = null
++                toast("Не получилось озвучить фрагмент. Попробуйте другой голос или откройте текст.")
++            } else toast("Ошибка воспроизведения: файл повреждён или не поддерживается")
+         }
+     }
+@@ -156,5 +167,9 @@
+         if (b.chapters.isEmpty() || mc.mediaItemCount == 0) return
+         val idx = mc.currentMediaItemIndex.coerceIn(0, b.chapters.lastIndex)
+-        val sec = b.chapterStart(idx) + (mc.currentPosition / 1000).toInt()
++        if (mc.currentMediaItem?.mediaId?.substringBefore(':') != id.toString()) return
++        val elapsed = if (b.isText) {
++            SpeechPosition.second(PlayerHolder.exo, b.chapters[idx].uri, idx) ?: return
++        } else (mc.currentPosition / 1000).toInt()
++        val sec = b.chapterStart(idx) + elapsed
+         if (sec != b.positionSec) {
+             AppState.update(b.copy(positionSec = sec, lastPlayedAt = System.currentTimeMillis()))
+@@ -187,4 +202,8 @@
+     fun open(bookId: Long, startSec: Int? = null, play: Boolean = true) {
+         val book = AppState.book(bookId) ?: return
++        if (book.isText && !Speech.permitted(ctx)) {
++            AppState.termsFor = bookId to startSec
++            return
++        }
+         if (book.chapters.isEmpty() || book.chapters.any { it.uri.isEmpty() }) {
+             toast("Это демо-книга без аудиофайлов. Добавьте настоящую книгу через «+».")
+@@ -192,4 +211,5 @@
+         }
+         if ((AppState.missing[bookId] ?: 0) > 0) {
++            if (book.isText) { toast("Текст недоступен. Импортируйте книгу заново."); return }
+             toast("Не найдены файлы книги. Откройте страницу книги и нажмите «Найти файлы».")
+             return
+@@ -197,9 +217,9 @@
+         AppState.currentBookId = bookId
+         withController { mc ->
+-            val rewind = rewindFor(book)
++            val rewind = if (startSec == null) rewindFor(book) else 0
+             if (loadedBookId != bookId || mc.mediaItemCount == 0) {
+                 val items = book.chapters.mapIndexed { i, c ->
+                     val mb = MediaItem.Builder()
+-                        .setUri(c.uri)
++                        .setUri(if (book.isText) "${c.uri}&v=${book.voice}" else c.uri)
+                         .setMediaId("$bookId:$i")
+                         .setMediaMetadata(
+@@ -219,5 +239,7 @@
+                 if (pos >= book.durationSec || pos < 0) pos = 0
+                 val idx = book.chapterIndexAt(pos)
+-                mc.setMediaItems(items, idx, (pos - book.chapterStart(idx)) * 1000L)
++                val within = pos - book.chapterStart(idx)
++                val start = if (book.isText) SpeechPosition.seek(null, book.chapters[idx].uri, idx, within) else within * 1000L
++                mc.setMediaItems(items, idx, start)
+                 mc.playbackParameters = PlaybackParameters(book.speed, 1f)
+                 mc.prepare()
+@@ -239,5 +261,5 @@
+             return
+         }
+-        if (mc.isPlaying) {
++        if (mc.isPlaying || (cur.isText && mc.playWhenReady && mc.playbackState == Player.STATE_BUFFERING)) {
+             mc.pause()
+         } else {
+@@ -267,5 +289,8 @@
+         val mc = controller?.takeIf { it.isConnected }
+         if (mc != null && loadedBookId == b.id && mc.mediaItemCount > 0) {
+-            mc.seekTo(idx, (s - b.chapterStart(idx)) * 1000L)
++            val within = s - b.chapterStart(idx)
++            val start = if (b.isText) SpeechPosition.seek(PlayerHolder.exo, b.chapters[idx].uri, idx, within)
++                else within * 1000L
++            mc.seekTo(idx, start)
+         }
+         AppState.update(b.copy(positionSec = s))
+@@ -276,4 +301,25 @@
+         val b = AppState.currentBook ?: return
+         seekToSec(b.positionSec + deltaSec)
++    }
++
++    fun reading(bookId: Long) {
++        if (loadedBookId != bookId) loadedBookId?.let { invalidate(it) }
++        AppState.currentBookId = bookId
++        AppState.persist()
++    }
++
++    fun pause() {
++        controller?.takeIf { it.isConnected }?.pause()
++    }
++
++    fun changeVoice(id: Long, voice: Int, resume: Boolean) {
++        val b = AppState.book(id) ?: return
++        val pos = b.positionSec
++        if (voice != b.voice) {
++            invalidate(id)
++            AppState.update(b.copy(voice = voice))
++            AppState.persistAll()
++        }
++        if (resume) open(id, startSec = pos)
+     }
+ 
+@@ -303,4 +349,5 @@
+             controller?.takeIf { it.isConnected }?.run { pause(); clearMediaItems() }
+             loadedBookId = null
++            AppState.speechBusy = false
+         }
+     }
+--- a/app/src/main/java/app/nocturne/playback/PlaybackService.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackService.kt
+@@ -24,4 +24,5 @@
+             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+         val player = ExoPlayer.Builder(this, renderers)
++            .setMediaSourceFactory(app.nocturne.books.BookSources(this))
+             .setAudioAttributes(
+                 AudioAttributes.Builder()
+@@ -75,4 +76,5 @@
+         }
+         session = null
++        Thread { app.nocturne.books.Speech.release() }.start()
+         super.onDestroy()
+     }

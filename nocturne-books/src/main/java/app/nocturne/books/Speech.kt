@@ -1,0 +1,131 @@
+package app.nocturne.books
+
+import android.content.Context
+import android.net.Uri
+import android.util.LruCache
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Timeline
+import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.wav.WavExtractor
+import com.k2fsa.sherpa.onnx.GenerationConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
+import java.io.IOException
+import java.io.InterruptedIOException
+
+object Speech {
+    const val SAMPLE = "За окном тихо шёл дождь. Я открыл книгу и вдруг услышал знакомый голос. Неужели это ты?"
+    private var engine: OfflineTts? = null
+    private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
+        override fun sizeOf(key: Pair<Int, String>, value: ByteArray) = value.size
+    }
+    fun permitted(c: Context) = c.getSharedPreferences("speech-terms", 0).getBoolean("rail-3", false)
+    fun accept(c: Context) { c.getSharedPreferences("speech-terms", 0).edit().putBoolean("rail-3", true).apply() }
+    private fun load(c: Context): OfflineTts {
+        val model = OfflineTtsSupertonicModelConfig(
+            durationPredictor = "speech/duration_predictor.int8.onnx",
+            textEncoder = "speech/text_encoder.int8.onnx",
+            vectorEstimator = "speech/vector_estimator.int8.onnx",
+            vocoder = "speech/vocoder.int8.onnx",
+            ttsJson = "speech/tts.json",
+            unicodeIndexer = "speech/unicode_indexer.bin",
+            voiceStyle = "speech/voice.bin",
+        )
+        return OfflineTts(assetManager = c.assets, config = OfflineTtsConfig(
+            model = OfflineTtsModelConfig(supertonic = model, numThreads = 3)))
+    }
+
+    /** Called by the Media3 loader or preview worker, never from the UI. */
+    @Synchronized fun render(c: Context, voice: Int, text: String): ByteArray {
+        if (Thread.interrupted()) throw InterruptedIOException()
+        check(permitted(c))
+        val sid = Voices.get(voice).id
+        val key = sid to text
+        cache.get(key)?.let { return it }
+        val model = engine ?: load(c).also { engine = it }
+        // Content from a book is plain text, never a model control tag.
+        val plain = text.replace('\u2029', ' ').replace('<', ' ').replace('>', ' ').trim()
+        val audio = model.generateWithConfig(plain, GenerationConfig(sid = sid, numSteps = 5,
+            speed = 1f, extra = mapOf("lang" to "ru")))
+        val bytes = wave(audio.samples, audio.sampleRate)
+        cache.put(key, bytes)
+        return bytes
+    }
+
+    @Synchronized fun release() {
+        engine?.release()
+        engine = null
+        cache.evictAll()
+    }
+}
+
+/** One Media3 window per chapter, one seekable PCM period per spoken phrase.
+ * Only the look-ahead buffer is generated. No WAV of an entire book is stored. */
+class BookSources(context: Context, private val audio: MediaSource.Factory = DefaultMediaSourceFactory(context))
+    : MediaSource.Factory by audio {
+    private val app = context.applicationContext
+    private val speech = ProgressiveMediaSource.Factory(
+        DataSource.Factory { ByteArrayDataSource(ByteArrayDataSource.UriResolver { uri ->
+            try {
+                val parts = uri.pathSegments
+                val book = requireNotNull(uri.host).toLong()
+                val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
+                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), line)
+            } catch (e: InterruptedIOException) { throw e }
+            catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
+            catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }
+        }) },
+        ExtractorsFactory { arrayOf(WavExtractor()) },
+    )
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        val uri = mediaItem.localConfiguration?.uri
+        if (uri == null || uri.scheme != "nocturne") return audio.createMediaSource(mediaItem)
+        val clock = ReadingClock.read(uri.toString())
+        val voice = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
+        val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
+        clock.lengths.forEachIndexed { part, sec ->
+            val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav")
+            builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
+        }
+        return builder.build()
+    }
+}
+
+object SpeechPosition {
+    /** ExoPlayer exposes real period times, MediaController only sees the combined window. */
+    fun second(player: ExoPlayer?, uri: String, index: Int): Int? {
+        if (player == null || player.currentMediaItemIndex != index) return null
+        val timeline = player.currentTimeline
+        if (index !in 0 until timeline.windowCount) return null
+        val clock = ReadingClock.read(uri)
+        val win = timeline.getWindow(index, Timeline.Window())
+        if (win.isPlaceholder || win.lastPeriodIndex - win.firstPeriodIndex + 1 != clock.lengths.size) return null
+        val part = player.currentPeriodIndex - win.firstPeriodIndex
+        if (part !in clock.lengths.indices) return null
+        val p = timeline.getPeriod(player.currentPeriodIndex, Timeline.Period())
+        return clock.second(part, player.currentPosition - p.positionInWindowMs, p.durationMs)
+    }
+
+    fun seek(player: ExoPlayer?, uri: String, index: Int, second: Int): Long {
+        val clock = ReadingClock.read(uri)
+        val part = clock.part(second)
+        val tl = player?.currentTimeline
+        if (tl != null && index in 0 until tl.windowCount) {
+            val win = tl.getWindow(index, Timeline.Window())
+            if (!win.isPlaceholder && win.lastPeriodIndex - win.firstPeriodIndex + 1 == clock.lengths.size) {
+                val p = tl.getPeriod(win.firstPeriodIndex + part, Timeline.Period())
+                return p.positionInWindowMs + if (p.isPlaceholder) 0L else clock.offsetMs(second, part, p.durationMs)
+            }
+        }
+        return clock.starts[part] * 1000L
+    }
+}
