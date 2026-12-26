@@ -75,7 +75,7 @@ object BookImport {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, opts)
         if (opts.outWidth <= 0 || opts.outHeight <= 0 || maxOf(opts.outWidth, opts.outHeight) > 24000) return null
-        opts.inJustDecodeBounds = false
+        opts.inJustDecodeBounds = false; opts.inSampleSize = 1
         while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 950) opts.inSampleSize *= 2
         val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: return null
         val out = File(ctx.filesDir, "covers/$id.jpg")
@@ -111,7 +111,7 @@ object BookImport {
             while (SpeechFiles.folder(ctx.filesDir, id).exists()) id++
             val chapters = parsed.sections.mapIndexed { i, section ->
                 val clock = ReadingClock(section.lines.map { Phrases.seconds(it) }.toIntArray())
-                Chapter(section.title, clock.duration, clock.uri(id, i))
+                Chapter(section.title, clock.duration, clock.uri(id, i) + "&r=" + section.roles)
             }
             SpeechFiles.save(ctx.filesDir, id, parsed)
             Book(id, parsed.title, parsed.author, hue = Math.floorMod(parsed.title.hashCode(), 360).toFloat(),

@@ -38,10 +38,64 @@ internal val tones = listOf(
     PageTone("Пудра",Color(0xFFFBE3E4),Color(0xFF462437),Color(0xFF982C53),3,.28f,4),
     PageTone("Снег",Color(0xFFFEFEFE),Color(0xFF1E2022),Color(0xFF3C4E73),3,0f,0),
     PageTone("OLED",Color.Black,Color(0xFFDADADA),Color(0xFF9BCCBF),2,0f,1),
+    PageTone("Гравюра",Color(0xFFF0EADD),Color(0xFF342C21),Color(0xFF483522),8,.38f,8,true),
+    PageTone("Каслон",Color(0xFFFCF1E8),Color(0xFF241B19),Color(0xFF4B2A21),12,.12f,12),
+    PageTone("Спенсер",Color(0xFFF1F1E9),Color(0xFF262320),Color(0xFFB33F2D),9,.22f,10),
+    PageTone("Баскервиль",Color(0xFFFFFDFB),Color(0xFF181414),Color(0xFFAC0729),13,.035f,11),
+    PageTone("Понент",Color(0xFFFFEED1),Color(0xFF302517),Color(0xFF223C70),9,.48f,9,true),
+    PageTone("Турин",Color(0xFFF1F1F7),Color(0xFF183775),Color(0xFF164DAD),14,.145f,11,true),
 )
-internal val fontNames = listOf("Literata","Lora","PT Serif","PT Sans","Playfair","Oswald","Ruslan","Bad Script")
+internal val fontNames = listOf("Literata","Lora","PT Serif","PT Sans","Playfair","Oswald","Ruslan","Bad Script",
+    "EB Garamond","Old Standard","Forum","Prata","Cormorant","Libre Bask.","Alegreya")
+private fun pair(upright:Int,italic:Int)=FontFamily(Font(upright),Font(italic,style=FontStyle.Italic))
 internal val families = listOf(R.font.literata,R.font.lora,R.font.ptserif,R.font.ptsans,R.font.playfairdisplay,
-    R.font.oswald,R.font.ruslandisplay,R.font.badscript).map { FontFamily(Font(it)) }
+    R.font.oswald,R.font.ruslandisplay,R.font.badscript).map { FontFamily(Font(it)) } + listOf(
+    pair(R.font.ebgaramond,R.font.ebgaramond_italic),pair(R.font.oldstandardtt,R.font.oldstandardtt_italic),
+    FontFamily(Font(R.font.forum)),FontFamily(Font(R.font.prata)),
+    pair(R.font.cormorantgaramond,R.font.cormorantgaramond_italic),
+    pair(R.font.librebaskerville,R.font.librebaskerville_italic),pair(R.font.alegreya,R.font.alegreya_italic))
+
+// Use a matched Cyrillic serif when a Latin font lacks Russian glyphs.
+internal fun face(i:Int, sample:String) = families[if(i==13 && sample.any { it in 'Ѐ'..'ӿ' }) 9 else i]
+
+@Composable
+private fun ClassicHeading(t:PageTone,b:Book,index:Int,art:Boolean) {
+    val title=b.chapters[index].title
+    val number=(index+1).toString().padStart(2,'0')
+    val spenser=t.label=="Спенсер"
+    val white=t.label=="Баскервиль"
+    val turin=t.label=="Турин"
+    val fish=t.label=="Понент"
+    val baroque=t.label=="Гравюра"
+    val feather=t.label=="Каслон"
+    Column(modifier=Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=14.dp),
+        horizontalAlignment=if(feather)Alignment.Start else Alignment.CenterHorizontally) {
+        if(art && (baroque||turin)) {
+            Image(painterResource(if(turin)R.drawable.torino else R.drawable.ornament),null,
+                Modifier.fillMaxWidth().heightIn(max=if(turin)155.dp else 96.dp)
+                    .aspectRatio(if(turin)2f else 3f),contentScale=ContentScale.Fit)
+            Spacer(Modifier.height(14.dp))
+        }
+        if(white || feather) Text(b.author.ifBlank {b.title}.uppercase(),fontFamily=families[9],
+            letterSpacing=2.8.sp,fontSize=12.sp,lineHeight=18.sp,color=t.fg,textAlign=TextAlign.Center,
+            modifier=Modifier.padding(bottom=14.dp))
+        val displaySize=when {spenser->39;feather->34;turin->29;else->26}
+        Text(if(feather)title else title.uppercase(),fontFamily=face(t.header,title),color=if(white||turin)t.accent else t.fg,
+            fontSize=displaySize.sp, lineHeight=(displaySize+5).sp,letterSpacing=when {
+                spenser->(-.6).sp;feather->0.sp;else->1.9.sp},
+            textAlign=if(feather)TextAlign.Start else TextAlign.Center,fontWeight=if(spenser) FontWeight.Bold else FontWeight.Normal)
+        if(art && fish) Image(painterResource(R.drawable.fishes),null,Modifier.size(121.dp).padding(top=13.dp))
+        if(white||baroque||feather) {
+            Text(if(baroque) b.author.ifBlank {b.title} else b.title, fontFamily=families[if(baroque)8 else 12],
+                fontSize=21.sp,lineHeight=25.sp,fontStyle=FontStyle.Italic,textAlign=TextAlign.Center,
+                color=if(white)t.accent else t.fg,modifier=Modifier.padding(top=10.dp))
+        }
+        if(baroque) Text("❦",fontSize=26.sp,color=t.fg,modifier=Modifier.padding(top=10.dp))
+        else Text("ГЛАВА  $number",fontSize=if(spenser)20.sp else 13.sp,letterSpacing=if(turin)4.sp else 2.sp,
+            fontFamily=families[t.header],color=t.accent,modifier=Modifier.padding(top=12.dp))
+        if(feather) HorizontalDivider(color=t.accent,modifier=Modifier.width(50.dp).padding(top=15.dp))
+    }
+}
 
 @Composable
 internal fun PageBackground(t:PageTone) {
@@ -53,6 +107,7 @@ internal fun PageBackground(t:PageTone) {
 
 @Composable
 internal fun ChapterHeading(t:PageTone,b:Book,index:Int,art:Boolean) {
+    if(tones.indexOf(t)>=11) {ClassicHeading(t,b,index,art);return}
     val press=t.label=="Газета"
     val centre=press || t.label=="Роман" || t.label=="Готика"
     val wide=t.label=="Нуар" || t.label=="Афиша"
@@ -90,24 +145,29 @@ internal fun ChapterHeading(t:PageTone,b:Book,index:Int,art:Boolean) {
 
 @Composable
 internal fun EditionPicker(tone:Int,font:Int,setTone:(Int)->Unit,setFont:(Int)->Unit) {
-    Text("Издание",style=MaterialTheme.typography.titleMedium)
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-        tones.forEachIndexed {i,t->
-            Column(Modifier.width(85.dp).clip(RoundedCornerShape(12.dp)).background(t.bg)
-                .border(if(tone==i) 2.dp else 1.dp,if(tone==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(12.dp))
-                .clickable {setTone(i)}.padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("Аб",fontFamily=families[t.header],fontSize=27.sp,lineHeight=34.sp,color=t.accent)
-                Text(t.label,fontSize=12.sp,color=t.fg)
+    for((title,collection) in listOf("Классические издания" to 11..16,"Другие издания" to 0..10)) {
+        Text(title,style=MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            for(i in collection) {
+                val t=tones[i]
+                Column(Modifier.width(if(i==14)95.dp else 82.dp).clip(RoundedCornerShape(11.dp)).background(t.bg)
+                    .border(if(tone==i) 2.dp else 1.dp,if(tone==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(11.dp))
+                    .clickable {setTone(i)}.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    val art=when(i){11->R.drawable.ornament;15->R.drawable.fishes;16->R.drawable.torino;else->0}
+                    if(art!=0) Image(painterResource(art),null,Modifier.width(70.dp).height(34.dp))
+                    else Text("Аб",fontFamily=families[t.header],fontSize=25.sp,lineHeight=34.sp,color=t.accent)
+                    Text(t.label,fontSize=12.sp,color=t.fg)
+                }
             }
         }
     }
-    Text("Шрифт",style=MaterialTheme.typography.titleMedium)
+    Text("Шрифт  ·  "+fontNames[font],style=MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
         fontNames.forEachIndexed {i,label->
-            Column(Modifier.width(78.dp).clip(RoundedCornerShape(12.dp))
+            Column(Modifier.width(93.dp).clip(RoundedCornerShape(12.dp))
                 .background(if(font==i)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                 .clickable {setFont(i)}.padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("Дд",fontFamily=families[i],fontSize=24.sp,lineHeight=32.sp)
+                Text(if(i==13)"Aa" else "Дд",fontFamily=families[i],fontSize=24.sp,lineHeight=32.sp)
                 Text(label,style=MaterialTheme.typography.labelSmall)
             }
         }
@@ -126,7 +186,8 @@ internal fun printText(display:String,mark:Annotation?,t:PageTone,cap:Boolean,si
     append(display)
     val first=display.indexOfFirst {it.isLetter()}
     if(cap && first in 0..3) addStyle(SpanStyle(fontFamily=families[t.header],fontSize=(size*1.85f).sp,
-        fontWeight=FontWeight.Bold,color=t.accent),first,first+1)
+        fontWeight=FontWeight.Bold,color=if(t.label=="Турин")t.bg else t.accent,
+        background=if(t.label=="Турин")t.accent else Color.Unspecified),first,first+1)
     if(mark!=null && mark.from>=0 && mark.to<=display.length && mark.to>mark.from) {
         val style=when(mark.colour) {
             0->SpanStyle(textDecoration=TextDecoration.Underline,color=t.accent)

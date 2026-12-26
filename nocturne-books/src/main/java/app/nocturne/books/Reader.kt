@@ -1,7 +1,10 @@
 package app.nocturne.books
 
 import android.net.Uri
-import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -141,6 +144,28 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
     val playing=AppState.playing || AppState.speechBusy
     val view=LocalView.current
     val scope=rememberCoroutineScope()
+    var rev by remember {mutableIntStateOf(0)}
+    var strength by remember {mutableIntStateOf(prefs.getInt("$editionKey-photo",16).coerceIn(0,35))}
+    fun changePhoto(uri:Uri?) {
+        scope.launch {
+            if(ReaderPhoto.choose(ctx,b.id,uri)) {rev++; if(strength==0) strength=16}
+            else Toast.makeText(ctx,"Не удалось изменить фон",Toast.LENGTH_SHORT).show()
+        }
+    }
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri ->
+        if(uri!=null)changePhoto(uri)
+    }
+    var fileFont by remember(b.id) { mutableStateOf<FontFamily?>(null) }
+    var own by remember(b.id) { mutableStateOf(prefs.getBoolean("$editionKey-own",false)) }
+    LaunchedEffect(b.id) {fileFont=ReaderFont.load(ctx,b.id)}
+    val fontPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri ->
+        if(uri!=null) scope.launch {
+            val f=ReaderFont.install(ctx,b.id,uri)
+            if(f!=null) {fileFont=f;own=true}
+            else Toast.makeText(ctx,"Нужен шрифт TTF или OTF до 12 МБ",Toast.LENGTH_LONG).show()
+        }
+    }
+    fun body(sample:String) = fileFont?.takeIf {own} ?: face(font,sample)
     val lines by produceState<List<String>?>(null,chapter.uri) {
         value=null
         value=withContext(Dispatchers.IO) {
@@ -177,7 +202,9 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         request++
     }
     fun displayText(i:Int,raw:String):String {
-        val clean=if(i==0) raw.removePrefix(chapter.title.trimEnd('.',' ')+".\u2029") else raw
+        val prefix=chapter.title.trimEnd('.',' ')+"."
+        val clean=if(i==0 && raw==prefix && clock.lengths.size>1) "" else if(i==0 && raw.startsWith(prefix) && raw.getOrNull(prefix.length)?.isWhitespace()==true)
+            raw.drop(prefix.length).trimStart() else raw
         return clean.replace("\u2029","\n")
     }
     fun keyFor(i:Int) = "ink-${b.id}-${chapter.uri.substringBefore('?').substringAfterLast('/')}-$i"
@@ -199,12 +226,13 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding(),contentAlignment=Alignment.TopCenter) {
         PageBackground(t)
+        ReaderPhoto.Show(ctx,b.id,rev,strength)
         Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
             if(chrome) Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=onBack){InkIcon(Icons.AutoMirrored.Outlined.ArrowBack,"Назад",tint=t.fg)}
+                IconButton(onClick=onBack){InkIcon(Icons.AutoMirrored.Outlined.ArrowBack,"Назад",tint=if(light)Ink else t.fg)}
                 Text(b.title,color=t.fg,style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                IconButton(onClick={dialog=5}) {InkIcon(Icons.Outlined.Search,"Искать в книге",tint=t.fg)}
-                IconButton(onClick={dialog=3}) {InkIcon(Icons.Outlined.BookmarkBorder,"Добавить закладку",tint=t.fg)}
+                IconButton(onClick={dialog=5}) {InkIcon(Icons.Outlined.Search,"Искать в книге",tint=if(light)Ink else t.fg)}
+                IconButton(onClick={dialog=3}) {InkIcon(Icons.Outlined.BookmarkBorder,"Добавить закладку",tint=if(light)Ink else t.fg)}
                 TextButton(onClick={dialog=1}) {Text("Аа",fontSize=21.sp,fontFamily=FontFamily.Serif,color=t.accent)}
             }
             LinearProgressIndicator(progress={b.progress},color=t.accent,trackColor=t.fg.copy(alpha=.1f),
@@ -254,13 +282,19 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                     }
                     itemsIndexed(rows) { i, raw ->
                         val display=displayText(i,raw)
+                        if(display.isEmpty()) return@itemsIndexed
                         val lit=i==active && playing
                         val mark=annotation(prefs,keyFor(i))
-                        Text(printText(display,mark,t,drop && i==0,size),color=t.fg,
-                            fontFamily=families[font],textAlign=if(align || tone==2)TextAlign.Justify else TextAlign.Start,
+                        Text(printText(display,mark,t,drop && (i==0 || (i==1 && displayText(0,rows[0]).isEmpty())),size),color=t.fg,
+                            fontFamily=body(display),textAlign=if(align)TextAlign.Justify else TextAlign.Start,
                             fontSize=size.sp,lineHeight=(size*gap/100f).sp,
                             modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clip(RoundedCornerShape(9.dp))
                                 .background(if(lit) t.accent.copy(alpha=.17f) else Color.Transparent)
+                                .drawBehind {
+                                    if(i==active && !playing && chrome) {
+                                        drawLine(t.accent,Offset(1f,6f),Offset(1f,this.size.height-6f),2.dp.toPx())
+                                    }
+                                }
                                 .combinedClickable(onLongClickLabel="Выделить цитату",onLongClick={
                                     if(playing) PlaybackManager.pause()
                                     marking=i
@@ -308,7 +342,7 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                     IconButton(onClick={jump((b.positionSec+30).coerceAtMost(b.durationSec-1))}) {InkIcon(Icons.Outlined.Refresh,"Вперёд 30 секунд",tint=theme.onSurface)}
                     IconButton(onClick={dialog=4}) {InkIcon(Icons.Outlined.Headphones,"Голос",tint=theme.onSurface)}
                 }
-            } else Text("${b.percent}%    ·    ${index+1} / ${b.chapters.size}",color=t.fg.copy(alpha=.65f),
+            } else Text(if(tone>=11)"· · [  ${index+1}  ] · ·     ${b.percent}%" else "${b.percent}%    ·    ${index+1} / ${b.chapters.size}",color=t.fg.copy(alpha=.65f),
                 modifier=Modifier.padding(horizontal=margin.dp,vertical=6.dp).clickable {chrome=true},
                 style=MaterialTheme.typography.labelSmall)
         }
@@ -316,18 +350,29 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
     when(dialog) {
         1 -> {
             fun save() {
-                prefs.edit().putInt("page_theme",tone).putInt("page_font",size).putInt("page_gap",gap)
+                prefs.edit().putBoolean("$editionKey-own",own).putInt("page_theme",tone).putInt("page_font",size).putInt("page_gap",gap)
                     .putInt("page_edge",margin).putInt("$editionKey-tone",tone).putInt("$editionKey-font",font)
-                    .putBoolean("page_art",art).putBoolean("page_cap",drop).putBoolean("page_justify",align).putBoolean("page_awake",awake).apply()
+                    .putInt("$editionKey-photo",strength).putBoolean("page_art",art).putBoolean("page_cap",drop).putBoolean("page_justify",align).putBoolean("page_awake",awake).apply()
                 dialog=0
             }
             AlertDialog(onDismissRequest={save()},title={Text("Оформление")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Тихо шёл дождь.",fontFamily=families[font],
+                    Text("Тихо шёл дождь.",fontFamily=body("Я"),
                         color=t.fg,fontSize=size.sp,lineHeight=(size*gap/100f).sp,
                         modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.bg).padding(horizontal=margin.dp,vertical=15.dp))
                     Spacer(Modifier.height(12.dp))
-                    EditionPicker(tone,font,{tone=it;font=tones[it].font},{font=it})
+                    EditionPicker(tone,font,{tone=it;font=tones[it].font;align=it==2 || it>=11;own=false},{font=it;own=false})
+                    if(font==13 && !own) Text("Libre Baskerville для латиницы, Old Standard для кириллицы.",style=MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={fontPicker.launch(arrayOf("*/*"))}) {Text("Свой TTF / OTF")}
+                        if(fileFont!=null) FilterChip(own,{own=!own},{Text("Свой")})
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={photoPicker.launch(arrayOf("image/*"))}){Text("Свой фон")}
+                        TextButton(onClick={changePhoto(null)}){Text("Убрать фото")}
+                    }
+                    Text("Насыщенность фото  ·  $strength%")
+                    Slider(strength.toFloat(),{strength=it.toInt()},valueRange=0f..35f)
                     Text("Размер  ·  $size")
                     Slider(size.toFloat(),{size=it.toInt()},valueRange=15f..34f)
                     Text("Межстрочный интервал  ·  $gap%")

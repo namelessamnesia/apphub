@@ -28,6 +28,9 @@ object Speech {
     private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
         override fun sizeOf(key: Pair<Int, String>, value: ByteArray) = value.size
     }
+    fun casting(c:Context):Casting = c.getSharedPreferences("nocturne",0).let {
+        Casting(it.getBoolean("roles",false),it.getInt("female",1).coerceIn(0,4),it.getInt("male",5).coerceIn(5,9))
+    }
     fun permitted(c: Context) = c.getSharedPreferences("speech-terms", 0).getBoolean("rail-3", false)
     fun accept(c: Context) { c.getSharedPreferences("speech-terms", 0).edit().putBoolean("rail-3", true).apply() }
     private fun load(c: Context): OfflineTts {
@@ -90,9 +93,12 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val uri = mediaItem.localConfiguration?.uri
         if (uri == null || uri.scheme != "nocturne") return audio.createMediaSource(mediaItem)
         val clock = ReadingClock.read(uri.toString())
-        val voice = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
+        val narrator = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
+        val cast=Speech.casting(app)
+        val roles=uri.getQueryParameter("r").orEmpty()
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
+            val voice=cast.voice(roles.getOrNull(part),narrator)
             val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav")
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }

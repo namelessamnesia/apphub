@@ -95,7 +95,7 @@ class BooksTest {
         assertEquals(2, clock.part(10))
         assertEquals(6, clock.second(1, 5500, 11000))
         assertEquals(5500L, clock.offsetMs(6, 1, 11000))
-        assertEquals(6, Voices.all.map { it.id }.distinct().size)
+        assertEquals(10, Voices.all.map { it.id }.distinct().size)
         assertEquals(48, wave(floatArrayOf(0.2f, -0.8f), 44100).size)
     }
 }

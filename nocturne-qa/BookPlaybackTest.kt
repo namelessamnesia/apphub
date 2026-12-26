@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -68,7 +69,8 @@ class BookPlaybackTest {
         <p>У старой пристани, там, где заканчивается город, стоял дом с синими ставнями.</p>
         <p>Вечером я пришёл за ключом. В окне уже горел свет, а в раскрытой двери меня ждала хозяйка.</p>
         <p>Она раскрыла карту и провела пальцем от реки до самого края бумаги.</p>
-        <p>«Видишь эту точку? Именно здесь в июле зацветают ночные сады».</p>
+        <p>— Видишь эту точку? — спросила она. — Именно здесь в июле зацветают ночные сады.</p>
+        <p>— Как красиво! — ответил я.</p>
         <p>Я был уверен, что знаю город наизусть. Но этой улицы никогда не видел.</p></section>
         <section><title><p>Фонари</p></title><p>К полуночи мы подошли к саду и увидели первые огни. Я зажёг фонарь и тихо открыл дверь.</p></section></body></FictionBook>""")
         val book=runBlocking { BookImport.load(ctx,Uri.fromFile(demo),0) }
@@ -90,9 +92,32 @@ class BookPlaybackTest {
             click("Газета")
             click("Готово")
             shot("14-paper")
+            for ((i,label) in listOf("Гравюра","Каслон","Спенсер","Баскервиль","Понент","Турин").withIndex()) {
+                click("Аа")
+                if(i>=3) {
+                    val obj=device.wait(Until.findObject(By.text("Каслон")),5000)
+                    val rect=obj.visibleBounds
+                    device.swipe(rect.right+25,rect.centerY(),rect.left-180,rect.centerY(),12)
+                    SystemClock.sleep(950)
+                    if(!device.hasObject(By.text(label))) {
+                        device.swipe(rect.right+25,rect.centerY(),rect.left-180,rect.centerY(),12)
+                        SystemClock.sleep(800)
+                    }
+                }
+                click(label)
+                click("Готово")
+                shot("edition-$i")
+            }
             click("Голос",true)
             shot("03-voices")
-            click("Отмена")
+            click("Читать по ролям",true)
+            click("Она")
+            click("София")
+            shot("roles")
+            click("Выбрать")
+            assertEquals(Casting(true,3,5),Speech.casting(ctx))
+            assertTrue(book.chapters[0].uri.contains("fnfm"))
+
             click("Озвучить",true)
             assertTrue("No speech from Media3",playing())
             SystemClock.sleep(1500)
@@ -127,10 +152,13 @@ class BookPlaybackTest {
             click("Настройки")
             shot("11-settings")
             a.onActivity { PlaybackManager.invalidate(book.id) }
+            click("Голоса и роли")
+            shot("settings-roles")
+            click("Отмена")
             val sizes = Voices.all.map { Speech.render(ctx,it.id,Speech.SAMPLE).size }
             assertTrue(sizes.all { it>65536 })
             assertTrue(sizes.distinct().size>2)
-            android.util.Log.i("BookTest","Six offline Android samples: $sizes")
+            android.util.Log.i("BookTest","Ten offline Android samples: $sizes")
         }
     }
 }

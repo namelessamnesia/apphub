@@ -12,14 +12,16 @@ object Voices {
     // Supertonic 3 voice.bin contains F1…F5, M1…M5. Names are local UI aliases.
     val all = listOf(
         RussianVoice(0, "Анна", "Женский · F1"), RussianVoice(1, "Вера", "Женский · F2"),
-        RussianVoice(2, "Алиса", "Женский · F3"), RussianVoice(5, "Илья", "Мужской · M1"),
+        RussianVoice(2, "Алиса", "Женский · F3"), RussianVoice(3, "София", "Женский · F4"),
+        RussianVoice(4, "Дарья", "Женский · F5"), RussianVoice(5, "Илья", "Мужской · M1"),
         RussianVoice(6, "Михаил", "Мужской · M2"), RussianVoice(7, "Роман", "Мужской · M3"),
+        RussianVoice(8, "Лев", "Мужской · M4"), RussianVoice(9, "Артём", "Мужской · M5"),
     )
     fun get(id: Int) = all.firstOrNull { it.id == id } ?: all.first()
 }
 
 data class Publication(val title: String, val author: String, val sections: List<Section>)
-data class Section(val title: String, val lines: List<String>)
+data class Section(val title: String, val lines: List<String>, val roles:String="")
 
 class ReadProblem(message: String) : Exception(message)
 internal fun ensure(ok: Boolean, message: String) { if (!ok) throw ReadProblem(message) }
@@ -44,7 +46,7 @@ object Phrases {
     const val LIMIT = 148
     fun clean(s: String) = s.replace("\u00ad", "").replace("\uFEFF", "").replace(spaces, " ").trim()
     fun divide(raw: String): Sequence<String> = sequence {
-        val text = clean(raw)
+        val text = raw.split('\u2029').joinToString("\u2029") { clean(it) }
         var offset = 0
         while (offset < text.length) {
             val window = text.substring(offset, minOf(offset + LIMIT + 1, text.length))
@@ -96,6 +98,7 @@ class ReadingClock(val lengths: IntArray) {
 internal class Chapters {
     private val result = ArrayList<Section>()
     private val lines = ArrayList<String>()
+    private val roles=StringBuilder()
     private var heading = ""
     private var count = 0
     private var part = 1
@@ -118,19 +121,29 @@ internal class Chapters {
             if (!s.equals(heading, ignoreCase = true)) append(heading.trimEnd('.', ' ') + ".")
             pendingHeading = false
         }
-        append(s)
+        val parts=Dialogue.split(s)
+        if (parts.size==1 && parts.first().role==Dialogue.N) {
+            append(s)
+        } else {
+            flush()
+            for(fragment in parts) {
+                pending.append(fragment.text)
+                flush(fragment.role)
+            }
+        }
     }
     private fun append(text: String) {
         if (pending.isNotEmpty() && pending.length + 1 + text.length > Phrases.LIMIT) flush()
         if (pending.isNotEmpty()) pending.append('\u2029')
         pending.append(text)
     }
-    private fun flush() {
+    private fun flush(role:Char=Dialogue.N) {
         if (pending.isEmpty()) return
         Phrases.divide(pending.toString()).forEach { phrase ->
             if (lines.size == 120) { finish(); part++ }
             ensure(++count <= 32000, TOO_BIG)
             lines.add(phrase)
+            roles.append(role)
         }
         pending.clear()
     }
@@ -138,7 +151,8 @@ internal class Chapters {
         if (lines.isEmpty()) return
         ensure(result.size < 1800, TOO_BIG)
         val name = if (heading.isBlank()) "Часть ${result.size + 1}" else if (part == 1) heading else "$heading · $part"
-        result.add(Section(name, lines.toList()))
+        result.add(Section(name, lines.toList(),roles.toString()))
+        roles.clear()
         lines.clear()
     }
     fun book(title: String, author: String, fallback: String): Publication {

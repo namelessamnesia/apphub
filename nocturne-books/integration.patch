@@ -1,3 +1,36 @@
+--- a/CHANGES_AND_PLANS.md
++++ b/CHANGES_AND_PLANS.md
+@@ -3,13 +3,17 @@
+ Живой файл. После каждой правки переноси пункты из «Планы» в «Сделано» и указывай версию.
+ 
+-Статус сборки: последние правки (подпись, версия, виджеты) написаны без запуска на устройстве, проверяются первой сборкой на GitHub.
++**Версия 0.13.0** · 26.12.2026
+ 
+-**Версия:** 0.12.1
+-
+-**Что это:** Плеер аудиокниг: Media3, фоновое воспроизведение, импорт файлов и папок, тёмная/светлая темы.
++Электронные и звуковые книги с общей позицией чтения и озвучки.
+ 
+ ## Сделано
+ 
+-### Обновление поверх старой версии, виджеты (эта сборка)
++### Библиотека, страницы и голоса
++- Импорт FB2, FB2.ZIP, EPUB, TXT, Markdown, HTML, DOCX, ODT и PDF с текстом. Индекс глав, поиск, цитаты, закладки и подсветка.
++- Встроены 10 русскоязычных синтетических голосов Supertonic 3. В настройках можно назначать голоса героям прямой речи по словам автора. Обработка на устройстве.
++- Тема «Маскарад», три компоновки плеера и переход к тексту, календарь с обложками. Семнадцать вариантов вёрстки, включая шесть классических. Импорт своего шрифта и изображения.
++- Сборка на ветке nocturne-books с проверкой импорта, разметки ролей и воспроизведения. Первоначальная версия ниже.
++
++### Обновление поверх старой версии, виджеты (0.12.1)
+ - Постоянный ключ подписи создан в этой сборке: `app/nocturne.keystore`. Раньше ключа в проекте не было, и каждая сборка на GitHub подписывалась новым случайным ключом, поэтому приходилось удалять приложение. **Один раз** удали старую версию и поставь эту; дальше всё обновляется поверх. Ключ не менять и не удалять.
+ - Debug-сборка имеет суффикс `.debug` (пакет `app.nocturne.debug`). Оставлено как было, чтобы не сменить приложение.
+@@ -19,5 +23,6 @@
+ ## Планы
+ - Подпись release-версии через GitHub Secrets (упомянуто в README).
+-- Дальше дописывай сюда.
++- Проверить энергопотребление и длительное прослушивание с выключенным экраном на физических телефонах.
++- Ручная корректировка ролей в диалогах и сохранение исходных внутритекстовых иллюстраций.
+ 
+ ## Как вести этот файл
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -13,8 +13,9 @@
@@ -247,10 +280,10 @@
 +        controller?.takeIf { it.isConnected }?.pause()
 +    }
 +
-+    fun changeVoice(id: Long, voice: Int, resume: Boolean) {
++    fun changeVoice(id: Long, voice: Int, resume: Boolean, refresh:Boolean=false) {
 +        val b = AppState.book(id) ?: return
 +        val pos = b.positionSec
-+        if (voice != b.voice) {
++        if (refresh || voice != b.voice) {
 +            invalidate(id)
 +            AppState.update(b.copy(voice = voice))
 +            AppState.persistAll()
@@ -409,40 +442,44 @@
 +    }
  
      val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-@@ -80,5 +86,6 @@
+@@ -80,19 +86,7 @@
          if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
      }
 -    ImportHost()
-+    ImportHost { id -> nav.navigate(Routes.book(id)) }
-+    PlaybackConsent()
-     if (AppState.firstRun) {
-         AlertDialog(
-@@ -87,7 +94,7 @@
-             text = {
-                 Text(
+-    if (AppState.firstRun) {
+-        AlertDialog(
+-            onDismissRequest = { AppState.markSeen() },
+-            title = { Text("Добро пожаловать в Nocturne") },
+-            text = {
+-                Text(
 -                    "1. Нажмите «+» и выберите папку с аудиокнигой: главы выстроятся по порядку сами.\n" +
 -                        "2. В плеере доступны скорость, таймер сна, закладки и главы.\n" +
 -                        "3. Прогресс сохраняется автоматически, звук идёт в фоне."
-+                    "1. Нажмите «+» и выберите электронную книгу или аудиофайлы.\n" +
-+                        "2. Читайте сами или выберите голос. В плеере можно менять вид и скорость.\n" +
-+                        "3. Позиция общая для чтения и прослушивания. Озвучка работает в фоне."
-                 )
-             },
-@@ -114,5 +121,5 @@
+-                )
+-            },
+-            confirmButton = { TextButton(onClick = { AppState.markSeen() }) { Text("Начать") } },
+-        )
+-    }
++    ImportHost { id -> nav.navigate(Routes.book(id)) }
++    PlaybackConsent()
++    LaunchedEffect(Unit) { if (AppState.firstRun) AppState.markSeen() }
+     val appCtx = LocalContext.current
+     LaunchedEffect(AppState.books.size) {
+@@ -114,5 +108,5 @@
                                  selected = route == t.route,
                                  onClick = { nav.goTab(t.route) },
 -                                icon = { Icon(t.icon, contentDescription = t.label) },
 +                                icon = { InkIcon(t.icon, contentDescription = t.label) },
                                  label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                  colors = NavigationBarItemDefaults.colors(
-@@ -131,5 +138,5 @@
+@@ -131,5 +125,5 @@
      ) { pad ->
          NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(pad)) {
 -            composable(Routes.HOME) { HomeScreen(onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
 +            composable(Routes.HOME) { HomeScreen(onRead = {read(it)}, onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
              composable(Routes.LIBRARY) { LibraryScreen(onOpenBook = { nav.navigate(Routes.book(it)) }) }
              composable(Routes.COLLECTIONS) { CollectionsScreen(onOpen = { nav.navigate(Routes.collection(it)) }, onOpenWishlist = { nav.navigate(Routes.WISHLIST) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }) }
-@@ -156,7 +163,12 @@
+@@ -156,7 +150,12 @@
                  )
              }
 -            composable(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }) }
@@ -715,7 +752,7 @@
 +                        if (theatre) MaskPair(Modifier.size(52.dp,38.dp)) else Icon(painterResource(R.drawable.ic_logo_mark), null, Modifier.size(width = 34.dp, height = 30.dp), tint = MaterialTheme.colorScheme.onBackground)
                          Spacer(Modifier.width(10.dp))
                          Text("Nocturne", style = MaterialTheme.typography.displaySmall)
-@@ -61,14 +63,18 @@
+@@ -61,22 +63,26 @@
                      Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                  }
 -                IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Поиск") }
@@ -725,21 +762,15 @@
              }
          }
          if (books.isEmpty()) {
-             item {
-+                if(theatre) {
-+                    Image(painterResource(R.drawable.masquerade),null,Modifier.fillMaxWidth().aspectRatio(2f))
-+                }
-                 EmptyState(
+-            item {
+-                EmptyState(
 -                    title = "Библиотека пуста",
 -                    text = "Добавьте папку с главами или несколько аудиофайлов. Порядок глав определится автоматически.",
 -                    actionLabel = "Добавить аудиокнигу",
-+                    icon=Icons.Outlined.LocalLibrary,
-+                    title = "Что почитаем?",
-+                    text = "Откройте электронную книгу или аудиозапись. Текст можно слушать шестью голосами.",
-+                    actionLabel = "Добавить книгу",
-                     onAction = { AppState.showImport = true },
-                 )
-@@ -76,7 +82,18 @@
+-                    onAction = { AppState.showImport = true },
+-                )
+-            }
++            item { EmptyLibrary(onRead) }
          } else {
              AppState.currentBook?.let { cur ->
 -                item { Hero(cur, onOpenPlayer) }
@@ -761,21 +792,21 @@
 +            }
              val cats = AppState.catalogs.map { it to AppState.catalogBooks(it).size }.filter { it.second > 0 }
              if (cats.isNotEmpty()) item {
-@@ -113,5 +130,5 @@
+@@ -113,5 +119,5 @@
              }
              val recent = books.filter { it.addedDaysAgo <= 14 }.sortedBy { it.addedDaysAgo }
 -            if (recent.isNotEmpty()) item { Section("Недавно добавленные", recent, onOpenBook) }
 +            if (recent.isNotEmpty() && recent.size<books.size) item { Section("Недавно добавленные", recent, onOpenBook) }
              val done = books.filter { it.status == BookStatus.Finished }
              if (done.isNotEmpty()) item { Section("Недавно завершённые", done, onOpenBook) }
-@@ -164,5 +181,5 @@
+@@ -164,5 +170,5 @@
                      contentAlignment = Alignment.Center,
                  ) {
 -                    Icon(
 +                    InkIcon(
                          if (AppState.playing && AppState.currentBookId == book.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                          "Продолжить", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp),
-@@ -200,5 +217,5 @@
+@@ -200,5 +206,5 @@
          }
          IconButton(onClick = { AppState.update(book.copy(favorite = !book.favorite)); AppState.persistAll() }) {
 -            Icon(
@@ -1013,7 +1044,13 @@
 +import androidx.compose.foundation.horizontalScroll
  import androidx.compose.foundation.background
  import androidx.compose.foundation.clickable
-@@ -123,6 +126,14 @@
+@@ -118,4 +121,5 @@
+         Text("Настройки", style = MaterialTheme.typography.displaySmall)
+ 
++        Group("Чтение вслух") { NarratorSettings() }
+         Group("Оформление") {
+             Row(verticalAlignment = Alignment.CenterVertically) {
+@@ -123,6 +127,14 @@
                  Switch(checked = AppState.haptics, onCheckedChange = { AppState.haptics = it; AppState.saveSettings() })
              }
 -            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
