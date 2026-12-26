@@ -11,6 +11,15 @@ class FamilyRulesTest {
         assertEquals("что? вот это да! тише…",SpokenRussian.clean("Что?! Вот это да!!! Тише..."))
     }
 
+    @Test fun speechExpandsEditorialAbbreviations() {
+        val phrase = SpokenRussian.parts("И т.д. И т.п. Т.е. Стр. 12.")
+            .joinToString(" ")
+        assertTrue(phrase.contains("и так далее"))
+        assertTrue(phrase.contains("и тому подобное"))
+        assertTrue(phrase.contains("то есть"))
+        assertTrue(phrase.contains("страница двенадцать"))
+    }
+
     @Test fun personalProfilesWillNotMaskLegacyRoles() {
         assertEquals(23,RoleEdits.direct.toSet().size)
         for(c in "fmnFM-") assertFalse(c in RoleEdits.direct)
