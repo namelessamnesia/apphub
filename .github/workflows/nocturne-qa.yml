@@ -33,7 +33,7 @@ jobs:
         run: |
           bash nocturne-books/prepare.sh
           mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
-          cp nocturne-qa/BookPlaybackTest.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
           cd nocturne
           gradle --no-daemon --console=plain -PbookEmulator assembleDebug assembleDebugAndroidTest
       - name: Allow runner to use hardware acceleration
