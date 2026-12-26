@@ -1,3 +1,12 @@
+Silero Models — Silero Team
+Original model v5_6_ru · https://models.silero.ai/models/tts/ru/v5_6_ru.pt
+Project and license · https://github.com/snakers4/silero-models
+CC BY-NC-SA 4.0 · https://creativecommons.org/licenses/by-nc-sa/4.0/
+The Android speech and accent graphs were exported to TorchScript Lite.
+The character and speaker indices and word stress exceptions were converted to JSON.
+This adapted model retains the same CC BY-NC-SA 4.0 license.
+No endorsement by the original authors is implied.
+
 Attribution-NonCommercial-ShareAlike 4.0 International
 
 =======================================================================

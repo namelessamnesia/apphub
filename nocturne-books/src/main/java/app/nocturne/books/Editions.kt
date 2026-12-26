@@ -241,7 +241,7 @@ internal fun MarkDialog(prefs: SharedPreferences,key:String,book:Book,second:Int
                 val idx=ReadingClock.read(c.uri).part(second-book.chapterStart(chapter))
                 val manual=RoleEdits.assigned(c.uri,idx)
                 val auto=android.net.Uri.parse(c.uri).getQueryParameter("r")?.getOrNull(idx)
-                val voice=Speech.casting(AppState.appCtx).voice(RoleEdits.resolve(auto,manual),book.voice)
+                val voice=Speech.casting(AppState.appCtx).voice(RoleEdits.effective(c.uri,idx,auto),book.voice)
                 HorizontalDivider(modifier=Modifier.padding(vertical=12.dp))
                 var menu by remember { mutableStateOf(false) }
                 Box {
@@ -261,7 +261,36 @@ internal fun MarkDialog(prefs: SharedPreferences,key:String,book:Book,second:Int
                         })
                     }
                 }
-                Text("Нажмите, чтобы сразу сменить роль. «Авто» вернёт исходный выбор.",
+                val person=RoleEdits.person(c.uri,idx)
+                if(person.isNotBlank()) {
+                    var actors by remember { mutableStateOf(false) }
+                    val code=RoleEdits.actor(c.uri,idx) ?: '-'
+                    val chosen=RoleEdits.direct.indexOf(code)
+                    fun assign(code:Char) {
+                        actors=false
+                        val latest=AppState.book(book.id) ?: return
+                        val chapters=latest.chapters.map { row ->
+                            row.copy(uri=RoleEdits.setActor(row.uri,person,code))
+                        }
+                        PlaybackManager.invalidate(book.id)
+                        AppState.update(latest.copy(chapters=chapters,positionSec=second))
+                        AppState.persistAll()
+                        done()
+                    }
+                    Box {
+                        OutlinedButton(onClick={actors=true}) {
+                            Text(person+" · "+(if(chosen<0)"Для всей книги" else Voices.get(chosen).name)+" ▾")
+                        }
+                        DropdownMenu(expanded=actors,onDismissRequest={actors=false},modifier=Modifier.heightIn(max=310.dp)) {
+                            DropdownMenuItem(text={Text("По общей роли")},onClick={assign('-')})
+                            for(v in Voices.all) DropdownMenuItem(text={Text(v.name+"  ·  "+v.profile)},
+                                onClick={assign(RoleEdits.direct[v.id])})
+                        }
+                    }
+                    Text("Только реплики с этим именем. Ручные правки отдельных фрагментов сохранятся.",
+                        style=MaterialTheme.typography.bodySmall)
+                }
+                Text("«Авто» вернёт автоматический выбор для фрагмента.",
                     style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=4.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     for((keyCode,label) in listOf('-' to "Авто",'n' to "Автор",'f' to "Она",'m' to "Он")) {

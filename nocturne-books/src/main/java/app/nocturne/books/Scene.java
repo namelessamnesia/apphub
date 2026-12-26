@@ -22,17 +22,32 @@ public final class Scene {
     private static final String ADVERBS = " тихо громко вдруг снова опять наконец сразу быстро медленно шепотом резко негромко печально спокойно робко весело мне ей ему меня его ее в ответ задумчиво спросонья ";
     private final Map<String, Character> known = new HashMap<>();
     private char lead=N;
+    private String leadName="", cueName="";
+    private static final Pattern PROPER=Pattern.compile("[А-ЯЁ][а-яё]{1,23}");
+    private static final String GENERIC=" он она мама мать тетя дочка дочь сестра бабушка соседка женщина девушка девочка хозяйка незнакомка жена подруга бабуля принцесса королева вдова невеста старуха медсестра учительница дед дедушка папа отец брат сосед муж мальчик мужчина юноша сын дядя сынок старик парень хозяин незнакомец король принц граф друг вдруг потом здесь сейчас тут снова тихо очень наконец быстро медленно это не кто да ну там я ты мы они вы вот так тогда все но то еще как когда потому значит ";
+    private static String name(String candidate) {
+        String word=Attribution.normalize(candidate);
+        return PROPER.matcher(candidate).matches() && !in(GENERIC,word) && !in(IGNORE,word) ? candidate : "";
+    }
     private char last=N, earlier=N;
 
     public static final class Part {
         public final String text;
         public final char role;
-        Part(String text,char role) { this.text=text; this.role=role; }
+        public final String person;
+        Part(String text,char role) { this(text,role,""); }
+        Part(String text,char role,String person) {
+            this.text=text;
+            this.role=role;
+            this.person=role==N ? "" : person;
+        }
     }
     private static void add(List<Part> list,String text,char role) {
+        add(list,text,role,"");
+    }
+    private static void add(List<Part> list,String text,char role,String person) {
         String t=text.trim();
-        if(t.isEmpty()) return;
-        list.add(new Part(t,role));
+        if(!t.isEmpty())list.add(new Part(t,role,person));
     }
     private static boolean in(String list,String word) {
         return list.contains(" "+word+" ");
@@ -52,7 +67,7 @@ public final class Scene {
         if (name.isEmpty()) return N;
         String word=Attribution.normalize(name);
         char role=lookup(name);
-        if(observed!=N && name.length()>1 && Character.isUpperCase(name.charAt(0)) &&
+        if(observed!=N && !name(name).isEmpty() &&
            !in(IGNORE,word) && !in(WOMEN,word) && !in(MEN,word) && known.size()<256) {
             known.put(word,known.containsKey(word) && role!=observed ? N : observed);
         }
@@ -70,6 +85,7 @@ public final class Scene {
         return last;
     }
     private char cue(String text) {
+        cueName="";
         String t=text.trim();
         if(t.isEmpty() || t.indexOf('«')!=-1 || t.indexOf('"')!=-1) return N;
         int i=0;
@@ -93,9 +109,11 @@ public final class Scene {
         String primary=left.isEmpty() || in(IGNORE,Attribution.normalize(left)) && !left.equalsIgnoreCase("я")
             ? right : left;
         char inferred=subject(primary,report ? past : N);
+        if(inferred==N || past==N || past==inferred) cueName=name(primary);
         return report ? past : agree(past,inferred);
     }
     private char introduction(String s) {
+        cueName="";
         if(!s.endsWith(":"))return N;
         int from=Math.max(s.lastIndexOf('.'),Math.max(s.lastIndexOf('!'),s.lastIndexOf('?')))+1;
         return cue(s.substring(Math.max(from,s.length()-108),s.length()-1));
@@ -105,6 +123,7 @@ public final class Scene {
         Matcher sep=BREAK.matcher(s);
         int start=0;
         char continuing=N;
+        String continuingName=leadName;
         while(sep.find()) {
             int end=sep.start();
             if(end<1 || ",.!?…:;»”\"".indexOf(s.charAt(end-1))<0)continue;
@@ -115,7 +134,10 @@ public final class Scene {
             char role=cue(words);
             if(role==N) continue;
             String speech=s.substring(start,end);
-            add(out,speech,agree(role,start==0 ? intro : N));
+            String person=cueName;
+            if(person.isEmpty() && (continuing==role || start==0 && intro==role))person=continuingName;
+            add(out,speech,agree(role,start==0 ? intro : N),person);
+            continuingName=person;
             add(out,s.substring(end,stop),N);
             start=stop;
             if(start==s.length())break;
@@ -125,7 +147,7 @@ public final class Scene {
         if(start<s.length()) {
             String line=s.substring(start);
             char role=continuing!=N ? continuing : agree(intro,Attribution.self(line));
-            add(out,line,role);
+            add(out,line,role,continuingName);
         }
         return out;
     }
@@ -139,15 +161,22 @@ public final class Scene {
             String after=s.substring(b,Math.min(s.length(),b+130));
             Matcher tail=TRAIL.matcher(after);
             char left=a==0?intro:introduction(before);
+            String person=a==0 ? leadName : cueName;
             char right=tail.find()?cue(after.substring(tail.end()).split("[.!?…;«\"“]",2)[0]):N;
             char role=agree(left,right);
+            if(right!=N && !cueName.isEmpty())person=cueName;
             if(a==0 && left==N && right==N && b+4>=s.length() && s.substring(b).matches("[.!?… ]*"))
                 role=Attribution.self(s.substring(1,b-1));
             if(role==N) continue;
             add(out,s.substring(start,a),N);
             while(b<s.length() && ",.!?…".indexOf(s.charAt(b))>=0) b++;
             String q=s.substring(a,b);
-            if(BREAK.matcher(q).find()) out.addAll(dashes(q,role)); else add(out,q,role);
+            if(BREAK.matcher(q).find()) {
+                String previous=leadName;
+                leadName=person;
+                out.addAll(dashes(q,role));
+                leadName=previous;
+            } else add(out,q,role,person);
             start=b;
         }
         add(out,s.substring(start),N);
@@ -163,7 +192,7 @@ public final class Scene {
         Matcher label=LABEL.matcher(s);
         if(label.find() && lookup(label.group(1))!=N && label.end()<s.length()) {
             add(out,s.substring(0,label.end()),N);
-            add(out,s.substring(label.end()),lookup(label.group(1)));
+            add(out,s.substring(label.end()),lookup(label.group(1)),name(label.group(1)));
             return out;
         }
         return quotes(s,intro);
@@ -176,6 +205,7 @@ public final class Scene {
     public List<Part> read(String s,String following) {
         List<Part> parts=parse(s,lead);
         lead=introduction(s);
+        leadName=lead==N?"":cueName;
         if(!dash(s) || parts.isEmpty()) { last=earlier=N; return parts; }
         char current=parts.get(0).role;
         if(current==N && earlier!=N && last!=N && earlier!=last && parts.size()==1 &&

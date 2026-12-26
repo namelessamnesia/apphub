@@ -128,22 +128,23 @@ object BookImport {
                     }
                 }
             } ?: throw ReadProblem("Нет доступа к файлу")
+            var loadedFormat=ext.uppercase()
             val parsed = when (ext) {
                 "pdf" -> pdf(ctx, input, name)
-                "zip" -> zippedPdf(ctx, input) ?: BookReader.read(input, name)
+                "zip" -> zippedPdf(ctx, input)?.also {loadedFormat="PDF"} ?: BookReader.read(input, name)
                 else -> BookReader.read(input, name)
             }
             var id = System.currentTimeMillis()
             while (SpeechFiles.folder(ctx.filesDir, id).exists()) id++
             val chapters = parsed.sections.mapIndexed { i, section ->
                 val clock = ReadingClock(section.lines.map { Phrases.seconds(it) }.toIntArray())
-                Chapter(section.title, clock.duration, clock.uri(id, i) + "&r=" + section.roles + "&j=" + section.joins)
+                Chapter(section.title, clock.duration, clock.uri(id, i) + "&r=" + section.roles + "&j=" + section.joins + "&rev=14" + RoleEdits.names(section.people))
             }
             SpeechFiles.save(ctx.filesDir, id, parsed)
             Book(id, parsed.title, parsed.author, hue = Math.floorMod(parsed.title.hashCode(), 360).toFloat(),
                 chapters = chapters, positionSec = 0, addedDaysAgo = 0, addedAt = id,
-                coverPath = cover(ctx, input, ext, id), voice = voice,
-                format = if (ext == "zip" || ext == "fbz") "FB2" else ext.uppercase())
+                coverPath = if(loadedFormat=="PDF") null else cover(ctx, input, ext, id), voice = voice,
+                format = if (loadedFormat in setOf("ZIP","FBZ")) "FB2" else loadedFormat)
         } finally { input.delete() }
     }
 }

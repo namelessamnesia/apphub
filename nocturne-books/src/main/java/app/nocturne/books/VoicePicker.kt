@@ -159,6 +159,20 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
     val m=MaterialTheme.colorScheme
     var model by remember {mutableIntStateOf(if(chosen>=10)1 else 0)}
     var useBook by remember {mutableStateOf(false)}
+    val stress=remember {ctx.getSharedPreferences("pronunciation",0)}
+    var before by remember {mutableLongStateOf(stress.getLong("version",0))}
+    var dictionary by remember {mutableStateOf(false)}
+    if(dictionary)Pronunciation {
+        dictionary=false
+        val changed=before!=stress.getLong("version",0)
+        before=stress.getLong("version",0)
+        AppState.currentBook?.takeIf { it.isText && changed }?.let {now->
+            if(AppState.playing || AppState.speechBusy) preview.pausedId=now.id
+            PlaybackManager.invalidate(now.id)
+        }
+    }
+    var rescanning by remember {mutableStateOf(false)}
+    var refreshed by remember {mutableStateOf(false)}
     val passage by produceState<String?>(null,book?.id) {
         if(book!=null && book.isText) value=withContext(Dispatchers.IO) {
             runCatching {
@@ -216,6 +230,36 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                     listOf("Supertonic 3", "Silero 5.6").forEachIndexed {i,title ->
                         FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
                     }
+                    if(model==1) IconButton(onClick={preview.stop();dictionary=true}) {
+                        InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
+                    }
+                }
+                if(cast.enabled && book!=null && !refreshed && book.chapters.firstOrNull()?.uri?.contains("&rev=14")==false) {
+                    TextButton(enabled=!rescanning,onClick={
+                        rescanning=true
+                        preview.stop()
+                        scope.launch {
+                            try {
+                                val chapters=withContext(Dispatchers.Default) {
+                                    book.chapters.map { c->
+                                        ensureActive()
+                                        val rows=SpeechFiles.read(ctx.filesDir,book.id,android.net.Uri.parse(c.uri).lastPathSegment!!.toInt())
+                                        c.copy(uri=Recast.chapter(c.uri,rows))
+                                    }
+                                }
+                                val fresh=AppState.book(book.id)?:return@launch
+                                check(fresh.chapters==book.chapters)
+                                if(AppState.currentBookId==book.id && (AppState.playing || AppState.speechBusy))preview.pausedId=book.id
+                                PlaybackManager.invalidate(book.id)
+                                AppState.update(fresh.copy(chapters=chapters))
+                                AppState.persistAll()
+                                refreshed=true
+                                Toast.makeText(ctx,"Роли обновлены. Позиция и пометки сохранены.",Toast.LENGTH_SHORT).show()
+                            } catch(e:CancellationException){throw e}
+                            catch(e:Exception){Toast.makeText(ctx,"Не удалось обновить разметку книги",Toast.LENGTH_SHORT).show()}
+                            finally {rescanning=false}
+                        }
+                    }) {Text(if(rescanning)"Проверяю главы…" else "Обновить роли старой книги")}
                 }
                 key(role,model) {
                     Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
@@ -240,6 +284,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             }
                             Spacer(Modifier.height(5.dp))
                         }
+                        if(model==1) TextButton(onClick={preview.stop();dictionary=true}) {Text("Словарь ударений")}
                         TextButton(onClick={preview.stop();terms=true}) {Text("Условия и лицензии")}
                     }
                 }
@@ -256,7 +301,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton={Button(onClick={
+        confirmButton={Button(enabled=!rescanning,onClick={
             val refresh=Speech.casting(ctx)!=cast
             val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
             preview.stop()

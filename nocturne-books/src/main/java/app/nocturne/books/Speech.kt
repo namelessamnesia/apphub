@@ -23,7 +23,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 
 object Speech {
-    const val SAMPLE = "За окном тихо шёл дождь. Я открыл книгу и вдруг услышал знакомый голос. Неужели это ты?"
+    const val SAMPLE = "На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного."
     private var engine: OfflineTts? = null
     private var silero: Silero? = null
     private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
@@ -33,8 +33,8 @@ object Speech {
         Casting(it.getBoolean("roles",false),it.getInt("female",1).takeIf(Voices::isFemale) ?: 1,
             it.getInt("male",5).takeIf(Voices::isMale) ?: 5,it.getBoolean("infer",false))
     }
-    fun permitted(c: Context) = c.getSharedPreferences("speech-terms", 0).getBoolean("rail-3", false)
-    fun accept(c: Context) { c.getSharedPreferences("speech-terms", 0).edit().putBoolean("rail-3", true).apply() }
+    fun permitted(c: Context) = c.getSharedPreferences("speech-terms", 0).getBoolean("speech-14", false)
+    fun accept(c: Context) { c.getSharedPreferences("speech-terms", 0).edit().putBoolean("speech-14", true).apply() }
     private fun load(c: Context): OfflineTts {
         val model = OfflineTtsSupertonicModelConfig(
             durationPredictor = "speech/duration_predictor.int8.onnx",
@@ -54,7 +54,8 @@ object Speech {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
-        val key = sid to text
+        val revision=if(sid>=10)c.getSharedPreferences("pronunciation",0).getLong("version",0) else 0L
+        val key = sid to "$revision/$text"
         cache.get(key)?.let { return it }
         val speaker = Voices.get(sid).speaker
         if (speaker!=null) {
@@ -106,9 +107,10 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val cast=Speech.casting(app)
         val roles=uri.getQueryParameter("r").orEmpty()
         val edits=uri.getQueryParameter("o").orEmpty()
+        val actors=uri.getQueryParameter("c").orEmpty()
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
-            val voice=cast.voice(RoleEdits.resolve(roles.getOrNull(part),edits.getOrNull(part)),narrator)
+            val voice=cast.voice(RoleEdits.resolve(RoleEdits.resolve(roles.getOrNull(part),actors.getOrNull(part)),edits.getOrNull(part)),narrator)
             val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav")
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }

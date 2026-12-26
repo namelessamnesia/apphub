@@ -28,7 +28,7 @@ object Voices {
 }
 
 data class Publication(val title: String, val author: String, val sections: List<Section>)
-data class Section(val title: String, val lines: List<String>, val roles:String="", val joins:String="")
+data class Section(val title: String, val lines: List<String>, val roles:String="", val joins:String="", val people:List<String> = emptyList())
 
 class ReadProblem(message: String) : Exception(message)
 internal fun ensure(ok: Boolean, message: String) { if (!ok) throw ReadProblem(message) }
@@ -107,6 +107,7 @@ internal class Chapters {
     private val lines = ArrayList<String>()
     private val roles=StringBuilder()
     private val joins=StringBuilder()
+    private val people=ArrayList<String>()
     private var heading = ""
     private var count = 0
     private var part = 1
@@ -146,7 +147,7 @@ internal class Chapters {
             flush()
             for((k,fragment) in parts.withIndex()) {
                 pending.append(fragment.text)
-                flush(fragment.role,k>0)
+                flush(fragment.role,k>0,fragment.person)
             }
         }
     }
@@ -155,7 +156,7 @@ internal class Chapters {
         if (pending.isNotEmpty()) pending.append('\u2029')
         pending.append(text)
     }
-    private fun flush(role:Char=Dialogue.N,continuation:Boolean=false) {
+    private fun flush(role:Char=Dialogue.N,continuation:Boolean=false,person:String="") {
         if (pending.isEmpty()) return
         var join=continuation
         Phrases.divide(pending.toString()).forEach { phrase ->
@@ -165,6 +166,7 @@ internal class Chapters {
             join=true
             lines.add(phrase)
             roles.append(role)
+            people.add(person)
         }
         pending.clear()
     }
@@ -172,7 +174,8 @@ internal class Chapters {
         if (lines.isEmpty()) return
         ensure(result.size < 1800, TOO_BIG)
         val name = if (heading.isBlank()) "Часть ${result.size + 1}" else if (part == 1) heading else "$heading · $part"
-        result.add(Section(name, lines.toList(),roles.toString(),joins.toString()))
+        result.add(Section(name, lines.toList(),roles.toString(),joins.toString(),people.toList()))
+        people.clear()
         joins.clear()
         roles.clear()
         lines.clear()

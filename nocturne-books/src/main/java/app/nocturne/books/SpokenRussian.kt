@@ -42,7 +42,7 @@ internal object SpokenRussian {
     fun type(sentence:String):String {
         val clean=sentence.trimStart(' ','-','–')
         return when {
-            '?' in clean && (clean.endsWith("правда?") || clean.endsWith("да?") && ", да?" in clean) -> "tag_q"
+            '?' in clean && (clean.endsWith(", правда?") || clean.endsWith(", да?")) -> "tag_q"
             '?' in clean && " или " in clean -> "alternative_q"
             '?' in clean && q.containsMatchIn(clean.replace("+","")) -> "wh_q"
             '?' in clean -> "general_q"

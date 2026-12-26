@@ -10,6 +10,8 @@ class Reader14Test {
         assertEquals("fnfnf",roles("— Тише, — шепнула она. — Жди, — добавила она. — Уже близко."))
         assertEquals("nfnm",roles("Она ответила: «Пора». Он сказал: «Подожди»."))
         assertEquals("fn",roles("— Ещё рано, — говорит мама."))
+        assertEquals("fn",roles("— Я первая, — представилась она."))
+        assertEquals("mn",roles("— Куда? — полюбопытствовал он."))
         assertEquals("mn",roles("— Не спи, — рявкнул капитан."))
         assertEquals("fn",roles("— Рассвет! — восклицает Лиза."))
         assertEquals("nm",roles("Павел: Всё готово."))
@@ -36,6 +38,34 @@ class Reader14Test {
             val role=RoleEdits.resolve('n',RoleEdits.assigned(uri,0))
             assertEquals(v.id,Casting(true).voice(role,0))
         }
+    }
+    @Test fun keepDistinctActorsAndPreserveOverrides() {
+        val ch=Chapters()
+        ch.paragraph("— Стой, — сказала Эмбер. — Послушай.")
+        ch.paragraph("— Да, — ответила Элиза.")
+        ch.paragraph("— Ветер, — шепчет Эмбер.")
+        val b=ch.book("Диалог","","").sections.single()
+        assertEquals(listOf("Эмбер","","Эмбер","Элиза","","Эмбер",""),b.people)
+        val original=ReadingClock(IntArray(b.lines.size){4}).uri(2,3)+"&r="+b.roles+"&j="+b.joins+RoleEdits.names(b.people)
+        val local=RoleEdits.set(original,2,'n')
+        val uri=RoleEdits.setActor(local,"Эмбер",'b')
+        assertEquals("Эмбер",RoleEdits.person(uri,5))
+        assertEquals('b',RoleEdits.effective(uri,0,'f'))
+        assertEquals('n',RoleEdits.effective(uri,2,'f'))
+        assertEquals('f',RoleEdits.effective(uri,3,'f'))
+        assertEquals('b',RoleEdits.effective(uri,5,'f'))
+        assertEquals(local,RoleEdits.setActor(uri,"Эмбер",'-'))
+        assertEquals(28,ReadingClock.read(uri).duration)
+    }
+    @Test fun recastPreservesOldPositions() {
+        val uri=ReadingClock(intArrayOf(2,5,3)).uri(9,2)+"&r=nnn&j=010&o=--m"
+        val lines=listOf("— Вперёд!","— рявкнул Борис.","— Согласна.")
+        val new=Recast.chapter(uri,lines)
+        assertTrue(new.contains("&r=mnn"))
+        assertEquals("Борис",RoleEdits.person(new,0))
+        assertEquals('m',RoleEdits.assigned(new,2))
+        assertEquals(10,ReadingClock.read(new).duration)
+        assertEquals(new,Recast.chapter(new,lines))
     }
     @Test fun cleanForSpeechOnly() {
         assertEquals("две тысячи двадцать шесть",SpokenRussian.clean("2026"))

@@ -22,6 +22,25 @@ data class Casting(val enabled:Boolean=false,val female:Int=1,val male:Int=5,val
  * through backup and chapter reordering. A dash restores the imported cue. */
 internal object RoleEdits {
     const val direct = "0123456789abcde"
+    // Place the book-wide assignments before &o= so a local override always wins.
+    fun names(people:List<String>):String {
+        val tags=people.joinToString(",").trimEnd(',')
+        return if(tags.isEmpty()) "" else "&a=$tags"
+    }
+    fun person(uri:String,index:Int)=uri.substringAfter("&a=","").substringBefore('&').split(',').getOrNull(index).orEmpty()
+    fun actor(uri:String,index:Int)=uri.substringAfter("&c=","").substringBefore('&').getOrNull(index)
+    fun effective(uri:String,index:Int,auto:Char?)=resolve(resolve(auto,actor(uri,index)),assigned(uri,index))
+    fun setActor(uri:String,person:String,voice:Char):String {
+        require(person.isNotBlank() && (voice=='-' || voice in direct))
+        val people=uri.substringAfter("&a=","").substringBefore('&').split(',')
+        if(person !in people)return uri
+        val old=uri.substringAfter("&c=","").substringBefore('&').padEnd(people.size,'-').toCharArray()
+        people.forEachIndexed {i,name-> if(name==person) old[i]=voice}
+        val value=String(old).trimEnd('-')
+        val base=uri.substringBefore("&o=").substringBefore("&c=")
+        val overrides=if("&o=" in uri)"&o="+edits(uri) else ""
+        return base+(if(value.isEmpty())"" else "&c=$value")+overrides
+    }
     private fun edits(uri:String) = uri.substringAfter("&o=","").substringBefore('&')
     fun assigned(uri:String,index:Int) = edits(uri).getOrNull(index) ?: '-'
     fun resolve(auto:Char?,manual:Char?) = when(manual) {

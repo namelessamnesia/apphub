@@ -24,6 +24,7 @@ internal class Silero(private val ctx:Context) {
 
     private fun stressed(text:String):String {
         val words=SpokenRussian.words(text)
+        val dict=ctx.getSharedPreferences("pronunciation",0)
         val unknown=words.filter { stressCache.get(it)==null && !exceptions.has(it) && 'ё' !in it }
         if(unknown.isNotEmpty()) {
             val mod=accent ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/accent.ptl").also {accent=it}
@@ -46,7 +47,8 @@ internal class Silero(private val ctx:Context) {
             }
         }
         val map=words.associateWith { word ->
-            if('ё' in word) word
+            if(dict.contains(word))dict.getString(word,word) ?: word
+            else if('ё' in word) word
             else exceptions.optString(word,"").takeIf {it.isNotBlank()} ?: stressCache.get(word) ?: word
         }
         return SpokenRussian.stressed(text,map)

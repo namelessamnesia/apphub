@@ -60,7 +60,7 @@ class BookPlaybackTest {
     @Test fun readAndListen() {
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
         // Fixture preferences are isolated to the CI emulator.
-        ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("rail-3",true).apply()
+        ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).apply()
         val demo=File(ctx.cacheDir,"Лунный сад.fb2")
         demo.writeText("""<?xml version="1.0" encoding="UTF-8"?>
         <FictionBook><description><title-info><book-title>Лунный сад</book-title>
@@ -69,7 +69,7 @@ class BookPlaybackTest {
         <p>У старой пристани, там, где заканчивается город, стоял дом с синими ставнями.</p>
         <p>Вечером я пришёл за ключом. В окне уже горел свет, а в раскрытой двери меня ждала хозяйка.</p>
         <p>Она раскрыла карту и провела пальцем от реки до самого края бумаги.</p>
-        <p>— Видишь эту точку? — спросила она. — Именно здесь в июле зацветают ночные сады.</p>
+        <p>— Видишь эту точку? — спросила Елена. — Именно здесь в июле зацветают ночные сады.</p>
         <p>— Как красиво! — ответил я.</p>
         <p>Я был уверен, что знаю город наизусть. Но этой улицы никогда не видел.</p></section>
         <section><title><p>Фонари</p></title><p>К полуночи мы подошли к саду и увидели первые огни. Я зажёг фонарь и тихо открыл дверь.</p></section></body></FictionBook>""")
@@ -106,10 +106,18 @@ class BookPlaybackTest {
             shot("roles")
             click("Silero 5.6")
             shot("silero")
+            click("Ударения Silero",true)
+            val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),7000)
+            checkNotNull(input).text="замок"
+            click("зАмок")
+            assertEquals("з+амок",ctx.getSharedPreferences("pronunciation",0).getString("замок",null))
+            shot("stress")
+            click("Готово")
             click("Supertonic 3")
             click("Выбрать")
             assertEquals(Casting(true,3,5),Speech.casting(ctx))
             assertTrue(book.chapters[0].uri.contains("fnfm"))
+            assertTrue(book.chapters[0].uri.contains("Елена"))
 
             // The reader should let a user fix a missed cue without changing text or books.
             val paragraph=device.wait(Until.findObject(By.textContains("пристани")),7000)
@@ -154,8 +162,12 @@ class BookPlaybackTest {
             shot("09-library")
             click("Книги с YouTube",true)
             check(device.wait(Until.hasObject(By.text("Ссылка на видео")),5000))
+            val link=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
+            checkNotNull(link).text="https://youtu.be/Ab_-defgh12?t=3723"
+            click("На полку · 1:02:03")
+            check(device.wait(Until.hasObject(By.textContains("Закладки 0")),5000))
             shot("youtube")
-            click("Закрыть",true)
+            click("Закрыть полку",true)
             click("Статистика")
             shot("10-calendar")
             click("Настройки")
@@ -165,7 +177,7 @@ class BookPlaybackTest {
             shot("settings-roles")
             click("Отмена")
             val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
-            val line="На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного."
+            val line=Speech.SAMPLE
             val sizes = Voices.all.sortedByDescending {it.id}.map { v->
                 val out=Speech.render(ctx,v.id,line)
                 if(v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)

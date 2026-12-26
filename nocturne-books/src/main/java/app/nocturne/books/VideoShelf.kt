@@ -83,7 +83,7 @@ object VideoShelf {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) {
                     Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
                         Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                            IconButton(onClick={back()}) {InkIcon(Icons.Outlined.Close,"Закрыть")}
+                            IconButton(onClick={back()}) {InkIcon(Icons.Outlined.Close,"Закрыть полку")}
                             Text("Книги с YouTube",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
                             if(theatre) MaskPair(Modifier.size(48.dp),2)
                         }
@@ -224,7 +224,7 @@ private fun openInYoutube(ctx:Context,url:String) {
                     }
                     function statusBook(){
                       if(signal<=0)return [signal];
-                      return [signal,Math.floor(p.getCurrentTime()),Math.floor(p.getDuration()),p.getVideoData().title||''];
+                      return [signal,Math.floor(p.getCurrentTime()),Math.floor(p.getDuration()),p.getVideoData ? (p.getVideoData().title||'') : ''];
                     }
                     </script><script src="https://www.youtube.com/iframe_api"></script></body></html>"""
                 loadDataWithBaseURL("$origin/",html,"text/html","UTF-8",null)

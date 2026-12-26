@@ -350,7 +350,7 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
             if(chrome) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     val cast=Speech.casting(ctx)
-                    val role=RoleEdits.resolve(Uri.parse(chapter.uri).getQueryParameter("r")?.getOrNull(active),RoleEdits.assigned(chapter.uri,active))
+                    val role=RoleEdits.effective(chapter.uri,active,Uri.parse(chapter.uri).getQueryParameter("r")?.getOrNull(active))
                     val name=Voices.get(cast.voice(role,b.voice)).name
                     Text(if(cast.enabled) "${b.percent}% · $name" else "${b.percent}%  ·  ${index+1}/${b.chapters.size}",
                         style=MaterialTheme.typography.labelMedium,color=t.fg,maxLines=1,overflow=TextOverflow.Ellipsis,
