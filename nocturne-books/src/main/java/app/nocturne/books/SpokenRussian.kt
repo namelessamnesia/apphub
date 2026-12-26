@@ -72,7 +72,16 @@ internal object SpokenRussian {
         return space.replace(mapped," ").trim(' ','–','-').replace(Regex(" +([.,;:!?…])"),"$1")
     }
     // Bound memory even for a long serial number or an abbreviation-heavy sentence.
-    fun parts(text:String):List<String> = Phrases.divide(clean(text)).toList()
+    /** Expand common abbreviations before number conversion and speech chunking. */
+    private fun expandAbbreviations(text: String): String {
+        return text
+            .replace(Regex("""(?i)\bи\s+т\.\s*д\."""), "и так далее")
+            .replace(Regex("""(?i)\bи\s+т\.\s*п\."""), "и тому подобное")
+            .replace(Regex("""(?i)\bт\.\s*е\."""), "то есть")
+            .replace(Regex("""(?i)\bг\.(?=\s+\d{3,4}\b)"""), "год")
+            .replace(Regex("""(?i)\bстр\.(?=\s+\d)"""), "страница")
+    }
+    fun parts(text:String):List<String> = Phrases.divide(clean(expandAbbreviations(text))).toList()
     fun vocals(s:String)=s.indices.filter {s[it] in "аеёиоуыэюя"}
     fun words(text:String)=word.findAll(text).map {it.value}.distinct().filter {it.length in 2..40 && vocals(it).size in 2..10}.toList()
     fun stressed(text:String,marks:Map<String,String>)=word.replace(text){ marks[it.value] ?: it.value }
