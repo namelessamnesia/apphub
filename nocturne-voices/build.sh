@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+out="$1"
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+src="$tmp/v5_6_ru.pt"
+curl -fLsS --retry 3 --connect-timeout 20 --max-time 240 https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o "$src"
+echo "04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e  $src" | sha256sum -c -
+python3 -m venv "$tmp/env"
+source "$tmp/env/bin/activate"
+pip install -q numpy==1.26.4
+pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
+python3 -u "$(dirname "$0")/export.py" "$src" "$out"
+du -sh "$out"/*

@@ -9,14 +9,18 @@ permissions:
 jobs:
   listen:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
-      - name: Check publisher's Russian speech files
-        run: |
-          for id in v5_5_ru v5_6_ru v5_cis_base_nostress; do
-            if curl -fLsS --retry 1 --max-time 80 "https://models.silero.ai/models/tts/ru/$id.pt" -o "$id.pt"; then
-              sha256sum "$id.pt"
-              unzip -l "$id.pt" | grep -E 'model.pkl|\.py$|LICENSE' | head -25 || true
-            fi
-          done
-          test -s v5_5_ru.pt
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nocturne-voices
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Export offline voices and compare their output
+        run: bash nocturne-voices/build.sh samples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-Silero
+          path: samples/*.wav
+          retention-days: 3
