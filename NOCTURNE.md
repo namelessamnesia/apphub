@@ -2,6 +2,14 @@
 
 Обновление Android-приложения из `nocturne.zip`. Исходный архив оставлен без изменений. Распакованный проект со всеми правками готовит [prepare.sh](nocturne-books/prepare.sh). Приложение и тесты находятся в [nocturne-books](nocturne-books) и [nocturne-qa](nocturne-qa).
 
+## Проверенная сборка от 26 декабря 2026
+
+Исходная ревизия [dfe5ea1](https://github.com/namelessamnesia/apphub/commit/dfe5ea1b864ed457d2a631231b924b0654ee5b21).
+
+- [Сборка ARM64, модульные тесты и проверка подписи](https://github.com/namelessamnesia/apphub/actions/runs/51957916859) прошли. В тестовом наборе 20 проверок форматов, часов чтения, сортировки глав и правил прямой речи.
+- [Тест на Android 14 и снимки экранов](https://github.com/namelessamnesia/apphub/actions/runs/51957916850) прошёл. Сценарий проверил импорт созданной для теста FB2 с двумя главами, выбор шести классических оформлений, режим по ролям, ручную правку, реальное воспроизведение через Media3, три вида плеера, переход между главами, смену рассказчика и генерацию десяти аудиообразцов. Физический телефон ещё не проверялся.
+- [Архив сборки в GitHub Actions](https://github.com/namelessamnesia/apphub/actions/runs/51957916859/artifacts/17916445701) хранится ограниченное время. Размер самого APK 238 647 552 байта. SHA-256 самого APK — <code>9f972ac5d0698901f9891f730bd496e2be5dc0d5646012917a9f6dcef04ef1e5</code>.
+
 ## Установка и первое знакомство
 
 Откройте [сборки Nocturne Books для Android](https://github.com/namelessamnesia/apphub/actions/workflows/nocturne-books.yml?query=branch%3Anocturne-books) и выберите последний успешный запуск на ветке `nocturne-books`. В разделе Artifacts скачайте `Nocturne-Books-Android`. Распакуйте ZIP и откройте APK на устройстве с Android 8.0 или новее и процессором ARM64.
