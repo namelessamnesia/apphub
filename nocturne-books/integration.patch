@@ -1,10 +1,10 @@
 --- a/CHANGES_AND_PLANS.md
 +++ b/CHANGES_AND_PLANS.md
-@@ -3,13 +3,29 @@
+@@ -3,13 +3,35 @@
  Живой файл. После каждой правки переноси пункты из «Планы» в «Сделано» и указывай версию.
  
 -Статус сборки: последние правки (подпись, версия, виджеты) написаны без запуска на устройстве, проверяются первой сборкой на GitHub.
-+**Версия 0.15.0** · 26.12.2026
++**Версия 0.16.0** · 26.12.2026
  
 -**Версия:** 0.12.1
 -
@@ -14,6 +14,12 @@
  ## Сделано
  
 -### Обновление поверх старой версии, виджеты (эта сборка)
++### Семейное чтение в 0.16
++
++- Два дополнительных локальных профиля тембра на базе Silero и OpenVoice V2. Вкладка «Семья» поддерживает импорт файла профилей, предпрослушивание, замену основы и удаление. Назначения для рассказчика, мужских реплик, персонажа или фрагмента.
++- В репозитории и общей сборке нет личных данных. Персональная сборка может содержать два встроенных профиля без исходных записей. После импорта числовые профили хранятся в закрытом каталоге без резервного копирования Android.
++- Повторная проверка открытия ссылок через «Поделиться». Сохраняется действие Android, после обработки убирается только текст.
++
 +### Онлайн-книги в 0.15
 +
 +- Вход в Яндекс Книги через приложение сервиса или официальный сайт в защищённой вкладке браузера. Переход к каталогу RU и KZ. Пароли и состояние подписки остаются у сервиса.
@@ -35,7 +41,7 @@
 +### Обновление поверх старой версии, виджеты (0.12.1)
  - Постоянный ключ подписи создан в этой сборке: `app/nocturne.keystore`. Раньше ключа в проекте не было, и каждая сборка на GitHub подписывалась новым случайным ключом, поэтому приходилось удалять приложение. **Один раз** удали старую версию и поставь эту; дальше всё обновляется поверх. Ключ не менять и не удалять.
  - Debug-сборка имеет суффикс `.debug` (пакет `app.nocturne.debug`). Оставлено как было, чтобы не сменить приложение.
-@@ -19,5 +35,6 @@
+@@ -19,5 +41,6 @@
  ## Планы
  - Подпись release-версии через GitHub Secrets (упомянуто в README).
 -- Дальше дописывай сюда.
@@ -51,7 +57,7 @@
 -        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
 -        versionName = "0.12.1"
 +        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-+        versionName = "0.15.0"
++        versionName = "0.16.0"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
 +        ndk { abiFilters += if (project.hasProperty("bookEmulator")) "x86_64" else "arm64-v8a" }
@@ -154,17 +160,18 @@
 +    var themeMode by mutableStateOf(ThemeMode.Masque)
      var gridView by mutableStateOf(true)
      var rewindSec by mutableIntStateOf(15)
-@@ -67,7 +70,8 @@
+@@ -67,7 +70,9 @@
  
      fun init(ctx: Context) {
 +        ReadingDiary.reset()
++        FamilyProfiles.load(ctx)
          appCtx = ctx.applicationContext
          val p = prefs()
 -        themeMode = runCatching { ThemeMode.valueOf(p.getString("theme", "Dark") ?: "Dark") }.getOrDefault(ThemeMode.Dark)
 +        themeMode = runCatching { ThemeMode.valueOf(p.getString("theme", "Masque") ?: "Masque") }.getOrDefault(ThemeMode.Dark)
          gridView = p.getBoolean("grid", true)
          rewindSec = p.getInt("rewind", 15)
-@@ -250,4 +254,8 @@
+@@ -250,4 +255,8 @@
          val b = book(id)
          b?.coverPath?.let { runCatching { java.io.File(it).delete() } }
 +        if (b?.isText == true) {
@@ -1152,7 +1159,7 @@
 -            Text("Планы: база Room для очень больших библиотек, Android Auto.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 +            val version=remember { ctx.packageManager.getPackageInfo(ctx.packageName,0).versionName.orEmpty() }
 +            Text("Nocturne $version", style = MaterialTheme.typography.bodyMedium)
-+            Text("Электронные и аудиокниги · 15 голосов на устройстве", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++            Text("Электронные и аудиокниги · ${Voices.all.size} голосов на устройстве", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
          }
      }
 --- a/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt

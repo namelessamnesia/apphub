@@ -12,4 +12,12 @@ source "$tmp/env/bin/activate"
 pip install -q numpy==1.26.4
 pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
 python3 -u "$(dirname "$0")/export.py" "$src" "$out"
+profiles="$(dirname "$0")/../nocturne-profiles"
+bash "$profiles/fetch.sh" "$tmp/ov"
+python3 -u "$profiles/export.py" "$tmp/ov" "$out"
+cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
+if [[ "${NOCTURNE_QA_FAMILY:-0}" == 1 ]]; then
+  python3 -u "$(dirname "$0")/../nocturne-qa/family.py" "$out"
+fi
+rm "$out/OPENVOICE.txt" "$out/profile.ptl"
 du -sh "$out"/*

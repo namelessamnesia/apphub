@@ -1,5 +1,5 @@
 """Silero v5_6_ru. Export the publisher's CPU graphs to Android Lite, without network inference."""
-import sys, json, wave
+import sys, json, wave, os
 from pathlib import Path
 import torch
 from torch.jit.mobile import _load_for_lite_interpreter
@@ -39,7 +39,7 @@ with torch.inference_mode():
         pcm = (a[0].reshape(-1).clamp(-1,1)*32767).short().numpy()
         print("RESULT",speaker,len(pcm),pcm.max())
         assert len(pcm)>24000 and pcm.max()>500
-        if dst.name == 'samples':
+        if dst.name == 'samples' or os.getenv('NOCTURNE_QA_FAMILY')=='1':
             with wave.open(str(dst/(speaker+'.wav')),'wb') as out:
                 out.setparams((1,2,24000,0,"NONE","NONE"))
                 out.writeframes(pcm.tobytes())

@@ -21,7 +21,8 @@ data class Casting(val enabled:Boolean=false,val female:Int=1,val male:Int=5,val
 /** Sparse per-phrase corrections live in the chapter URI and follow the book
  * through backup and chapter reordering. A dash restores the imported cue. */
 internal object RoleEdits {
-    const val direct = "0123456789abcde"
+    // Skip f, m and n. These are dialogue cues in old books.
+    const val direct = "0123456789abcdegh"
     // Place the book-wide assignments before &o= so a local override always wins.
     fun names(people:List<String>):String {
         val tags=people.joinToString(",").trimEnd(',')

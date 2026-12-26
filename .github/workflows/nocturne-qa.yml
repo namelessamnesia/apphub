@@ -2,7 +2,7 @@ name: Nocturne • Android reading test
 on:
   push:
     branches: [nocturne-books]
-    paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', '.github/workflows/nocturne-qa.yml']
+    paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-qa.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
             /nocturne.zip
             /nocturne-books/
             /nocturne-voices/
+            /nocturne-profiles/
             /nocturne-qa/
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -31,7 +32,7 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Prepare offline test app (x86_64)
         run: |
-          bash nocturne-books/prepare.sh
+          NOCTURNE_QA_FAMILY=1 bash nocturne-books/prepare.sh
           mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
           cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
           cd nocturne

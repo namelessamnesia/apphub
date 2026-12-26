@@ -26,6 +26,7 @@ object Speech {
     const val SAMPLE = "На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного."
     private var engine: OfflineTts? = null
     private var silero: Silero? = null
+    private var family: FamilyRenderer? = null
     private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
         override fun sizeOf(key: Pair<Int, String>, value: ByteArray) = value.size
     }
@@ -55,8 +56,18 @@ object Speech {
         check(permitted(c))
         val sid = Voices.get(voice).id
         val revision=if(sid>=10)c.getSharedPreferences("pronunciation",0).getLong("version",0) else 0L
-        val key = sid to "$revision/$text"
+        val familyVersion=if(sid>=15) FamilyProfiles.revision else 0L
+        val key = sid to "$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
+        if(sid in 15..16) {
+            val pack=FamilyProfiles.pack ?: throw IOException("Подключите семейные голоса")
+            val base=silero ?: Silero(c.applicationContext).also {silero=it}
+            val render=family ?: FamilyRenderer(c.applicationContext).also {family=it}
+            val wav=render.read(pack,sid-15,base,text)
+            if(familyVersion!=FamilyProfiles.revision) throw InterruptedIOException()
+            cache.put(key,wav)
+            return wav
+        }
         val speaker = Voices.get(sid).speaker
         if (speaker!=null) {
             val ru = silero ?: Silero(c.applicationContext).also { silero=it }
@@ -75,6 +86,8 @@ object Speech {
     @Synchronized fun release() {
         engine?.release()
         engine = null
+        family?.release()
+        family = null
         silero?.release()
         silero = null
         cache.evictAll()

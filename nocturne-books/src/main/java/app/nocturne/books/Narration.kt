@@ -10,7 +10,7 @@ data class RussianVoice(val id: Int, val name: String, val profile: String, val 
 
 object Voices {
     // Supertonic 3 voice.bin contains F1…F5, M1…M5. Names are local UI aliases.
-    val all = listOf(
+    private val factory = listOf(
         RussianVoice(0, "Анна", "Женский · F1"), RussianVoice(1, "Вера", "Женский · F2"),
         RussianVoice(2, "Алиса", "Женский · F3"), RussianVoice(3, "София", "Женский · F4"),
         RussianVoice(4, "Дарья", "Женский · F5"), RussianVoice(5, "Илья", "Мужской · M1"),
@@ -22,9 +22,12 @@ object Voices {
         RussianVoice(13, "Евгений", "Мужской · Silero", "eugene"),
         RussianVoice(14, "Ксения II", "Женский · Silero", "xenia"),
     )
+    @Volatile internal var personal: List<RussianVoice> = emptyList()
+    val all: List<RussianVoice> get() = if (personal.isEmpty()) factory else factory + personal
+    fun group(id: Int) = when(id) { 15,16 -> 2; in 10..14 -> 1; else -> 0 }
     fun isFemale(id: Int) = id in 0..4 || id==10 || id==12 || id==14
-    fun isMale(id: Int) = id in 5..9 || id==11 || id==13
-    fun get(id: Int) = all.firstOrNull { it.id == id } ?: all.first()
+    fun isMale(id: Int) = id in 5..9 || id==11 || id==13 || personal.any { it.id==id }
+    fun get(id: Int) = all.firstOrNull { it.id == id } ?: if(id in 15..16) factory[11] else factory.first()
 }
 
 data class Publication(val title: String, val author: String, val sections: List<Section>)

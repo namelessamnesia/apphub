@@ -48,7 +48,9 @@ object VideoShelf {
     fun share(i: Intent?) {
         if(i?.action!=Intent.ACTION_SEND || i.type!="text/plain")return
         val text=i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(4096)?.toString().orEmpty()
-        i.action=null
+        // Keep the routing identity intact for ActivityScenario and Android's singleTop delivery.
+        i.removeExtra(Intent.EXTRA_TEXT)
+        if(text.isBlank())return
         val book=YandexLink.parse(text)
         if(book!=null) YandexShelf.show(book.url) else show(VideoLink.parse(text)?.watch().orEmpty())
     }

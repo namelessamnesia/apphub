@@ -4,8 +4,8 @@ adb install -r -t nocturne/app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t nocturne/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
 runner=app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner
-adb shell am instrument -w -e class app.nocturne.books.BookPlaybackTest "$runner" | tee qa-result.txt
 adb shell am instrument -w -e class app.nocturne.books.OnlinePlaybackTest "$runner" | tee online-result.txt
+adb shell am instrument -w -e class app.nocturne.books.BookPlaybackTest "$runner" | tee qa-result.txt
 adb logcat -d -s BookTest:I OnlineTest:I AndroidRuntime:E ExoPlayerImplInternal:E sherpa-onnx:E | tail -100
 mkdir -p screens
 adb pull /sdcard/Android/data/app.nocturne.debug/files/qa/. screens/ || true

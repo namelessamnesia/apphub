@@ -43,13 +43,17 @@ class OnlinePlaybackTest {
         }
     }
     @Test fun liveYoutube() {
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
         val i=Intent(ctx,MainActivity::class.java).apply {
             action=Intent.ACTION_SEND
             type="text/plain"
             putExtra(Intent.EXTRA_TEXT,"https://youtu.be/$id?t=2")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        ActivityScenario.launch<MainActivity>(i).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.startActivity(Intent(i).apply { flags=Intent.FLAG_ACTIVITY_SINGLE_TOP })
+            }
             checkNotNull(device.wait(Until.findObject(By.text("На полку · 0:02")),15000)).click()
             checkNotNull(device.wait(Until.findObject(By.textContains(id)),6000)).click()
             checkNotNull(device.wait(Until.findObject(By.text("Открыть в YouTube")),12000))

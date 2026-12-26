@@ -30,7 +30,7 @@ import kotlinx.coroutines.*
 fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
     val ctx = LocalContext.current
     val license = remember {
-        listOf("SILERO", "LICENSE", "MODEL-CODE", "SHERPA", "ORT", "PYTORCH").joinToString("\n\n") {
+        listOf("OPENVOICE", "SILERO", "LICENSE", "MODEL-CODE", "SHERPA", "ORT", "PYTORCH").joinToString("\n\n") {
             runCatching { ctx.assets.open("speech/$it.txt").bufferedReader().use { r -> r.readText() } }.getOrDefault("")
         }
     }
@@ -39,7 +39,9 @@ fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max=390.dp).verticalScroll(rememberScrollState())) {
                 if (theatre) MaskPair(Modifier.fillMaxWidth().height(80.dp))
-                Text("Пятнадцать голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
+                Text("${Voices.all.size} голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
+                Spacer(Modifier.height(12.dp))
+                Text("Личные профили работают на телефоне через OpenVoice V2 от MyShell (MIT) и Silero. Используйте свои записи или записи с разрешения диктора. Храните файл профилей в тайне.",style=MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 Text("Пять голосов Silero v5.6 RU от Silero Team доступны для некоммерческого использования по CC BY-NC-SA 4.0. Модель преобразована для PyTorch Lite. Исходник и условия — github.com/snakers4/silero-models.",
                     style=MaterialTheme.typography.bodyMedium)
@@ -132,7 +134,7 @@ fun NarratorSettings() {
         Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
             Text("Голоса и роли",style=MaterialTheme.typography.titleMedium)
             Text(if(cast.enabled) listOf(narration.name,Voices.get(cast.female).name,Voices.get(cast.male).name).joinToString(" · ")
-                else "Читает "+narration.name+"  ·  15 голосов",style=MaterialTheme.typography.bodySmall)
+                else "Читает "+narration.name+"  ·  ${Voices.all.size} голосов",style=MaterialTheme.typography.bodySmall)
         }
         Text("Выбрать",color=MaterialTheme.colorScheme.primary)
     }
@@ -157,7 +159,20 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
         return
     }
     val m=MaterialTheme.colorScheme
-    var model by remember {mutableIntStateOf(if(chosen>=10)1 else 0)}
+    var model by remember {mutableIntStateOf(Voices.group(chosen))}
+    val familyVersion=FamilyProfiles.revision
+    val initialFamily = remember { familyVersion }
+    fun familyChanged() {
+        preview.stop()
+        if (FamilyProfiles.pack==null) {
+            if (chosen>=15) chosen=11
+            if (cast.male>=15) cast=cast.copy(male=11)
+        }
+        AppState.currentBook?.takeIf { it.isText }?.let { now ->
+            if(AppState.playing || AppState.speechBusy) preview.pausedId=now.id
+            PlaybackManager.invalidate(now.id)
+        }
+    }
     var useBook by remember {mutableStateOf(false)}
     val stress=remember {ctx.getSharedPreferences("pronunciation",0)}
     var before by remember {mutableLongStateOf(stress.getLong("version",0))}
@@ -197,7 +212,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
             Column {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Text("По ролям",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                    Switch(cast.enabled,{preview.stop();cast=cast.copy(enabled=it);role=0},modifier=Modifier.semantics {contentDescription="Читать по ролям"})
+                    Switch(cast.enabled,{preview.stop();cast=cast.copy(enabled=it);role=0;model=Voices.group(chosen)},modifier=Modifier.semantics {contentDescription="Читать по ролям"})
                 }
                 if(cast.enabled) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -205,11 +220,11 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             val id=when(i){1->cast.female;2->cast.male;else->chosen}
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                 .background(if(role==i)m.primaryContainer else m.surface)
-                                .clickable {preview.stop();role=i;model=if(id>=10)1 else 0}.padding(vertical=7.dp),
+                                .clickable {preview.stop();role=i;model=if(i==0)Voices.group(id) else 3}.padding(vertical=7.dp),
                                 horizontalAlignment=Alignment.CenterHorizontally) {
                                 val ink=if(role==i)m.onPrimaryContainer else m.onSurface
                                 Text(title,color=ink,style=MaterialTheme.typography.labelLarge)
-                                Text(Voices.get(id).name,color=ink,style=MaterialTheme.typography.bodySmall)
+                                Text(Voices.get(id).name,color=ink,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -226,9 +241,13 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             else "Рассказчик сохранится для этой книги. Нажмите ▶ для сравнения.",
                         style=MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    listOf("Supertonic 3", "Silero 5.6").forEachIndexed {i,title ->
-                        FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(role!=0) {
+                        val count=Voices.all.count { if(role==1) Voices.isFemale(it.id) else Voices.isMale(it.id) }
+                        FilterChip(selected=model==3,onClick={preview.stop();model=3},label={Text("Все · $count")})
+                    }
+                    listOf("Supertonic 3", "Silero 5.6", "Семья").forEachIndexed {i,title ->
+                        if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
                     }
                     if(model==1) IconButton(onClick={preview.stop();dictionary=true}) {
                         InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
@@ -263,8 +282,9 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                 }
                 key(role,model) {
                     Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
-                        for ((i,v) in Voices.all.withIndex()) {
-                            if((v.speaker!=null)!=(model==1) || role==1 && !Voices.isFemale(v.id) || role==2 && !Voices.isMale(v.id)) continue
+                        val roster = if(model==3) Voices.all.sortedByDescending { it.id>=15 } else Voices.all
+                        for ((i,v) in roster.withIndex()) {
+                            if((model!=3 && Voices.group(v.id)!=model) || role==1 && !Voices.isFemale(v.id) || role==2 && !Voices.isMale(v.id)) continue
                             val selected = v.id == selectedId
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                                 .background(if(selected) m.primary.copy(alpha=.15f) else m.surface)
@@ -284,7 +304,8 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             }
                             Spacer(Modifier.height(5.dp))
                         }
-                        if(model==1) TextButton(onClick={preview.stop();dictionary=true}) {Text("Словарь ударений")}
+                        if(model==2 && role!=1) FamilyPanel(familyVersion, {preview.stop()}, {familyChanged()})
+                        if(model>=1) TextButton(onClick={preview.stop();dictionary=true}) {Text("Словарь ударений")}
                         TextButton(onClick={preview.stop();terms=true}) {Text("Условия и лицензии")}
                     }
                 }
@@ -302,7 +323,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
             }
         },
         confirmButton={Button(enabled=!rescanning,onClick={
-            val refresh=Speech.casting(ctx)!=cast
+            val refresh=Speech.casting(ctx)!=cast || familyVersion!=initialFamily
             val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
             preview.stop()
             prefs.edit().putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)

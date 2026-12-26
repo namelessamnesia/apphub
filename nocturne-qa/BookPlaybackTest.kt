@@ -58,6 +58,7 @@ class BookPlaybackTest {
     }
 
     @Test fun readAndListen() {
+        ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
         // Fixture preferences are isolated to the CI emulator.
         ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).apply()
@@ -77,6 +78,7 @@ class BookPlaybackTest {
         assertEquals(2,book.chapters.size)
         val extra=SampleData.books().take(5)
         LibraryStore.saveBooks(ctx,listOf(book)+extra)
+        ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
@@ -191,11 +193,30 @@ class BookPlaybackTest {
             a.onActivity { PlaybackManager.invalidate(book.id) }
             click("Голоса и роли")
             shot("settings-roles")
-            click("Отмена")
+            click("Семья")
+            click("Диктор А")
+            shot("family")
+            click("Он")
+            click("Диктор Б")
+            shot("family-pair")
+            click("Выбрать")
+            assertEquals(16,Speech.casting(ctx).male)
+            assertEquals(3,Speech.casting(ctx).female)
+            assertEquals(15,ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0))
+            click("Голоса и роли")
+            click("Читать по ролям",true)
+            click("Выбрать")
+            assertTrue(!Speech.casting(ctx).enabled)
+            assertEquals(16,Speech.casting(ctx).male)
+            assertEquals(3,Speech.casting(ctx).female)
             val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
             val line=Speech.SAMPLE
             val sizes = Voices.all.sortedByDescending {it.id}.map { v->
                 val out=Speech.render(ctx,v.id,line)
+                if(v.id>=15) {
+                    check(out.size > 64000 && out.drop(44).any {it.toInt()!=0})
+                    File(dir,"synthetic-${v.id}.wav").writeBytes(out)
+                }
                 if(v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)
                 android.util.Log.i("BookTest","Voice ${v.id} · ${out.size} bytes")
                 out.size
@@ -207,7 +228,11 @@ class BookPlaybackTest {
             a.onActivity { PlaybackManager.pause() }
             assertTrue(sizes.all { it>65536 })
             assertTrue(sizes.distinct().size>2)
-            android.util.Log.i("BookTest","15 offline Android samples: $sizes")
+            assertEquals(17,sizes.size)
+            a.onActivity { PlaybackManager.changeVoice(book.id,15,true) }
+            assertTrue("Family playback failed",playing(100000))
+            a.onActivity { PlaybackManager.pause() }
+            android.util.Log.i("BookTest","17 offline Android samples and family playback: $sizes")
         }
     }
 }

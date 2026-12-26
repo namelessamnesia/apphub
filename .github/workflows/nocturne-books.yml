@@ -2,7 +2,7 @@ name: Nocturne Books • Android
 on:
   push:
     branches: [nocturne-books]
-    paths: ['nocturne.zip', 'nocturne-books/**', 'nocturne-voices/**', '.github/workflows/nocturne-books.yml']
+    paths: ['nocturne.zip', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-books.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
             /nocturne.zip
             /nocturne-books/
             /nocturne-voices/
+            /nocturne-profiles/
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-python@v5
