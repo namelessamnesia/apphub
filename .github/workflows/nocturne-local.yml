@@ -20,7 +20,7 @@ jobs:
         working-directory: nocturne-local
         run: |
           curl -fLsS --retry 3 https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar -o apksig.jar
-          sha256sum apksig.jar
+          echo "c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89  apksig.jar" | sha256sum -c -
           javac -cp apksig.jar -d "$RUNNER_TEMP" LocalSigner.java
           python3 -m py_compile personalize.py
           unzip -p apksig.jar 'META-INF/*LICENSE*' >LICENSE-apksig.txt || curl -fsSL https://www.apache.org/licenses/LICENSE-2.0.txt -o LICENSE-apksig.txt

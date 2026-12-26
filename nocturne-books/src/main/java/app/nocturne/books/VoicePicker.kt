@@ -249,7 +249,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                     listOf("Supertonic 3", "Silero 5.6", "Семья").forEachIndexed {i,title ->
                         if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
                     }
-                    if(model==1) IconButton(onClick={preview.stop();dictionary=true}) {
+                    if(model==1) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
                         InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
                     }
                 }

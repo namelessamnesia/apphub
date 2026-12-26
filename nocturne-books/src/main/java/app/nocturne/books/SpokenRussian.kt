@@ -40,18 +40,19 @@ internal object SpokenRussian {
     private val word=Regex("[а-яё]+")
     private val q=Regex("""^(?:а |но |ну )?(?:как|когда|како[йею]|какая|где|зачем|почему|кто|откуда|куда|что|сколько|чей|чья|чем|кого)\b""")
     fun type(sentence:String):String {
-        val clean=sentence.trimStart(' ','-','–')
+        val clean=sentence.lowercase().trimStart(' ','-','–','—','«','"','„','“').trimEnd('»','"','”',' ').replace("+","")
         return when {
             '?' in clean && (clean.endsWith(", правда?") || clean.endsWith(", да?")) -> "tag_q"
             '?' in clean && " или " in clean -> "alternative_q"
-            '?' in clean && q.containsMatchIn(clean.replace("+","")) -> "wh_q"
+            '?' in clean && q.containsMatchIn(clean) -> "wh_q"
             '?' in clean -> "general_q"
             '!' in clean -> "exclam"
             else -> "st"
         }
     }
     fun clean(text:String):String {
-        val noNotes=footnote.replace(text," ").ifBlank {text}
+        val noNotes=footnote.replace(text," ").ifBlank {text}.replace("...","…")
+            .replace(Regex("""[?]+!+[!?]*|!+\?[!?]*"""),"?").replace(Regex("!{2,}"),"!").replace(Regex("""\?{2,}"""),"?")
         val times=hhmm.replace(noNotes) {
             val h=it.groupValues[1].toInt()
             val m=it.groupValues[2].toInt()

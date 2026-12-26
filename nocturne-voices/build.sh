@@ -12,6 +12,7 @@ source "$tmp/env/bin/activate"
 pip install -q numpy==1.26.4
 pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
 python3 -u "$(dirname "$0")/export.py" "$src" "$out"
+if [[ "$out" == samples ]]; then exit 0; fi
 profiles="$(dirname "$0")/../nocturne-profiles"
 bash "$profiles/fetch.sh" "$tmp/ov"
 python3 -u "$profiles/export.py" "$tmp/ov" "$out"

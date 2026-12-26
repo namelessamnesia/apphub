@@ -18,16 +18,16 @@ import kotlin.math.*
 
 /** Only plain numbers and short display names can be imported. Never deserialize executable model files. */
 internal data class FamilyPack(val names: List<String>, val vectors: List<FloatArray>, val bases: List<FloatArray>,
-                              val defaults: List<Int>) {
+                              val defaults: List<Int>, val style: Int = 1) {
     companion object {
         fun parse(bytes: ByteArray): FamilyPack {
-            require(bytes.size in 100..65536)
+            require(bytes.size in 100..131072)
             val obj=JSONObject(String(bytes,Charsets.UTF_8))
             require(obj.getString("format")=="nocturne.openvoice.v2.1")
-            fun vectors(key: String): List<FloatArray> {
+            fun vectors(key: String, count:Int): List<FloatArray> {
                 val list=obj.getJSONArray(key)
-                require(list.length()==2)
-                return List(2) { i ->
+                require(list.length()==count)
+                return List(count) { i ->
                     val row=list.getJSONArray(i)
                     require(row.length()==256)
                     val vec=FloatArray(256) { row.getDouble(it).toFloat() }
@@ -36,17 +36,18 @@ internal data class FamilyPack(val names: List<String>, val vectors: List<FloatA
                 }
             }
             val labels=obj.getJSONArray("names")
-            require(labels.length()==2)
-            val names=List(2) { labels.getString(it).trim() }
-            require(names.distinct().size==2 && names.all { Regex("""[\p{L}\p{N} .'-]{1,32}""").matches(it) })
-            val defaults=List(2) { obj.optJSONArray("defaults")?.optInt(it,it)?.coerceIn(0,1) ?: it }
-            return FamilyPack(names,vectors("vectors"),vectors("bases"),defaults)
+            val count=labels.length()
+            require(count in 1..8)
+            val names=List(count) { labels.getString(it).trim() }
+            require(names.distinct().size==count && names.all { Regex("""[\p{L}\p{N} .'-]{1,32}""").matches(it) })
+            val defaults=List(count) { obj.optJSONArray("defaults")?.optInt(it,it%2)?.coerceIn(0,1) ?: (it%2) }
+            return FamilyPack(names,vectors("vectors",count),vectors("bases",2),defaults, obj.optInt("style",1).coerceIn(0,2))
         }
     }
     fun encode(): ByteArray {
         fun array(values: List<FloatArray>) = JSONArray(values.map { v -> JSONArray(v.map { it.toDouble() }) })
         return JSONObject().put("format","nocturne.openvoice.v2.1").put("names",JSONArray(names))
-            .put("vectors",array(vectors)).put("bases",array(bases)).put("defaults",JSONArray(defaults))
+            .put("vectors",array(vectors)).put("bases",array(bases)).put("defaults",JSONArray(defaults)).put("style",style)
             .toString().toByteArray()
     }
 }
@@ -66,7 +67,7 @@ internal object FamilyProfiles {
     }
     @Synchronized fun load(ctx:Context) {
         val embedded=runCatching {
-            ctx.assets.open("family.nvoice").use { FamilyPack.parse(it.limited(65536)) }
+            ctx.assets.open("family.nvoice").use { FamilyPack.parse(it.limited(131072)) }
         }.getOrNull()
         bundled=embedded!=null
         publish(runCatching { FamilyPack.parse(file(ctx).readFully()) }.getOrNull() ?: embedded)
@@ -121,7 +122,7 @@ internal class FamilyRenderer(private val ctx: Context) {
             if(end==length) break
             start=end-overlap
         }
-        return ProfileAudio.normalize(full)
+        return ProfileAudio.normalize(NarratorPacing.apply(full,text,pack.style),pack.style==2)
     }
     fun release()=model.destroy()
 }

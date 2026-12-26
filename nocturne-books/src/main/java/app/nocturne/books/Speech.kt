@@ -59,7 +59,7 @@ object Speech {
         val familyVersion=if(sid>=15) FamilyProfiles.revision else 0L
         val key = sid to "$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
-        if(sid in 15..16) {
+        if(sid in 15..22) {
             val pack=FamilyProfiles.pack ?: throw IOException("Подключите семейные голоса")
             val base=silero ?: Silero(c.applicationContext).also {silero=it}
             val render=family ?: FamilyRenderer(c.applicationContext).also {family=it}

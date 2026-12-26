@@ -51,13 +51,16 @@ def main():
     p=argparse.ArgumentParser(description='Use recordings only with the speaker’s permission. Output is private.')
     p.add_argument('--one',nargs='+',required=True,type=Path)
     p.add_argument('--two',nargs='+',required=True,type=Path)
-    p.add_argument('--names',nargs=2,required=True)
+    p.add_argument('--three',nargs='+',type=Path)
+    p.add_argument('--names',nargs='+',required=True)
     p.add_argument('--bases',nargs=2,required=True,type=Path,help='Nocturne voice-11.wav and voice-13.wav')
     p.add_argument('--out',type=Path,default=Path('family.nvoice'))
     p.add_argument('--preview',action='store_true')
     args=p.parse_args()
     net=model('profile')
-    users=[profile(net,s) for s in (args.one,args.two)]
+    clips=[args.one,args.two]+([args.three] if args.three else [])
+    if len(args.names)!=len(clips):p.error('One name per person required')
+    users=[profile(net,s) for s in clips]
     bases=[profile(net,[f]) for f in args.bases]
     data={'format':'nocturne.openvoice.v2.1','names':args.names,'vectors':[v.tolist() for v in users],
           'bases':[v.tolist() for v in bases]}

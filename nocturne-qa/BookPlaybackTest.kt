@@ -172,6 +172,9 @@ class BookPlaybackTest {
             click("Закрыть полку",true)
             click("Яндекс Книги")
             check(device.wait(Until.hasObject(By.text("Каталог аудиокниг")),5000))
+            assertEquals("https://books.yandex.ru/audiobooks", yandexPage(YandexLink.catalogue(YandexLink.RU)).dataString)
+            assertEquals(android.content.Intent.ACTION_VIEW,yandexPage("https://books.yandex.ru/audio/Hql1b1gd").action)
+            check(runCatching { yandexPage("https://example.com/") }.isFailure)
             val bookLink=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
             checkNotNull(bookLink).text="https://books.yandex.ru/audio/Hql1b1gd?utm=example"
             click("Сохранить")
@@ -196,6 +199,10 @@ class BookPlaybackTest {
             click("Семья")
             click("Диктор А")
             shot("family")
+            click("На ночь")
+            check(FamilyProfiles.pack?.style==2)
+            click("Рассказ")
+            check(FamilyProfiles.pack?.style==1)
             click("Он")
             click("Диктор Б")
             shot("family-pair")
@@ -228,11 +235,11 @@ class BookPlaybackTest {
             a.onActivity { PlaybackManager.pause() }
             assertTrue(sizes.all { it>65536 })
             assertTrue(sizes.distinct().size>2)
-            assertEquals(17,sizes.size)
+            assertEquals(18,sizes.size)
             a.onActivity { PlaybackManager.changeVoice(book.id,15,true) }
             assertTrue("Family playback failed",playing(100000))
             a.onActivity { PlaybackManager.pause() }
-            android.util.Log.i("BookTest","17 offline Android samples and family playback: $sizes")
+            android.util.Log.i("BookTest","18 offline Android samples and family playback: $sizes")
         }
     }
 }

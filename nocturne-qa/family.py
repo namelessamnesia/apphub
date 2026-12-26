@@ -15,6 +15,6 @@ def embedding(name):
 
 test=[embedding('aidar'),embedding('eugene')]
 # Deliberately swap the sources. Both synthetic timbres pass through the neural converter.
-out=dict(format='nocturne.openvoice.v2.1',names=['Диктор А','Диктор Б'],vectors=test[::-1],bases=test,defaults=[0,1])
+out=dict(format='nocturne.openvoice.v2.1',names=['Диктор А','Диктор Б','Диктор В'],vectors=test[::-1]+[embedding('kseniya')],bases=test,defaults=[0,1,0])
 (d.parent/'family.nvoice').write_text(json.dumps(out),encoding='utf-8')
 for f in d.glob('*.wav'): f.unlink()

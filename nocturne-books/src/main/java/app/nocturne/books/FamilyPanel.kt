@@ -37,23 +37,35 @@ import kotlinx.coroutines.withContext
             importing=true
             scope.launch {
                 val data=withContext(Dispatchers.IO) { runCatching {
-                    c.contentResolver.openInputStream(uri)?.use { FamilyPack.parse(it.limited(65536)) }
+                    c.contentResolver.openInputStream(uri)?.use { FamilyPack.parse(it.limited(131072)) }
                 }.getOrNull() }
                 if(data==null) {
                     importing=false
-                    report("Выберите файл .nvoice с двумя профилями Nocturne")
+                    report("Выберите файл профилей Nocturne с расширением .nvoice")
                 } else install(data)
             }
         }
     }
     if (pack!=null) {
-        Text("Один голос читает всю книгу. Включите «По ролям», чтобы выбрать отдельные голоса для «Он» и «Она».",
+        Text("Манера чтения",style=MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Ровно","Рассказ","На ночь").forEachIndexed { i,label ->
+                FilterChip(selected=pack.style==i,enabled=!importing,onClick={
+                    if(pack.style!=i) install(pack.copy(style=i))
+                },label={Text(label)})
+            }
+        }
+        Text(when(pack.style) {
+            0 -> "Исходный ритм речи и паузы диктора."
+            1 -> "Чуть больше времени после вопроса, реплики или многоточия."
+            else -> "Мягче громкость, длиннее паузы между предложениями."
+        },
             style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={advanced=!advanced}) { Text(if(advanced) "Скрыть настройки" else "Настроить звучание") }
         if (advanced) {
             Text("Основа задаёт ритм и интонацию. После замены нажмите ▶ у нужного голоса.",
                 style=MaterialTheme.typography.bodySmall)
-            for(i in 0..1) {
+            for(i in pack.names.indices) {
                 Text(pack.names[i],style=MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("Айдар","Евгений").forEachIndexed { j,name ->
@@ -65,7 +77,7 @@ import kotlinx.coroutines.withContext
                 }
             }
         }
-    } else Text("Для дополнительных голосов установите пару профилей из файла .nvoice. Синтез выполняется на устройстве.",
+    } else Text("Для дополнительных голосов установите личные профили из файла .nvoice. Синтез выполняется на устройстве.",
         style=MaterialTheme.typography.bodyMedium)
     if (advanced || pack==null) {
         if (importing) LinearProgressIndicator(Modifier.fillMaxWidth())

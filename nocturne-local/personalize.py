@@ -8,7 +8,7 @@ args=p.parse_args()
 home=Path(__file__).resolve().parent
 if args.out.exists():raise ValueError('Use a new output filename.')
 data=args.profile.read_bytes()
-if len(data)>65536 or json.loads(data).get("format")!='nocturne.openvoice.v2.1':raise ValueError("Unknown profile")
+if len(data)>131072 or json.loads(data).get("format")!='nocturne.openvoice.v2.1':raise ValueError("Unknown profile")
 passwords=getpass.getpass('Keystore password ')+'\n'+getpass.getpass('Key password ')+'\n'
 with tempfile.TemporaryDirectory() as tmp:
     unsigned=Path(tmp)/'unsigned.apk'

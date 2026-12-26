@@ -50,10 +50,7 @@ class OnlinePlaybackTest {
             putExtra(Intent.EXTRA_TEXT,"https://youtu.be/$id?t=2")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.startActivity(Intent(i).apply { flags=Intent.FLAG_ACTIVITY_SINGLE_TOP })
-            }
+        ActivityScenario.launch<MainActivity>(i).use {
             checkNotNull(device.wait(Until.findObject(By.text("На полку · 0:02")),15000)).click()
             checkNotNull(device.wait(Until.findObject(By.textContains(id)),6000)).click()
             checkNotNull(device.wait(Until.findObject(By.text("Открыть в YouTube")),12000))

@@ -24,10 +24,10 @@ object Voices {
     )
     @Volatile internal var personal: List<RussianVoice> = emptyList()
     val all: List<RussianVoice> get() = if (personal.isEmpty()) factory else factory + personal
-    fun group(id: Int) = when(id) { 15,16 -> 2; in 10..14 -> 1; else -> 0 }
+    fun group(id: Int) = when(id) { in 15..22 -> 2; in 10..14 -> 1; else -> 0 }
     fun isFemale(id: Int) = id in 0..4 || id==10 || id==12 || id==14
     fun isMale(id: Int) = id in 5..9 || id==11 || id==13 || personal.any { it.id==id }
-    fun get(id: Int) = all.firstOrNull { it.id == id } ?: if(id in 15..16) factory[11] else factory.first()
+    fun get(id: Int) = all.firstOrNull { it.id == id } ?: if(id in 15..22) factory[11] else factory.first()
 }
 
 data class Publication(val title: String, val author: String, val sections: List<Section>)

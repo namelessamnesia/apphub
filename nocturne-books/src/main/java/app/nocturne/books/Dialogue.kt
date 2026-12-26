@@ -22,7 +22,7 @@ data class Casting(val enabled:Boolean=false,val female:Int=1,val male:Int=5,val
  * through backup and chapter reordering. A dash restores the imported cue. */
 internal object RoleEdits {
     // Skip f, m and n. These are dialogue cues in old books.
-    const val direct = "0123456789abcdegh"
+    const val direct = "0123456789abcdeghijklpq"
     // Place the book-wide assignments before &o= so a local override always wins.
     fun names(people:List<String>):String {
         val tags=people.joinToString(",").trimEnd(',')

@@ -67,7 +67,7 @@ internal object ProfileAudio {
         return out
     }
 
-    fun normalize(x: FloatArray): ByteArray {
+    fun normalize(x: FloatArray, soft: Boolean=false): ByteArray {
         var peak = 0f
         var sum = 0.0
         for (s in x) {
@@ -76,7 +76,7 @@ internal object ProfileAudio {
             sum += s*s
         }
         require(peak > 1e-4f)
-        val gain = min(.90f/peak,.12f/sqrt(sum/x.size).toFloat()).coerceAtMost(4f)
+        val gain = min((if(soft) .75f else .92f)/peak,(if(soft) .084f else .118f)/sqrt(sum/x.size).toFloat()).coerceAtMost(4f)
         for (i in x.indices) x[i]*=gain
         return wave(x,RATE)
     }
