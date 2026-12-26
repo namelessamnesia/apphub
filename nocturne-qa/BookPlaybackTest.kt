@@ -1,0 +1,127 @@
+package app.nocturne.books
+
+import android.Manifest
+import android.net.Uri
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import app.nocturne.MainActivity
+import app.nocturne.data.*
+import app.nocturne.playback.PlaybackManager
+import app.nocturne.playback.PlayerHolder
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BookPlaybackTest {
+    @get:Rule val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val device = UiDevice.getInstance(inst)
+
+    private fun shot(name: String) {
+        SystemClock.sleep(950)
+        val image = inst.uiAutomation.takeScreenshot()
+        val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
+        File(dir,"$name.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+        image.recycle()
+    }
+    private fun click(label: String, desc: Boolean=false) {
+        val selector=if(desc) By.desc(label) else By.text(label)
+        val obj=device.wait(Until.findObject(selector),7000)
+        checkNotNull(obj) {"Cannot find $label"}
+        obj.click()
+        SystemClock.sleep(500)
+    }
+
+    private fun playing(wait: Long=55000): Boolean {
+        val deadline=SystemClock.elapsedRealtime()+wait
+        val ok=AtomicBoolean()
+        while(SystemClock.elapsedRealtime()<deadline) {
+            inst.runOnMainSync { ok.set(AppState.playing && (PlayerHolder.exo?.isPlaying == true)) }
+            if(ok.get())return true
+            SystemClock.sleep(250)
+        }
+        return false
+    }
+
+    @Test fun readAndListen() {
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).apply()
+        // Fixture preferences are isolated to the CI emulator.
+        ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("rail-3",true).apply()
+        val demo=File(ctx.cacheDir,"Лунный сад.fb2")
+        demo.writeText("""<?xml version="1.0" encoding="UTF-8"?>
+        <FictionBook><description><title-info><book-title>Лунный сад</book-title>
+        <author><first-name>Лидия</first-name><last-name>Ланская</last-name></author>
+        </title-info></description><body><section><title><p>Звёздная карта</p></title>
+        <p>У старой пристани, там, где заканчивается город, стоял дом с синими ставнями.</p>
+        <p>Вечером я пришёл за ключом. В окне уже горел свет, а в раскрытой двери меня ждала хозяйка.</p>
+        <p>Она раскрыла карту и провела пальцем от реки до самого края бумаги.</p>
+        <p>«Видишь эту точку? Именно здесь в июле зацветают ночные сады».</p>
+        <p>Я был уверен, что знаю город наизусть. Но этой улицы никогда не видел.</p></section>
+        <section><title><p>Фонари</p></title><p>К полуночи мы подошли к саду и увидели первые огни. Я зажёг фонарь и тихо открыл дверь.</p></section></body></FictionBook>""")
+        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(demo),0) }
+        assertEquals(2,book.chapters.size)
+        val extra=SampleData.books().take(5)
+        LibraryStore.saveBooks(ctx,listOf(book)+extra)
+        ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            device.wait(Until.hasObject(By.text("Читать")),12000)
+            shot("01-home")
+            click("Читать")
+            shot("02-reader")
+            click("Голос",true)
+            shot("03-voices")
+            click("Отмена")
+            click("Озвучить",true)
+            assertTrue("No speech from Media3",playing())
+            SystemClock.sleep(1500)
+            shot("04-speaking")
+            click("Плеер")
+            shot("05-disc")
+            click("Компакт")
+            shot("06-compact")
+            click("Обложка")
+            shot("07-cover")
+            click("Текст")
+            shot("08-return")
+            a.onActivity {
+                PlaybackManager.seekToSec(book.chapterStart(1))
+            }
+            SystemClock.sleep(500)
+            assertTrue("Failed to seek to chapter 2",playing())
+            a.onActivity { assertEquals(1,PlayerHolder.exo!!.currentMediaItemIndex) }
+            a.onActivity { PlaybackManager.changeVoice(book.id,6,true) }
+            SystemClock.sleep(700)
+            assertTrue("Voice change failed",playing())
+            a.onActivity {
+                assertEquals(6,AppState.currentBook?.voice)
+                PlaybackManager.pause()
+            }
+            device.pressBack()
+            SystemClock.sleep(650)
+            click("Библиотека")
+            shot("09-library")
+            click("Статистика")
+            shot("10-calendar")
+            click("Настройки")
+            shot("11-settings")
+            a.onActivity { PlaybackManager.invalidate(book.id) }
+            val sizes = Voices.all.map { Speech.render(ctx,it.id,Speech.SAMPLE).size }
+            assertTrue(sizes.all { it>65536 })
+            assertTrue(sizes.distinct().size>2)
+            android.util.Log.i("BookTest","Six offline Android samples: $sizes")
+        }
+    }
+}
