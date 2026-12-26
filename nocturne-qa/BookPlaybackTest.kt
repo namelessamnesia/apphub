@@ -8,7 +8,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
@@ -41,6 +40,7 @@ class BookPlaybackTest {
     private fun click(label: String, desc: Boolean=false) {
         val selector=if(desc) By.desc(label) else By.text(label)
         val obj=device.wait(Until.findObject(selector),7000)
+        if(obj==null) shot("missing-control")
         checkNotNull(obj) {"Cannot find $label"}
         obj.click()
         SystemClock.sleep(500)
@@ -94,16 +94,6 @@ class BookPlaybackTest {
             shot("14-paper")
             for ((i,label) in listOf("Гравюра","Каслон","Спенсер","Баскервиль","Понент","Турин").withIndex()) {
                 click("Аа")
-                if(i>=3) {
-                    val obj=device.wait(Until.findObject(By.text("Каслон")),5000)
-                    val rect=obj.visibleBounds
-                    device.swipe(rect.right+25,rect.centerY(),rect.left-180,rect.centerY(),12)
-                    SystemClock.sleep(950)
-                    if(!device.hasObject(By.text(label))) {
-                        device.swipe(rect.right+25,rect.centerY(),rect.left-180,rect.centerY(),12)
-                        SystemClock.sleep(800)
-                    }
-                }
                 click(label)
                 click("Готово")
                 shot("edition-$i")

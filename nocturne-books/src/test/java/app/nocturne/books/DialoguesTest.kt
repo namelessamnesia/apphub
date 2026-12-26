@@ -45,6 +45,16 @@ class DialoguesTest {
         assertEquals(7,cast.voice('n',7))
         assertEquals(7,Casting().voice('m',7))
     }
+    @Test fun keepRoleChangesInTheSamePrintedParagraph() {
+        val ch=Chapters()
+        ch.paragraph("— Светает, — сказала она. — Пора.")
+        ch.paragraph("— Да, — сказал он.")
+        val s=ch.book("Берег","","").sections.single()
+        assertEquals("fnfmn",s.roles)
+        assertEquals("01101",s.joins)
+        assertEquals(listOf(0..2,3..4),printRanges(s.lines,s.joins))
+        assertEquals(5,printRanges(s.lines,"").size)
+    }
     @Test fun preserveParagraphBreaks() {
         val ch=Chapters()
         ch.begin("День");ch.paragraph("Город проснулся.");ch.paragraph("Трамваи зазвенели.")

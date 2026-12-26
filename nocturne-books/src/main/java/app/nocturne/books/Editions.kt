@@ -144,22 +144,30 @@ internal fun ChapterHeading(t:PageTone,b:Book,index:Int,art:Boolean) {
 }
 
 @Composable
+private fun EditionSample(i:Int,selected:Boolean,modifier:Modifier,choose:(Int)->Unit) {
+    val t=tones[i]
+    val shape=RoundedCornerShape(11.dp)
+    val border=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Column(modifier.clip(shape).background(t.bg).border(if(selected) 2.dp else 1.dp,border,shape)
+        .clickable {choose(i)}.padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        val art=when(i){11->R.drawable.ornament;15->R.drawable.fishes;16->R.drawable.torino;else->0}
+        if(art!=0) Image(painterResource(art),null,Modifier.width(70.dp).height(34.dp))
+        else Text("Аб",fontFamily=families[t.header],fontSize=25.sp,lineHeight=34.sp,color=t.accent)
+        Text(t.label,fontSize=if(i==14)11.sp else 12.sp,color=t.fg,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 internal fun EditionPicker(tone:Int,font:Int,setTone:(Int)->Unit,setFont:(Int)->Unit) {
-    for((title,collection) in listOf("Классические издания" to 11..16,"Другие издания" to 0..10)) {
-        Text(title,style=MaterialTheme.typography.titleMedium)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            for(i in collection) {
-                val t=tones[i]
-                Column(Modifier.width(if(i==14)95.dp else 82.dp).clip(RoundedCornerShape(11.dp)).background(t.bg)
-                    .border(if(tone==i) 2.dp else 1.dp,if(tone==i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(11.dp))
-                    .clickable {setTone(i)}.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    val art=when(i){11->R.drawable.ornament;15->R.drawable.fishes;16->R.drawable.torino;else->0}
-                    if(art!=0) Image(painterResource(art),null,Modifier.width(70.dp).height(34.dp))
-                    else Text("Аб",fontFamily=families[t.header],fontSize=25.sp,lineHeight=34.sp,color=t.accent)
-                    Text(t.label,fontSize=12.sp,color=t.fg)
-                }
-            }
+    Text("Классические издания",style=MaterialTheme.typography.titleMedium)
+    for (row in (11..16).chunked(3)) {
+        Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+            for(i in row) EditionSample(i,i==tone,Modifier.weight(1f),setTone)
         }
+    }
+    Text("Другие издания",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(top=8.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+        for(i in 0..10) EditionSample(i,i==tone,Modifier.width(82.dp),setTone)
     }
     Text("Шрифт  ·  "+fontNames[font],style=MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {

@@ -1,6 +1,6 @@
 package app.nocturne.books
 
-/** Attribution is based only on explicit Russian speech verbs close to direct speech.
+/** Prefer words of attribution. For standalone dialogue, also check self-reference and an introduction.
  * All text, including the author's words, stays readable in its original order. */
 internal object Dialogue {
     const val N='n'

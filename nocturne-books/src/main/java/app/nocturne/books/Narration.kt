@@ -21,7 +21,7 @@ object Voices {
 }
 
 data class Publication(val title: String, val author: String, val sections: List<Section>)
-data class Section(val title: String, val lines: List<String>, val roles:String="")
+data class Section(val title: String, val lines: List<String>, val roles:String="", val joins:String="")
 
 class ReadProblem(message: String) : Exception(message)
 internal fun ensure(ok: Boolean, message: String) { if (!ok) throw ReadProblem(message) }
@@ -99,6 +99,7 @@ internal class Chapters {
     private val result = ArrayList<Section>()
     private val lines = ArrayList<String>()
     private val roles=StringBuilder()
+    private val joins=StringBuilder()
     private var heading = ""
     private var count = 0
     private var part = 1
@@ -129,9 +130,9 @@ internal class Chapters {
             append(s)
         } else {
             flush()
-            for(fragment in parts) {
+            for((k,fragment) in parts.withIndex()) {
                 pending.append(fragment.text)
-                flush(fragment.role)
+                flush(fragment.role,k>0)
             }
         }
     }
@@ -140,11 +141,14 @@ internal class Chapters {
         if (pending.isNotEmpty()) pending.append('\u2029')
         pending.append(text)
     }
-    private fun flush(role:Char=Dialogue.N) {
+    private fun flush(role:Char=Dialogue.N,continuation:Boolean=false) {
         if (pending.isEmpty()) return
+        var join=continuation
         Phrases.divide(pending.toString()).forEach { phrase ->
             if (lines.size == 120) { finish(); part++ }
             ensure(++count <= 32000, TOO_BIG)
+            joins.append(if(join && lines.isNotEmpty()) '1' else '0')
+            join=true
             lines.add(phrase)
             roles.append(role)
         }
@@ -154,7 +158,8 @@ internal class Chapters {
         if (lines.isEmpty()) return
         ensure(result.size < 1800, TOO_BIG)
         val name = if (heading.isBlank()) "Часть ${result.size + 1}" else if (part == 1) heading else "$heading · $part"
-        result.add(Section(name, lines.toList(),roles.toString()))
+        result.add(Section(name, lines.toList(),roles.toString(),joins.toString()))
+        joins.clear()
         roles.clear()
         lines.clear()
     }
@@ -199,4 +204,20 @@ fun wave(samples: FloatArray, rate: Int): ByteArray {
     out.put("data".toByteArray()).putInt(bytes)
     for (s in samples) out.putShort((s.coerceIn(-1f, 1f) * 32767).roundToInt().toShort())
     return out.array()
+}
+
+/** A paragraph may contain several narration periods. Keep the typeset text together
+ * without making a single scroll target taller than a typical phone viewport. */
+internal fun printRanges(lines:List<String>,joins:String):List<IntRange> = buildList {
+    var start=0
+    var length=0
+    for(i in lines.indices) {
+        if(i>0 && (joins.getOrNull(i)!='1' || length+1+lines[i].length>210)) {
+            add(start until i)
+            start=i
+            length=0
+        }
+        length+=lines[i].length+1
+    }
+    if(lines.isNotEmpty()) add(start..lines.lastIndex)
 }

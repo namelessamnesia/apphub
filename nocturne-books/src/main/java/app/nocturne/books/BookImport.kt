@@ -111,7 +111,7 @@ object BookImport {
             while (SpeechFiles.folder(ctx.filesDir, id).exists()) id++
             val chapters = parsed.sections.mapIndexed { i, section ->
                 val clock = ReadingClock(section.lines.map { Phrases.seconds(it) }.toIntArray())
-                Chapter(section.title, clock.duration, clock.uri(id, i) + "&r=" + section.roles)
+                Chapter(section.title, clock.duration, clock.uri(id, i) + "&r=" + section.roles + "&j=" + section.joins)
             }
             SpeechFiles.save(ctx.filesDir, id, parsed)
             Book(id, parsed.title, parsed.author, hue = Math.floorMod(parsed.title.hashCode(), 360).toFloat(),

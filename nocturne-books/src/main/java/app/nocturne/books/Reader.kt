@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.geometry.Offset
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -244,7 +250,9 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                     else Text("Текст недоступен. Откройте исходный файл ещё раз.",color=t.fg)
                 }
             } else key(chapter.uri) {
-                val list=rememberLazyListState(if(active==0) 0 else active+1)
+                val blocks=remember(rows) {printRanges(rows,Uri.parse(chapter.uri).getQueryParameter("j").orEmpty())}
+                val currentBlock=blocks.indexOfFirst {active in it}.coerceAtLeast(0)
+                val list=rememberLazyListState(if(currentBlock==0) 0 else currentBlock+1)
                 val live by rememberUpdatedState(playing)
                 val line by rememberUpdatedState(active)
                 var manual by remember {mutableStateOf(false)}
@@ -258,17 +266,17 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                         if(!moving && manual) {
                             manual=false
                             if(!live) {
-                                val row=(list.firstVisibleItemIndex-1).coerceIn(rows.indices)
-                                if(row!=line) PlaybackManager.seekToSec(start+clock.starts[row])
+                                val block=blocks[(list.firstVisibleItemIndex-1).coerceIn(blocks.indices)]
+                                if(line !in block) PlaybackManager.seekToSec(start+clock.starts[block.first])
                             }
                         }
                     }
                 }
                 LaunchedEffect(active,request,follow,playing) {
                     if (!follow || manual) return@LaunchedEffect
-                    val item=list.layoutInfo.visibleItemsInfo.firstOrNull {it.index==active+1}
+                    val item=list.layoutInfo.visibleItemsInfo.firstOrNull {it.index==currentBlock+1}
                     if (item==null || item.offset<0 || item.offset+item.size>list.layoutInfo.viewportEndOffset) {
-                        val target=if(active==0) 0 else active+1
+                        val target=if(currentBlock==0) 0 else currentBlock+1
                         if(playing && kotlin.math.abs(list.firstVisibleItemIndex-target)<6) list.animateScrollToItem(target)
                         else list.scrollToItem(target)
                     }
@@ -280,28 +288,49 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                             ChapterHeading(t,b,index,art)
                         }
                     }
-                    itemsIndexed(rows) { i, raw ->
-                        val display=displayText(i,raw)
-                        if(display.isEmpty()) return@itemsIndexed
-                        val lit=i==active && playing
-                        val mark=annotation(prefs,keyFor(i))
-                        Text(printText(display,mark,t,drop && (i==0 || (i==1 && displayText(0,rows[0]).isEmpty())),size),color=t.fg,
-                            fontFamily=body(display),textAlign=if(align)TextAlign.Justify else TextAlign.Start,
+                    items(blocks.size) { n ->
+                        val group=blocks[n]
+                        val offsets=IntArray(group.count())
+                        val display=buildAnnotatedString {
+                            for(i in group) {
+                                val part=displayText(i,rows[i])
+                                if(length>0 && part.firstOrNull() !in listOf(',', '.', ';', ':', '!', '?')) append(" ")
+                                val from=length
+                                offsets[i-group.first]=from
+                                val cap=drop && (i==0 || (i==1 && displayText(0,rows[0]).isEmpty()))
+                                append(printText(part,annotation(prefs,keyFor(i)),t,cap,size))
+                                if(i==active && playing && from<length)
+                                    addStyle(SpanStyle(background=t.accent.copy(alpha=.18f)),from,length)
+                            }
+                        }
+                        if(display.isEmpty()) return@items
+                        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        val touched=remember {intArrayOf(group.first)}
+                        Text(display,color=t.fg,onTextLayout={layout=it},
+                            fontFamily=body(display.text),textAlign=if(align)TextAlign.Justify else TextAlign.Start,
                             fontSize=size.sp,lineHeight=(size*gap/100f).sp,
+                            style=LocalTextStyle.current.copy(hyphens=Hyphens.Auto),
                             modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if(lit) t.accent.copy(alpha=.17f) else Color.Transparent)
                                 .drawBehind {
-                                    if(i==active && !playing && chrome) {
+                                    if(active in group && !playing && chrome) {
                                         drawLine(t.accent,Offset(1f,6f),Offset(1f,this.size.height-6f),2.dp.toPx())
                                     }
                                 }
                                 .combinedClickable(onLongClickLabel="Выделить цитату",onLongClick={
                                     if(playing) PlaybackManager.pause()
-                                    marking=i
+                                    marking=touched[0]
                                 },onClick={
+                                    val i=touched[0]
                                     if (!chrome || (i==active && !playing)) chrome=!chrome
                                     else jump(start+clock.starts[i])
-                                }).padding(horizontal=6.dp,vertical=4.dp))
+                                }).padding(horizontal=6.dp,vertical=4.dp)
+                                .pointerInput(group,display.text) {
+                                    awaitEachGesture {
+                                        val down=awaitFirstDown(requireUnconsumed=false)
+                                        val pos=layout?.getOffsetForPosition(down.position) ?: 0
+                                        touched[0]=group.first+offsets.indexOfLast {it<=pos}.coerceAtLeast(0)
+                                    }
+                                })
                     }
                     item {
                         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
