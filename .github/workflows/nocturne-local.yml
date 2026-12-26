@@ -1,0 +1,35 @@
+name: Nocturne • Local APK tool
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['nocturne-local/**','.github/workflows/nocturne-local.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: nocturne-local
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Compile the local packager against the AOSP APK signing library
+        working-directory: nocturne-local
+        run: |
+          curl -fLsS --retry 3 https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar -o apksig.jar
+          sha256sum apksig.jar
+          javac -cp apksig.jar -d "$RUNNER_TEMP" LocalSigner.java
+          python3 -m py_compile personalize.py
+          unzip -p apksig.jar 'META-INF/*LICENSE*' >LICENSE-apksig.txt || curl -fsSL https://www.apache.org/licenses/LICENSE-2.0.txt -o LICENSE-apksig.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-Local
+          path: |
+            nocturne-local/apksig.jar
+            nocturne-local/LocalSigner.java
+            nocturne-local/personalize.py
+            nocturne-local/LICENSE-apksig.txt
+          retention-days: 14
