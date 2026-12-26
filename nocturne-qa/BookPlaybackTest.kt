@@ -219,7 +219,7 @@ class BookPlaybackTest {
             val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
             val line=Speech.SAMPLE
             val sizes = Voices.all.sortedByDescending {it.id}.map { v->
-                val out=Speech.render(ctx,v.id,line)
+                val out=Speech.render(ctx,v.id,if(v.id>=15) "Ты слышишь море?" else line)
                 if(v.id>=15) {
                     check(out.size > 64000 && out.drop(44).any {it.toInt()!=0})
                     File(dir,"synthetic-${v.id}.wav").writeBytes(out)

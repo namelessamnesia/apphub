@@ -7,10 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
-import org.pytorch.IValue
-import org.pytorch.LiteModuleLoader
-import org.pytorch.Module
-import org.pytorch.Tensor
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import java.nio.FloatBuffer
 import java.io.File
 import java.io.InterruptedIOException
 import java.util.Random
@@ -88,16 +88,37 @@ internal object FamilyProfiles {
 /** Called serially by Speech. Convert an entire phrase where possible, with short overlaps to
  * cap activations on long sentences. No user samples are sent to a service or kept in the APK. */
 internal class FamilyRenderer(private val ctx: Context) {
-    private val model: Module = LiteModuleLoader.loadModuleFromAsset(ctx.assets, "silero/colour.ptl")
-    private fun tensor(x:FloatArray, vararg dims:Long) = IValue.from(Tensor.fromBlob(x,dims))
+    private val env = OrtEnvironment.getEnvironment()
+    private val model: OrtSession = OrtSession.SessionOptions().use { options ->
+        options.setIntraOpNumThreads(3)
+        options.setInterOpNumThreads(1)
+        val file=File(ctx.codeCacheDir,"openvoice-17-5260e2e6.onnx")
+        val asset="silero/colour.onnx"
+        if (!file.exists() || file.length()!=ctx.assets.openFd(asset).use { it.length }) {
+            val tmp=File.createTempFile("colour",".tmp",ctx.codeCacheDir)
+            try {
+                ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                check(tmp.renameTo(file))
+            } finally { tmp.delete() }
+        }
+        env.createSession(file.absolutePath,options)
+    }
+    private fun tensor(x:FloatArray, vararg dims:Long) =
+        OnnxTensor.createTensor(env,FloatBuffer.wrap(x),dims)
     private fun render(pcm:FloatArray, source:FloatArray, target:FloatArray): FloatArray {
         if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val spec=ProfileAudio.spectrum(pcm)
         val frames=(spec.size/513).toLong()
         val rng=Random(321)
         val noise=FloatArray(frames.toInt()*192) { rng.nextGaussian().toFloat() }
-        val y=model.forward(tensor(spec,1,513,frames),tensor(source,1,256,1),tensor(target,1,256,1),
-            tensor(noise,1,192,frames)).toTensor().dataAsFloatArray
+        val inputs=mapOf("spec" to tensor(spec,1,513,frames),"source" to tensor(source,1,256,1),
+            "target" to tensor(target,1,256,1),"noise" to tensor(noise,1,192,frames))
+        val y=try {
+            model.run(inputs).use { result ->
+                val buffer=(result[0] as OnnxTensor).floatBuffer
+                FloatArray(buffer.remaining()).also { buffer.get(it) }
+            }
+        } finally { inputs.values.forEach { it.close() } }
         require(y.size==frames.toInt()*256)
         return y
     }
@@ -124,5 +145,5 @@ internal class FamilyRenderer(private val ctx: Context) {
         }
         return ProfileAudio.normalize(NarratorPacing.apply(full,text,pack.style),pack.style==2)
     }
-    fun release()=model.destroy()
+    fun release()=model.close()
 }

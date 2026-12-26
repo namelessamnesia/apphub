@@ -15,7 +15,13 @@ python3 -u "$(dirname "$0")/export.py" "$src" "$out"
 if [[ "$out" == samples ]]; then exit 0; fi
 profiles="$(dirname "$0")/../nocturne-profiles"
 bash "$profiles/fetch.sh" "$tmp/ov"
-python3 -u "$profiles/export.py" "$tmp/ov" "$out"
+pip install -q onnx==1.16.1 onnxruntime==1.22.1
+python3 -u "$profiles/export.py" "$tmp/ov" "$out" --desktop
+# Reuse the newer ORT shared library bundled with sherpa-onnx.
+aar=nocturne/app/libs/ort-java.aar
+curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar -o "$aar"
+zip -qd "$aar" 'jni/*/libonnxruntime.so'
+rm "$out/profile.onnx" "$out/colour.ptl"
 cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
 if [[ "${NOCTURNE_QA_FAMILY:-0}" == 1 ]]; then
   python3 -u "$(dirname "$0")/../nocturne-qa/family.py" "$out"

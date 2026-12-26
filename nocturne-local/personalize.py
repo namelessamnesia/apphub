@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
     unsigned=Path(tmp)/'unsigned.apk'
     shutil.copyfile(args.base,unsigned)
     with zipfile.ZipFile(unsigned,'a') as z:
-        if 'assets/family.nvoice' in z.namelist() or 'assets/silero/colour.ptl' not in z.namelist():
+        if 'assets/family.nvoice' in z.namelist() or 'assets/silero/colour.onnx' not in z.namelist():
             raise ValueError("Choose a standard Nocturne build with OpenVoice support.")
         z.writestr('assets/family.nvoice',data,compress_type=zipfile.ZIP_DEFLATED)
     subprocess.run(['java','-cp',str(home/'apksig.jar'),str(home/'LocalSigner.java'),args.base,unsigned,
