@@ -5,6 +5,7 @@ from zipfile import ZipFile
 
 root=Path(sys.argv[1]).parent
 with ZipFile(root/"sherpa-onnx-1.13.8.aar") as sherpa, ZipFile(root/"ort-java.aar") as ort:
+    assert not set(x for x in sherpa.namelist() if x.endswith(".so")).intersection(ort.namelist())
     for abi in ("arm64-v8a","x86_64"):
         folder="jni/"+abi+"/"
         runtime=folder+"libonnxruntime.so"
