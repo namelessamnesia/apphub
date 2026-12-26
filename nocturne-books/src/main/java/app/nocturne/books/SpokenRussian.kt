@@ -81,7 +81,7 @@ internal object SpokenRussian {
             .replace(Regex("""(?i)\bг\.(?=\s+\d{3,4}\b)"""), "год")
             .replace(Regex("""(?i)\bстр\.(?=\s+\d)"""), "страница")
     }
-    fun parts(text:String):List<String> = Phrases.divide(clean(expandAbbreviations(text))).toList()
+    fun parts(text:String):List<String> = Phrases.divide(clean(expandAbbreviations(text.lowercase()))).toList()
     fun vocals(s:String)=s.indices.filter {s[it] in "аеёиоуыэюя"}
     fun words(text:String)=word.findAll(text).map {it.value}.distinct().filter {it.length in 2..40 && vocals(it).size in 2..10}.toList()
     fun stressed(text:String,marks:Map<String,String>)=word.replace(text){ marks[it.value] ?: it.value }

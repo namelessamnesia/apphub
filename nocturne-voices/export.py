@@ -9,6 +9,8 @@ imp = torch.package.PackageImporter(sys.argv[1])
 bundle = imp.load_pickle("tts_models", "model")
 speech = bundle.packages[0]
 model = speech.models[0].eval()
+print("TTS input schema",model.forward.schema)
+print("TTS symbols",sorted(speech.symbol_to_id))
 info = imp.import_module("tts_package.multi_acc_v3_package")
 data = dict(chars=speech.symbol_to_id, speakers=speech.speaker_to_ids[0], types=getattr(info,'TYPE2ID',{}))
 accent = speech.accentor.accentor
