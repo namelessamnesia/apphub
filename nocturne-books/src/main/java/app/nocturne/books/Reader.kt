@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.*
@@ -31,13 +32,6 @@ import app.nocturne.playback.PlaybackManager
 import app.nocturne.ui.book.AddBookmarkDialog
 import kotlinx.coroutines.*
 
-private data class PageTone(val label: String, val bg: Color, val fg: Color, val accent: Color)
-private val tones = listOf(
-    PageTone("Сцена", Ink, Cream, Lilac),
-    PageTone("Бумага", Color(0xFFF4EBD7), Color(0xFF35281D), Color(0xFF923821)),
-    PageTone("День", Color(0xFFFFFDFC), Color(0xFF272731), Color(0xFF544186)),
-    PageTone("Ночь", Color.Black, Color(0xFFE4E2DF), Color(0xFFAECCBF)),
-)
 private data class Hit(val second: Int, val title: String, val text: String)
 
 private suspend fun search(book: Book, term: String) = withContext(Dispatchers.IO) {
@@ -110,6 +104,7 @@ private fun ReaderIndex(book: Book, initial: Int, close: () -> Unit, jump: (Int)
     },confirmButton={TextButton(onClick=close){Text("Закрыть")}})
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
     val b=AppState.currentBook
@@ -123,11 +118,16 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         ThemeMode.Paper -> 1
         else -> 3
     }
-    var tone by remember { mutableIntStateOf(prefs.getInt("page_theme",defaultTone).coerceIn(tones.indices)) }
+    val editionKey="edition-${b.id}"
+    var tone by remember(b.id) { mutableIntStateOf(prefs.getInt("$editionKey-tone",prefs.getInt("page_theme",defaultTone)).coerceIn(tones.indices)) }
+    var font by remember(b.id) { mutableIntStateOf(prefs.getInt("$editionKey-font",tones[tone].font).coerceIn(families.indices)) }
+    var art by remember {mutableStateOf(prefs.getBoolean("page_art",true))}
+    var drop by remember {mutableStateOf(prefs.getBoolean("page_cap",true))}
+    var align by remember {mutableStateOf(prefs.getBoolean("page_justify",false))}
+    var marking by remember {mutableIntStateOf(-1)}
     var size by remember { mutableIntStateOf(prefs.getInt("page_font",20).coerceIn(15,34)) }
     var gap by remember { mutableIntStateOf(prefs.getInt("page_gap",155).coerceIn(120,210)) }
     var margin by remember { mutableIntStateOf(prefs.getInt("page_edge",22).coerceIn(12,46)) }
-    var serif by remember { mutableStateOf(prefs.getBoolean("page_serif",true)) }
     var awake by remember { mutableStateOf(prefs.getBoolean("page_awake",false)) }
     var chrome by rememberSaveable { mutableStateOf(true) }
     var follow by rememberSaveable { mutableStateOf(true) }
@@ -163,6 +163,12 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         }
         onPauseOrDispose {session.cancel(); ReadingDiary.flush(ctx); AppState.persist()}
     }
+    LaunchedEffect(Unit) {
+        if(!prefs.getBoolean("ink-tip",false)) {
+            Toast.makeText(ctx,"Удерживайте текст, чтобы подчеркнуть или выделить цитату",Toast.LENGTH_LONG).show()
+            prefs.edit().putBoolean("ink-tip",true).apply()
+        }
+    }
     BackHandler(!chrome) {chrome=true}
     var request by remember { mutableIntStateOf(0) }
     fun jump(sec: Int) {
@@ -170,8 +176,29 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         PlaybackManager.seekToSec(sec)
         request++
     }
-    val touch=if(tone==0) Sun else t.accent
+    fun displayText(i:Int,raw:String):String {
+        val clean=if(i==0) raw.removePrefix(chapter.title.trimEnd('.',' ')+".\u2029") else raw
+        return clean.replace("\u2029","\n")
+    }
+    fun keyFor(i:Int) = "ink-${b.id}-${chapter.uri.substringBefore('?').substringAfterLast('/')}-$i"
+    if(marking>=0 && marking in clock.lengths.indices && lines?.getOrNull(marking)!=null) {
+        MarkDialog(prefs,keyFor(marking),b,start+clock.starts[marking],displayText(marking,lines!![marking])) {marking=-1}
+    }
+    val light=t.bg.luminance()>.4f
+    val barWindow=(ctx as? android.app.Activity)?.window
+    DisposableEffect(light) {
+        val controller=barWindow?.let {androidx.core.view.WindowCompat.getInsetsController(it,view)}
+        val before=controller?.isAppearanceLightStatusBars ?: false
+        val nav=controller?.isAppearanceLightNavigationBars ?: false
+        controller?.isAppearanceLightStatusBars=light
+        controller?.isAppearanceLightNavigationBars=light
+        onDispose {
+            controller?.isAppearanceLightStatusBars=before
+            controller?.isAppearanceLightNavigationBars=nav
+        }
+    }
     Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding(),contentAlignment=Alignment.TopCenter) {
+        PageBackground(t)
         Column(Modifier.widthIn(max=760.dp).fillMaxSize()) {
             if(chrome) Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=onBack){InkIcon(Icons.AutoMirrored.Outlined.ArrowBack,"Назад",tint=t.fg)}
@@ -221,26 +248,26 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                 LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth(),
                     contentPadding=PaddingValues(horizontal=margin.dp,vertical=14.dp)) {
                     item {
-                        Column(Modifier.fillMaxWidth().clickable {chrome=!chrome}) {
-                            if(tone==0 && theatre) MaskPair(Modifier.width(80.dp).height(54.dp))
-                            Text("ГЛАВА ${index+1}  /  ${b.chapters.size}",color=touch,letterSpacing=1.6.sp,
-                                style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(top=12.dp))
-                            Text(chapter.title,color=t.accent,style=MaterialTheme.typography.headlineMedium,
-                                modifier=Modifier.padding(top=5.dp,bottom=16.dp))
+                        Box(Modifier.fillMaxWidth().clickable {chrome=!chrome}) {
+                            ChapterHeading(t,b,index,art)
                         }
                     }
                     itemsIndexed(rows) { i, raw ->
-                        val display=if(i==0) raw.removePrefix(chapter.title.trimEnd('.',' ')+".\u2029") else raw
-                        val lit=i==active && (playing || chrome)
-                        Text(display.replace("\u2029","\n"),color=t.fg,
-                            fontFamily=if(serif) FontFamily.Serif else FontFamily.SansSerif,
+                        val display=displayText(i,raw)
+                        val lit=i==active && playing
+                        val mark=annotation(prefs,keyFor(i))
+                        Text(printText(display,mark,t,drop && i==0,size),color=t.fg,
+                            fontFamily=families[font],textAlign=if(align || tone==2)TextAlign.Justify else TextAlign.Start,
                             fontSize=size.sp,lineHeight=(size*gap/100f).sp,
                             modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clip(RoundedCornerShape(9.dp))
                                 .background(if(lit) t.accent.copy(alpha=.17f) else Color.Transparent)
-                                .clickable {
+                                .combinedClickable(onLongClickLabel="Выделить цитату",onLongClick={
+                                    if(playing) PlaybackManager.pause()
+                                    marking=i
+                                },onClick={
                                     if (!chrome || (i==active && !playing)) chrome=!chrome
                                     else jump(start+clock.starts[i])
-                                }.padding(horizontal=6.dp,vertical=4.dp))
+                                }).padding(horizontal=6.dp,vertical=4.dp))
                     }
                     item {
                         Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -290,27 +317,35 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         1 -> {
             fun save() {
                 prefs.edit().putInt("page_theme",tone).putInt("page_font",size).putInt("page_gap",gap)
-                    .putInt("page_edge",margin).putBoolean("page_serif",serif).putBoolean("page_awake",awake).apply()
+                    .putInt("page_edge",margin).putInt("$editionKey-tone",tone).putInt("$editionKey-font",font)
+                    .putBoolean("page_art",art).putBoolean("page_cap",drop).putBoolean("page_justify",align).putBoolean("page_awake",awake).apply()
                 dialog=0
             }
             AlertDialog(onDismissRequest={save()},title={Text("Оформление")},text={
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Тихо шёл дождь.",fontFamily=if(serif)FontFamily.Serif else FontFamily.SansSerif,
+                    Text("Тихо шёл дождь.",fontFamily=families[font],
                         color=t.fg,fontSize=size.sp,lineHeight=(size*gap/100f).sp,
                         modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(t.bg).padding(horizontal=margin.dp,vertical=15.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                        tones.forEachIndexed {i,x-> FilterChip(i==tone,{tone=i},{Text(x.label)})}
-                    }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Шрифт с засечками",Modifier.weight(1f))
-                        Switch(serif,{serif=it})
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    EditionPicker(tone,font,{tone=it;font=tones[it].font},{font=it})
                     Text("Размер  ·  $size")
                     Slider(size.toFloat(),{size=it.toInt()},valueRange=15f..34f)
                     Text("Межстрочный интервал  ·  $gap%")
                     Slider(gap.toFloat(),{gap=it.toInt()},valueRange=120f..210f)
                     Text("Поля  ·  $margin")
                     Slider(margin.toFloat(),{margin=it.toInt()},valueRange=12f..46f)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Буквица",Modifier.weight(1f))
+                        Switch(drop,{drop=it})
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Иллюстрации",Modifier.weight(1f))
+                        Switch(art,{art=it})
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("По ширине",Modifier.weight(1f))
+                        Switch(align,{align=it})
+                    }
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Не гасить экран",Modifier.weight(1f))
                         Switch(awake,{awake=it})

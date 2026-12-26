@@ -9,3 +9,4 @@ if [ -f nocturne-books/integration.patch ]; then
   cp -R nocturne-books/src/. nocturne/app/src/
 fi
 bash nocturne-books/voices.sh nocturne
+bash nocturne-books/fonts.sh nocturne

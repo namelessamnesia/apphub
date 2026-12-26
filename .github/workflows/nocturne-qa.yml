@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nocturne-reader-test-${{ github.ref }}
+  group: nocturne-reader-test-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   device:
@@ -34,7 +34,9 @@ jobs:
           cd nocturne
           gradle --no-daemon --console=plain -PbookEmulator assembleDebug assembleDebugAndroidTest
       - name: Allow runner to use hardware acceleration
-        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+        run: |
+          if ! command -v setfacl; then sudo apt-get install -y acl; fi
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

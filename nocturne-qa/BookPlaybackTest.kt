@@ -57,7 +57,7 @@ class BookPlaybackTest {
     }
 
     @Test fun readAndListen() {
-        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).apply()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
         // Fixture preferences are isolated to the CI emulator.
         ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("rail-3",true).apply()
         val demo=File(ctx.cacheDir,"Лунный сад.fb2")
@@ -81,6 +81,15 @@ class BookPlaybackTest {
             shot("01-home")
             click("Читать")
             shot("02-reader")
+            click("Аа")
+            shot("12-type")
+            click("Роман")
+            click("Готово")
+            shot("13-novel")
+            click("Аа")
+            click("Газета")
+            click("Готово")
+            shot("14-paper")
             click("Голос",true)
             shot("03-voices")
             click("Отмена")
