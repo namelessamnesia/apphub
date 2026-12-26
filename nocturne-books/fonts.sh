@@ -5,8 +5,15 @@ cd "$1"
 src=https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl
 mkdir -p app/src/main/res/font app/src/main/assets/licenses
 copy_font() {
-    curl -fgsSL --retry 3 --connect-timeout 20 --max-time 120 "$src/$1" -o "$2"
-    test "$(git hash-object "$2")" = "$3"
+    local alt=https://cdn.jsdelivr.net/gh/google/fonts@d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl
+    echo "Preparing $1"
+    for url in "$src/$1" "$alt/$1" "https://api.github.com/repos/google/fonts/git/blobs/$3"; do
+        if curl -fgsSL --retry 2 --connect-timeout 15 --max-time 60 -H 'Accept: application/vnd.github.raw+json' "$url" -o "$2" && [ "$(git hash-object "$2")" = "$3" ]; then
+            return 0
+        fi
+    done
+    echo "Could not verify $1" >&2
+    return 1
 }
 copy_font 'literata/Literata%5Bopsz%2Cwght%5D.ttf' app/src/main/res/font/literata.ttf 0a81b4984a4a4eb101e0ddc28babc85bb137efef
 copy_font 'literata/OFL.txt' app/src/main/assets/licenses/literata.txt 9d3b4e3b1e9068fbda799f57833ff831d05cc271

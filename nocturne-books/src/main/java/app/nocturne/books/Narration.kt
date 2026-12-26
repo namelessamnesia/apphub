@@ -103,12 +103,14 @@ internal class Chapters {
     private var count = 0
     private var part = 1
     private var total = 0
+    private var introduction=Dialogue.N
     private var pendingHeading = false
     private val pending = StringBuilder()
     fun begin(label: String) {
         flush()
         finish()
         heading = Phrases.clean(label).take(180)
+        introduction=Dialogue.N
         pendingHeading = heading.isNotBlank()
         part = 1
     }
@@ -121,7 +123,8 @@ internal class Chapters {
             if (!s.equals(heading, ignoreCase = true)) append(heading.trimEnd('.', ' ') + ".")
             pendingHeading = false
         }
-        val parts=Dialogue.split(s)
+        val parts=Dialogue.split(s,introduction)
+        introduction=Attribution.lead(s)
         if (parts.size==1 && parts.first().role==Dialogue.N) {
             append(s)
         } else {

@@ -15,6 +15,21 @@ class DialoguesTest {
         assertEquals("n",roles("— Кто это?"))
         assertEquals("n",roles("— Я ответа не знаю, — послышалось из темноты."))
     }
+    @Test fun nearbyEvidence() {
+        assertEquals("f",roles("— Я ещё не успела."))
+        assertEquals("m",roles("– Я не мог уснуть."))
+        assertEquals("fn",roles("— Забудь, — произнесла она."))
+        assertEquals("mn",roles("— Согласен, — говорит он."))
+        assertEquals("n",roles("— Она обещала."))
+        assertEquals("n",roles("— Ты сказал правду?"))
+        assertEquals("n",roles("Мастерская «Я вернулась»"))
+        assertEquals("n",roles("— Я не знаю."))
+        val ch=Chapters()
+        ch.paragraph("Девушка тихо ответила:")
+        ch.paragraph("— До завтра!")
+        ch.paragraph("— Пока.")
+        assertEquals("nfn",ch.book("Бухта","","").sections.single().roles)
+    }
     @Test fun acrossPhraseBoundaries() {
         val ch=Chapters()
         ch.begin("Вечер")

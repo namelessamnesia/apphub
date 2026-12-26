@@ -20,12 +20,7 @@ ls -lh "$tmp/$model"
 for name in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx voice.bin unicode_indexer.bin tts.json; do
   cp "$tmp/$model/$name" "$dir/"
 done
-if grep -q 'Attachment A' "$tmp/$model/LICENSE" 2>/dev/null; then
-  cp "$tmp/$model/LICENSE" "$dir/LICENSE.txt"
-else
-  get https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/main/LICENSE "$dir/LICENSE.txt"
-fi
-grep -q 'Attachment A' "$dir/LICENSE.txt"
+# Pinned verbatim notices from the verified build. Keep both model and engine licenses.
+grep -q "Attachment A" "$dir/LICENSE.txt"
+test -s "$dir/SHERPA.txt" && test -s "$dir/ORT.txt"
 cp "$tmp/$model/LICENSE" "$dir/MODEL-CODE.txt"
-get https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE "$dir/SHERPA.txt"
-get https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE "$dir/ORT.txt"

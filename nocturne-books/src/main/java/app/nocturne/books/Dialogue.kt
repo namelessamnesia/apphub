@@ -7,26 +7,23 @@ internal object Dialogue {
     const val M='m'
     const val F='f'
     data class Part(val text:String,val role:Char=N)
-    private val verb=Regex("""\b(сказал|рассказал|спросил|ответил|произн[её]с|прошептал|шепнул|воскликнул|продолжил|заметил|добавил|проговорил|выдохнул|подумал|возразил|закричал|крикнул|пробормотал|буркнул|промолвил|повторил|подтвердил|вздохнул|рассмеялся|рассмеялась|отозвался|отозвалась|улыбнулся|улыбнулась|согласился|согласилась|перебил|объяснил|уточнил|поинтересовался|поинтересовалась|напомнил|удивился|удивилась|позвал|прочитал|вымолвил|предложил|попросил|прошепнул|приказал|отметил|признался|призналась|поздоровался|поздоровалась|подхватил|догадался|догадалась|проворчал)(а?)\b""",RegexOption.IGNORE_CASE)
     private val separator=Regex("""\s+[—–-]\s+""")
     private val quotes=Regex("""[«„“"]([^»“”"]+)[»“”"]""")
-    private fun who(s:String):Char {
-        val matches=verb.findAll(s).map {
-            val form=it.value.lowercase()
-            if(form.endsWith("а") || form.endsWith("лась")) F else M
-        }.distinct().take(2).toList()
-        return matches.singleOrNull() ?: N
-    }
-    fun split(s:String):List<Part> {
+    private fun who(s:String)=Attribution.author(s)
+    fun split(s:String,lead:Char=N):List<Part> {
         fun normal()=listOf(Part(s))
+        fun self(text:String): Char {
+            val own=Attribution.self(text)
+            return if(own==N) lead else if(lead==N || lead==own) own else N
+        }
         if(s.isBlank()) return emptyList()
         if(s.first() in "—–-") {
-            val first=separator.find(s) ?: return normal()
+            val first=separator.find(s) ?: return listOf(Part(s,self(s)))
             val again=separator.find(s,first.range.last+1)
             val attribution=s.substring(first.range.last+1,again?.range?.first ?: s.length)
                 .take(88).substringBefore(".").substringBefore(";")
             val role=who(attribution)
-            if(role==N)return normal()
+            if(role==N) return if(again==null && s[first.range.first-1] !in ",.?!…") listOf(Part(s,self(s))) else normal()
             return buildList {
                 add(Part(s.take(first.range.first),role))
                 add(Part(s.substring(first.range.first,again?.range?.first ?: s.length).trim()))
@@ -34,15 +31,21 @@ internal object Dialogue {
             }
         }
         val quote=quotes.find(s) ?: return normal()
-        val lead=s.take(quote.range.first).trim()
+        val intro=s.take(quote.range.first).trim()
         val tail=s.substring(quote.range.last+1).trim()
-        val before=if(lead.endsWith(':')) who(lead.takeLast(90).substringAfterLast('.')) else N
+        val before=Attribution.lead(intro)
         val after=if(tail.trimStart(' ', ',', '.', '!', '?').firstOrNull() in listOf('—','–','-'))
             who(tail.trimStart('.',',',' ').take(90).substringBefore('.')) else N
-        val role=when {before==N->after;after==N || before==after->before;else->N}
+        val role=when {
+            before!=N && after!=N && before!=after->N
+            before!=N->before
+            after!=N->after
+            intro.isEmpty() && !tail.any {it.isLetterOrDigit()}->self(quote.groupValues[1])
+            else->N
+        }
         if(role==N)return normal()
         return buildList {
-            if(lead.isNotBlank()) add(Part(lead))
+            if(intro.isNotBlank()) add(Part(intro))
             if(tail.any {it.isLetterOrDigit()}) {
                 add(Part(quote.value,role));add(Part(tail))
             } else add(Part(quote.value+tail,role))
