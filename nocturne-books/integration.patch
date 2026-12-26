@@ -16,7 +16,7 @@
 -### Обновление поверх старой версии, виджеты (эта сборка)
 +### Библиотека, страницы и голоса
 +- Импорт FB2, FB2.ZIP, EPUB, TXT, Markdown, HTML, DOCX, ODT и PDF с текстом. Индекс глав, поиск, цитаты, закладки и подсветка.
-+- Встроены 10 русскоязычных синтетических голосов Supertonic 3. В настройках можно назначать голоса героям прямой речи по словам автора. Обработка на устройстве.
++- Встроены 10 русскоязычных синтетических голосов Supertonic 3. В настройках можно назначать голоса героям прямой речи по словам автора. Обработка на устройстве. Удержание фрагмента при включённых ролях позволяет исправить голос.
 +- Тема «Маскарад», три компоновки плеера и переход к тексту, календарь с обложками. Семнадцать вариантов вёрстки, включая шесть классических. Импорт своего шрифта и изображения.
 +- Сборка на ветке nocturne-books с проверкой импорта, разметки ролей и воспроизведения. Первоначальная версия ниже.
 +
@@ -28,7 +28,7 @@
  - Подпись release-версии через GitHub Secrets (упомянуто в README).
 -- Дальше дописывай сюда.
 +- Проверить энергопотребление и длительное прослушивание с выключенным экраном на физических телефонах.
-+- Ручная корректировка ролей в диалогах и сохранение исходных внутритекстовых иллюстраций.
++- Отдельные голоса нескольких персонажей и сохранение исходных внутритекстовых иллюстраций.
  
  ## Как вести этот файл
 --- a/app/build.gradle.kts
@@ -1067,6 +1067,16 @@
 +                listOf(ThemeMode.Paper to "Бумага", ThemeMode.Dark to "Тёмная", ThemeMode.Light to "Светлая", ThemeMode.System to "Системная").forEach { (m, l) ->
                      val sel = AppState.themeMode == m
                      Text(
+@@ -307,6 +319,7 @@
+ 
+         Group("О приложении") {
+-            Text("Nocturne 0.12.1", style = MaterialTheme.typography.bodyMedium)
+-            Text("Планы: база Room для очень больших библиотек, Android Auto.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++            val version=remember { ctx.packageManager.getPackageInfo(ctx.packageName,0).versionName.orEmpty() }
++            Text("Nocturne $version", style = MaterialTheme.typography.bodyMedium)
++            Text("Электронные и аудиокниги · 10 голосов Supertonic 3 на устройстве", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+         }
+     }
 --- a/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt
 +++ b/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt
 @@ -1,4 +1,5 @@

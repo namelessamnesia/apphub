@@ -108,6 +108,18 @@ class BookPlaybackTest {
             assertEquals(Casting(true,3,5),Speech.casting(ctx))
             assertTrue(book.chapters[0].uri.contains("fnfm"))
 
+            // The reader should let a user fix a missed cue without changing text or books.
+            val paragraph=device.wait(Until.findObject(By.textContains("пристани")),7000)
+            checkNotNull(paragraph) {"Cannot find opening paragraph"}
+            paragraph.longClick()
+            check(device.wait(Until.hasObject(By.text("Пометка на полях")),7000))
+            shot("edit-role")
+            click("Она")
+            a.onActivity {
+                val edited=AppState.currentBook!!.chapters.first()
+                assertEquals("f",Uri.parse(edited.uri).getQueryParameter("o"))
+                assertEquals(book.chapters[0].durationSec,edited.durationSec)
+            }
             click("Озвучить",true)
             assertTrue("No speech from Media3",playing())
             SystemClock.sleep(1500)

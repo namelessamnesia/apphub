@@ -61,3 +61,23 @@ data class Casting(val enabled:Boolean=false,val female:Int=1,val male:Int=5) {
         else->narrator
     }
 }
+
+/** Sparse per-phrase corrections live in the chapter URI and follow the book
+ * through backup and chapter reordering. A dash restores the imported cue. */
+internal object RoleEdits {
+    private fun edits(uri:String) = uri.substringAfter("&o=","").substringBefore('&')
+    fun assigned(uri:String,index:Int) = edits(uri).getOrNull(index) ?: '-'
+    fun resolve(auto:Char?,manual:Char?) = when(manual) {
+        Dialogue.F,Dialogue.M,Dialogue.N -> manual
+        else -> auto
+    }
+    fun set(uri:String,index:Int,role:Char):String {
+        val n=ReadingClock.read(uri).lengths.size
+        require(index in 0 until n && role in "fmn-")
+        val chars=edits(uri).take(n).padEnd(n,'-').toCharArray()
+        chars[index]=role
+        val value=String(chars).trimEnd('-')
+        val base=uri.substringBefore("&o=")
+        return if(value.isEmpty()) base else "$base&o=$value"
+    }
+}

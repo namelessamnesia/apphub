@@ -172,7 +172,8 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         }
     }
     fun body(sample:String) = fileFont?.takeIf {own} ?: face(font,sample)
-    val lines by produceState<List<String>?>(null,chapter.uri) {
+    val chapterKey=chapter.uri.substringBefore("&o=")
+    val lines by produceState<List<String>?>(null,chapterKey) {
         value=null
         value=withContext(Dispatchers.IO) {
             runCatching { SpeechFiles.read(ctx.filesDir,b.id,Uri.parse(chapter.uri).lastPathSegment!!.toInt()) }
@@ -249,7 +250,7 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                     if (rows==null) CircularProgressIndicator(color=t.accent)
                     else Text("Текст недоступен. Откройте исходный файл ещё раз.",color=t.fg)
                 }
-            } else key(chapter.uri) {
+            } else key(chapterKey) {
                 val blocks=remember(rows) {printRanges(rows,Uri.parse(chapter.uri).getQueryParameter("j").orEmpty())}
                 val currentBlock=blocks.indexOfFirst {active in it}.coerceAtLeast(0)
                 val list=rememberLazyListState(if(currentBlock==0) 0 else currentBlock+1)

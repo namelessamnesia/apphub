@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.nocturne.playback.PlaybackManager
 import app.nocturne.R
 import app.nocturne.data.Book
 import app.nocturne.data.AppState
@@ -231,6 +232,35 @@ internal fun MarkDialog(prefs: SharedPreferences,key:String,book:Book,second:Int
                         .clickable {colour=i},contentAlignment=Alignment.Center) {
                         if(i==0) Text("А",textDecoration=TextDecoration.Underline,color=m.onSurface)
                         else if(colour==i) Text("✓",color=Ink)
+                    }
+                }
+            }
+            if(prefs.getBoolean("roles",false)) {
+                val chapter=book.chapterIndexAt(second)
+                val c=book.chapters[chapter]
+                val idx=ReadingClock.read(c.uri).part(second-book.chapterStart(chapter))
+                val manual=RoleEdits.assigned(c.uri,idx)
+                val auto=android.net.Uri.parse(c.uri).getQueryParameter("r")?.getOrNull(idx)
+                val voice=Speech.casting(AppState.appCtx).voice(RoleEdits.resolve(auto,manual),book.voice)
+                HorizontalDivider(modifier=Modifier.padding(vertical=12.dp))
+                Text("Голос фрагмента · "+Voices.get(voice).name,style=MaterialTheme.typography.titleMedium)
+                Text("Нажмите, чтобы сразу сменить роль. «Авто» вернёт исходный выбор.",
+                    style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=4.dp))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    for((keyCode,label) in listOf('-' to "Авто",'n' to "Автор",'f' to "Она",'m' to "Он")) {
+                        Text(label,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,
+                            color=if(manual==keyCode)m.onPrimary else m.onSurface,
+                            modifier=Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(if(manual==keyCode)m.primary else m.surface)
+                                .clickable {
+                                    val fresh=AppState.book(book.id) ?: return@clickable
+                                    val chapters=fresh.chapters.toMutableList()
+                                    chapters[chapter]=c.copy(uri=RoleEdits.set(c.uri,idx,keyCode))
+                                    PlaybackManager.invalidate(book.id)
+                                    AppState.update(fresh.copy(chapters=chapters,positionSec=second))
+                                    AppState.persistAll()
+                                    done()
+                                }.padding(vertical=13.dp))
                     }
                 }
             }

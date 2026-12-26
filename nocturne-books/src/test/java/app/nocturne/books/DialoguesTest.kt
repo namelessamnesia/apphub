@@ -55,6 +55,15 @@ class DialoguesTest {
         assertEquals(listOf(0..2,3..4),printRanges(s.lines,s.joins))
         assertEquals(5,printRanges(s.lines,"").size)
     }
+    @Test fun correctionsAreReversibleAndKeepTheClock() {
+        val uri=ReadingClock(intArrayOf(2,9,5)).uri(24,1)+"&r=nnf&j=010"
+        val changed=RoleEdits.set(RoleEdits.set(uri,2,'n'),1,'m')
+        assertEquals('m',RoleEdits.resolve('n',RoleEdits.assigned(changed,1)))
+        assertEquals('n',RoleEdits.resolve('f',RoleEdits.assigned(changed,2)))
+        assertEquals(16,ReadingClock.read(changed).duration)
+        assertEquals(uri,RoleEdits.set(RoleEdits.set(changed,2,'-'),1,'-'))
+        assertEquals('f',RoleEdits.resolve('f',null))
+    }
     @Test fun preserveParagraphBreaks() {
         val ch=Chapters()
         ch.begin("День");ch.paragraph("Город проснулся.");ch.paragraph("Трамваи зазвенели.")

@@ -96,9 +96,10 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val narrator = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
         val cast=Speech.casting(app)
         val roles=uri.getQueryParameter("r").orEmpty()
+        val edits=uri.getQueryParameter("o").orEmpty()
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
-            val voice=cast.voice(roles.getOrNull(part),narrator)
+            val voice=cast.voice(RoleEdits.resolve(roles.getOrNull(part),edits.getOrNull(part)),narrator)
             val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav")
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }
