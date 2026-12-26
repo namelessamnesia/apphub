@@ -168,6 +168,22 @@ class BookPlaybackTest {
             check(device.wait(Until.hasObject(By.textContains("Закладки 0")),5000))
             shot("youtube")
             click("Закрыть полку",true)
+            click("Яндекс Книги")
+            check(device.wait(Until.hasObject(By.text("Каталог аудиокниг")),5000))
+            val bookLink=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
+            checkNotNull(bookLink).text="https://books.yandex.ru/audio/Hql1b1gd?utm=example"
+            click("Сохранить")
+            check(device.wait(Until.hasObject(By.text("Аудиокнига · Hql1b1gd")),5000))
+            click("Название и заметка",true)
+            val fields=device.wait(Until.findObjects(By.clazz("android.widget.EditText")),5000)
+            fields[0].text="Полка. О главных книгах русской литературы"
+            fields[1].text="Том 1 · 18:45"
+            click("Готово")
+            click("Закрыть Яндекс Книги",true)
+            click("Яндекс Книги")
+            check(device.wait(Until.hasObject(By.text("Том 1 · 18:45")),5000))
+            shot("yandex")
+            click("Закрыть Яндекс Книги",true)
             click("Статистика")
             shot("10-calendar")
             click("Настройки")

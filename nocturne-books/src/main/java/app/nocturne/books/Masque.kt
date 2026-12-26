@@ -69,6 +69,8 @@ private val marks = mapOf(
     "BookmarkBorder" to Print("M4 2L20 1 19 23 12 17 5 22Z","M7 6L16 5M8 9Q12 13 16 9",Sun),
     "Bookmarks" to Print("M6 4L7 1 22 2 21 19 17 16 17 5ZM2 5L16 6 15 23 9 18 3 22Z","M6 10L13 9M6 13L10 12"),
     "Bedtime" to Print("M16 1C-5 3 0 27 16 22L23 16Q7 19 16 1ZM19 3L20 7 23 8 20 9 18 13 17 9 14 8 17 7Z","M6 11Q8 14 10 11M9 17L12 16",Sun),
+    "SmartDisplay" to Print("M1 4L22 3 23 19 2 21Z","M9 8L16 12 9 16Z",Flame),
+    "DeleteOutline" to Print("M2 4L8 4 9 2 15 1 16 4 22 4 22 7 2 8ZM5 9L20 8 18 22 7 23Z","M10 12L11 19M15 12L14 19",Lilac),
     "PlayArrow" to Print("M4 1L23 12 5 23Z","M8 7L15 11",Flame),
     "Pause" to Print("M4 3L10 2 9 22 3 21ZM14 2L21 3 20 22 14 21Z","",Flame),
     "SkipPrevious" to Print("M2 4H6V21H2ZM21 2L7 12 21 22Z","",Sun),

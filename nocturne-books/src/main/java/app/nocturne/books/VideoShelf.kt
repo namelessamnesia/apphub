@@ -43,12 +43,14 @@ private data class Episode(val id:String,val title:String,val second:Int=0,val d
 /** A local shelf of pointers. Never store the watch URL, share parameters or stream data. */
 object VideoShelf {
     private var request by mutableStateOf<String?>(null)
-    fun show(shared:String="") { request=shared.take(4096) }
+    fun close() { request=null }
+    fun show(shared:String="") { YandexShelf.close(); request=shared.take(4096) }
     fun share(i: Intent?) {
         if(i?.action!=Intent.ACTION_SEND || i.type!="text/plain")return
         val text=i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.take(4096)?.toString().orEmpty()
         i.action=null
-        show(text)
+        val book=YandexLink.parse(text)
+        if(book!=null) YandexShelf.show(book.url) else show(VideoLink.parse(text)?.watch().orEmpty())
     }
     private fun load(ctx:Context):List<Episode> {
         val array=runCatching {JSONArray(ctx.getSharedPreferences("yt-shelf",0).getString("books","[]"))}.getOrNull()?:return emptyList()
@@ -163,7 +165,7 @@ private fun openInYoutube(ctx:Context,url:String) {
     val save by rememberUpdatedState(update)
     var view by remember {mutableStateOf<WebView?>(null)}
     var active by remember {mutableStateOf(false)}
-    var failed by remember {mutableStateOf(false)}
+    var errorCode by remember { mutableIntStateOf(0) }
     var ready by remember {mutableStateOf(false)}
     var stamp by rememberSaveable {mutableStateOf("")}
     LifecycleResumeEffect(Unit) {
@@ -175,6 +177,12 @@ private fun openInYoutube(ctx:Context,url:String) {
             ready=false
         }
     }
+    LaunchedEffect(view,active,ready) {
+        val current=view?:return@LaunchedEffect
+        if(!active || ready)return@LaunchedEffect
+        delay(20000)
+        if(current===view && active && !ready && errorCode==0)errorCode=-1
+    }
     LaunchedEffect(view,active) {
         val current=view?:return@LaunchedEffect
         if(!active)return@LaunchedEffect
@@ -183,7 +191,7 @@ private fun openInYoutube(ctx:Context,url:String) {
             current.evaluateJavascript("window.statusBook ? statusBook() : null") { raw->
                 if(current!==view || !active) return@evaluateJavascript
                 val js=runCatching {JSONArray(raw)}.getOrNull() ?: return@evaluateJavascript
-                if(js.optInt(0)<0) {failed=true;return@evaluateJavascript}
+                if(js.optInt(0)<0) {errorCode=-js.optInt(0);ready=false;return@evaluateJavascript}
                 val state=js.optInt(0)
                 if(state==0)return@evaluateJavascript
                 ready=true
@@ -196,7 +204,7 @@ private fun openInYoutube(ctx:Context,url:String) {
         }
     }
     // Never pass user-provided HTML or a Java/Kotlin bridge into the iframe.
-    if(active && !failed) {
+    if(active && errorCode==0) {
         AndroidView(factory={ context->
             val origin="https://${context.packageName}"
             WebView(context).apply {
@@ -220,7 +228,8 @@ private fun openInYoutube(ctx:Context,url:String) {
                     function onYouTubeIframeAPIReady(){
                       p=new YT.Player('player',{width:'100%',height:'100%',videoId:'${item.id}',
                         playerVars:{playsinline:1,controls:1,autoplay:0,start:${item.second},origin:'$origin'},
-                        events:{onReady:()=>signal=1,onError:()=>signal=-1,onStateChange:e=>{if(e.data===1)signal=2;}}});
+                        events:{onReady:()=>{if(signal===0)signal=1;},onError:e=>signal=-Math.abs(Number(e.data)||1),
+                          onStateChange:e=>{if(e.data===1 && signal>=0)signal=2;}}});
                     }
                     function statusBook(){
                       if(signal<=0)return [signal];
@@ -236,8 +245,17 @@ private fun openInYoutube(ctx:Context,url:String) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=12.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text(item.title,style=MaterialTheme.typography.titleLarge,maxLines=3,overflow=TextOverflow.Ellipsis)
-        Text(if(failed)"Встраивание недоступно. Откройте запись в YouTube."
-            else "Место · ${videoTime(item.second)}  /  "+(if(item.duration>0)videoTime(item.duration) else "—"),
+        if(errorCode!=0) {
+            Text(when(errorCode){
+                -1 -> "Плеер не загрузился. Проверьте сеть или откройте ссылку в YouTube."
+                100 -> "Встраивание недоступно. Проверьте, доступна ли запись в YouTube."
+                101,150 -> "Встраивание недоступно. Автор разрешил просмотр только на YouTube."
+                153 -> "Встраивание недоступно. YouTube не распознал приложение. Откройте ссылку в YouTube."
+                else -> "Встраивание недоступно. Код YouTube · $errorCode"
+            },color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick={ready=false;errorCode=0}){Text("Повторить")}
+        }
+        Text("Место · ${videoTime(item.second)}  /  "+(if(item.duration>0)videoTime(item.duration) else "—"),
             style=MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
             Button(onClick={save(item.copy(marks=(item.marks+item.second).distinct().sorted()))},
@@ -248,7 +266,7 @@ private fun openInYoutube(ctx:Context,url:String) {
             style=MaterialTheme.typography.bodySmall)
         fun seek(second:Int) {
             save(item.copy(second=second))
-            if(ready) view?.evaluateJavascript("p.seekTo($second,true)",null)
+            if(ready) view?.evaluateJavascript("if(window.p&&p.seekTo)p.seekTo($second,true)",null)
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
             OutlinedTextField(stamp,{stamp=it.take(10)},label={Text("Место · ч:мм:сс")},singleLine=true,modifier=Modifier.weight(1f))
