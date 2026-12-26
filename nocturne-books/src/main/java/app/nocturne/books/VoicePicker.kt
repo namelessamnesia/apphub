@@ -30,7 +30,7 @@ import kotlinx.coroutines.*
 fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
     val ctx = LocalContext.current
     val license = remember {
-        listOf("LICENSE", "MODEL-CODE", "SHERPA", "ORT").joinToString("\n\n") {
+        listOf("SILERO", "LICENSE", "MODEL-CODE", "SHERPA", "ORT", "PYTORCH").joinToString("\n\n") {
             runCatching { ctx.assets.open("speech/$it.txt").bufferedReader().use { r -> r.readText() } }.getOrDefault("")
         }
     }
@@ -39,7 +39,10 @@ fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max=390.dp).verticalScroll(rememberScrollState())) {
                 if (theatre) MaskPair(Modifier.fillMaxWidth().height(80.dp))
-                Text("Десять голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
+                Text("Пятнадцать голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
+                Spacer(Modifier.height(12.dp))
+                Text("Пять голосов Silero v5.6 RU от Silero Team доступны для некоммерческого использования по CC BY-NC-SA 4.0. Модель преобразована для PyTorch Lite. Исходник и условия — github.com/snakers4/silero-models.",
+                    style=MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 Text("Модель Supertonic 3 от Supertone Inc. • версия INT8 от k2-fsa, движок sherpa-onnx. Для использования модели нужно соблюдать лицензию OpenRAIL-M, включая пункт 5 и ограничения приложения A.",
                     style=MaterialTheme.typography.bodyMedium)
@@ -81,7 +84,7 @@ private class Preview(private val ctx: Context) {
         pausedId=null
         if (id!=null && AppState.currentBookId==id) PlaybackManager.open(id, AppState.book(id)?.positionSec)
     }
-    fun play(scope: CoroutineScope, voice: Int) {
+    fun play(scope: CoroutineScope, voice: Int, sample: String) {
         if (busy==voice || sound==voice) { stop(); return }
         stop()
         if (AppState.playing || AppState.speechBusy) {
@@ -91,7 +94,7 @@ private class Preview(private val ctx: Context) {
         busy=voice
         task=scope.launch {
             try {
-                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,Speech.SAMPLE) }
+                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample) }
                 ensureActive()
                 val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
                 file=tmp
@@ -129,7 +132,7 @@ fun NarratorSettings() {
         Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
             Text("Голоса и роли",style=MaterialTheme.typography.titleMedium)
             Text(if(cast.enabled) listOf(narration.name,Voices.get(cast.female).name,Voices.get(cast.male).name).joinToString(" · ")
-                else "Читает "+narration.name+"  ·  10 голосов",style=MaterialTheme.typography.bodySmall)
+                else "Читает "+narration.name+"  ·  15 голосов",style=MaterialTheme.typography.bodySmall)
         }
         Text("Выбрать",color=MaterialTheme.colorScheme.primary)
     }
@@ -154,6 +157,18 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
         return
     }
     val m=MaterialTheme.colorScheme
+    var model by remember {mutableIntStateOf(if(chosen>=10)1 else 0)}
+    var useBook by remember {mutableStateOf(false)}
+    val passage by produceState<String?>(null,book?.id) {
+        if(book!=null && book.isText) value=withContext(Dispatchers.IO) {
+            runCatching {
+                val i=book.chapterIndexAt(book.positionSec)
+                val c=book.chapters[i]
+                val row=ReadingClock.read(c.uri).part(book.positionSec-book.chapterStart(i))
+                SpeechFiles.read(ctx.filesDir,book.id,android.net.Uri.parse(c.uri).lastPathSegment!!.toInt())[row]
+            }.getOrNull()
+        }
+    }
     val selectedId=when(role){1->cast.female;2->cast.male;else->chosen}
     fun choose(id:Int) {
         if (preview.sound!=id) preview.stop()
@@ -161,6 +176,8 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest={ cancel() },
+        modifier=Modifier.fillMaxWidth().widthIn(max=500.dp),
+        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
         title={ Text("Кто читает?") },
         text={
             Column {
@@ -174,7 +191,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             val id=when(i){1->cast.female;2->cast.male;else->chosen}
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                 .background(if(role==i)m.primaryContainer else m.surface)
-                                .clickable {preview.stop();role=i}.padding(vertical=7.dp),
+                                .clickable {preview.stop();role=i;model=if(id>=10)1 else 0}.padding(vertical=7.dp),
                                 horizontalAlignment=Alignment.CenterHorizontally) {
                                 val ink=if(role==i)m.onPrimaryContainer else m.onSurface
                                 Text(title,color=ink,style=MaterialTheme.typography.labelLarge)
@@ -182,18 +199,28 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             }
                         }
                     }
-                    Text("Роли общие для всех книг. Если из слов автора неясно, кто говорит, читает рассказчик.",
-                        style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=8.dp))
+                    Row(Modifier.fillMaxWidth().clickable {cast=cast.copy(infer=!cast.infer)},verticalAlignment=Alignment.CenterVertically) {
+                        Checkbox(checked=cast.infer,onCheckedChange={cast=cast.copy(infer=it)})
+                        Column(Modifier.weight(1f)) {
+                            Text("По контексту",style=MaterialTheme.typography.labelLarge)
+                            Text("Для коротких ответов между знакомыми репликами. Возможны ошибки.",style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if(chosen==cast.female || chosen==cast.male)
                         Text("Один из голосов совпадает с рассказчиком.",style=MaterialTheme.typography.labelSmall,color=m.primary)
                 } else Text(if(settings)"Выберите рассказчика для новых книг"+(if(book!=null)" и текущей книги." else ".")
                             else "Рассказчик сохранится для этой книги. Нажмите ▶ для сравнения.",
                         style=MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                key(role) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("Supertonic 3", "Silero 5.6").forEachIndexed {i,title ->
+                        FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
+                    }
+                }
+                key(role,model) {
                     Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
                         for ((i,v) in Voices.all.withIndex()) {
-                            if(role==1 && v.id>4 || role==2 && v.id<5) continue
+                            if((v.speaker!=null)!=(model==1) || role==1 && !Voices.isFemale(v.id) || role==2 && !Voices.isMale(v.id)) continue
                             val selected = v.id == selectedId
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                                 .background(if(selected) m.primary.copy(alpha=.15f) else m.surface)
@@ -205,7 +232,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                     Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
                                 }
                                 if (selected && theatre) Text("✓",color=m.primary)
-                                IconButton(onClick={preview.play(scope,v.id)}) {
+                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else Speech.SAMPLE)}) {
                                     if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
                                     else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                         "Образец · ${v.name}")
@@ -213,7 +240,18 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             }
                             Spacer(Modifier.height(5.dp))
                         }
-                        TextButton(onClick={preview.stop();terms=true}) {Text("Supertonic 3 · Лицензии")}
+                        TextButton(onClick={preview.stop();terms=true}) {Text("Условия и лицензии")}
+                    }
+                }
+                if(passage!=null) {
+                    Row(Modifier.fillMaxWidth().clickable { preview.stop();useBook=!useBook }.padding(top=8.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Проба на тексте книги",style=MaterialTheme.typography.labelLarge)
+                            Text(if(useBook) passage.orEmpty() else "Одинаковая фраза для сравнения",
+                                style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        Switch(useBook,{preview.stop();useBook=it})
                     }
                 }
             }
@@ -222,7 +260,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
             val refresh=Speech.casting(ctx)!=cast
             val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
             preview.stop()
-            prefs.edit().putBoolean("roles",cast.enabled).putInt("female",cast.female).putInt("male",cast.male)
+            prefs.edit().putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
                 .apply { if(settings) putInt("book_voice",chosen) }.apply()
             if(book!=null) PlaybackManager.changeVoice(book.id,chosen,wasPlaying && AppState.currentBookId==book.id,refresh)
             val cur=AppState.currentBook

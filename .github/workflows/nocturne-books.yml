@@ -2,7 +2,7 @@ name: Nocturne Books • Android
 on:
   push:
     branches: [nocturne-books]
-    paths: ['nocturne.zip', 'nocturne-books/**', '.github/workflows/nocturne-books.yml']
+    paths: ['nocturne.zip', 'nocturne-books/**', 'nocturne-voices/**', '.github/workflows/nocturne-books.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,8 +19,11 @@ jobs:
           sparse-checkout: |
             /nocturne.zip
             /nocturne-books/
+            /nocturne-voices/
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

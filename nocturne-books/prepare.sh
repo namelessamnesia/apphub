@@ -10,3 +10,4 @@ if [ -f nocturne-books/integration.patch ]; then
 fi
 bash nocturne-books/voices.sh nocturne
 bash nocturne-books/fonts.sh nocturne
+bash nocturne-voices/build.sh nocturne/app/src/main/assets/silero

@@ -2,7 +2,7 @@ name: Nocturne • Android reading test
 on:
   push:
     branches: [nocturne-books]
-    paths: ['nocturne-qa/**', 'nocturne-books/**', '.github/workflows/nocturne-qa.yml']
+    paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', '.github/workflows/nocturne-qa.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,9 +19,12 @@ jobs:
           sparse-checkout: |
             /nocturne.zip
             /nocturne-books/
+            /nocturne-voices/
             /nocturne-qa/
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
@@ -52,6 +55,6 @@ jobs:
         if: always()
         with:
           name: Nocturne-test-screens
-          path: screens/*.png
+          path: screens/
           if-no-files-found: ignore
           retention-days: 5

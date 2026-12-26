@@ -45,6 +45,28 @@ object BookImport {
         }
     }
 
+    private fun zippedPdf(ctx: Context, file: File): Publication? = ZipFile(file).use { zip ->
+        ensure(zip.size() <= 12000, TOO_BIG)
+        val entry = BookReader.singlePdf(zip) ?: return@use null
+        val temp = File.createTempFile("pdf-", ".pdf",ctx.cacheDir)
+        try {
+            zip.getInputStream(entry).use { src ->
+                temp.outputStream().use { out ->
+                    val buf = ByteArray(32768)
+                    var total = 0L
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        total += n
+                        ensure(total <= (64L shl 20), TOO_BIG)
+                        out.write(buf,0,n)
+                    }
+                }
+            }
+            pdf(ctx,temp,entry.name.substringAfterLast('/'))
+        } finally { temp.delete() }
+    }
+
     private fun cover(ctx: Context, file: File, ext: String, id: Long): String? = runCatching {
         val data = when (ext) {
             "epub" -> ZipFile(file).use { z ->
@@ -106,7 +128,11 @@ object BookImport {
                     }
                 }
             } ?: throw ReadProblem("Нет доступа к файлу")
-            val parsed = if (ext == "pdf") pdf(ctx, input, name) else BookReader.read(input, name)
+            val parsed = when (ext) {
+                "pdf" -> pdf(ctx, input, name)
+                "zip" -> zippedPdf(ctx, input) ?: BookReader.read(input, name)
+                else -> BookReader.read(input, name)
+            }
             var id = System.currentTimeMillis()
             while (SpeechFiles.folder(ctx.filesDir, id).exists()) id++
             val chapters = parsed.sections.mapIndexed { i, section ->

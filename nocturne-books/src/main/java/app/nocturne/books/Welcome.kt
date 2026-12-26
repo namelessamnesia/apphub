@@ -57,7 +57,7 @@ fun EmptyLibrary(read: (Long) -> Unit) {
         else MaskPair(Modifier.width(120.dp).height(94.dp))
         Spacer(Modifier.height(20.dp))
         Text("Что почитаем?",style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
-        Text("Откройте книгу или включите озвучку.\nДесять голосов работают без интернета.",
+        Text("Откройте книгу или включите озвучку.\n15 голосов работают без интернета.",
             textAlign=TextAlign.Center,style=MaterialTheme.typography.bodyMedium,color=m.onSurfaceVariant,
             modifier=Modifier.padding(vertical=12.dp))
         Button(onClick={AppState.showImport=true},modifier=Modifier.fillMaxWidth().height(54.dp)) {

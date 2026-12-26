@@ -104,6 +104,9 @@ class BookPlaybackTest {
             click("Она")
             click("София")
             shot("roles")
+            click("Silero 5.6")
+            shot("silero")
+            click("Supertonic 3")
             click("Выбрать")
             assertEquals(Casting(true,3,5),Speech.casting(ctx))
             assertTrue(book.chapters[0].uri.contains("fnfm"))
@@ -149,6 +152,10 @@ class BookPlaybackTest {
             SystemClock.sleep(650)
             click("Библиотека")
             shot("09-library")
+            click("Книги с YouTube",true)
+            check(device.wait(Until.hasObject(By.text("Ссылка на видео")),5000))
+            shot("youtube")
+            click("Закрыть",true)
             click("Статистика")
             shot("10-calendar")
             click("Настройки")
@@ -157,10 +164,22 @@ class BookPlaybackTest {
             click("Голоса и роли")
             shot("settings-roles")
             click("Отмена")
-            val sizes = Voices.all.map { Speech.render(ctx,it.id,Speech.SAMPLE).size }
+            val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
+            val line="На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного."
+            val sizes = Voices.all.sortedByDescending {it.id}.map { v->
+                val out=Speech.render(ctx,v.id,line)
+                if(v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)
+                android.util.Log.i("BookTest","Voice ${v.id} · ${out.size} bytes")
+                out.size
+            }
+            val sample=Speech.render(ctx,11,"Мы договорились встретиться в 12:35. Где ты?")
+            assertTrue(sample.size>65536)
+            a.onActivity { PlaybackManager.changeVoice(book.id,10,true) }
+            assertTrue("Silero playback failed",playing(85000))
+            a.onActivity { PlaybackManager.pause() }
             assertTrue(sizes.all { it>65536 })
             assertTrue(sizes.distinct().size>2)
-            android.util.Log.i("BookTest","Ten offline Android samples: $sizes")
+            android.util.Log.i("BookTest","15 offline Android samples: $sizes")
         }
     }
 }

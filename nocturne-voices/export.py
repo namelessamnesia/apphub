@@ -11,14 +11,20 @@ speech = bundle.packages[0]
 model = speech.models[0].eval()
 info = imp.import_module("tts_package.multi_acc_v3_package")
 data = dict(chars=speech.symbol_to_id, speakers=speech.speaker_to_ids[0], types=getattr(info,'TYPE2ID',{}))
-print('RESULT', data, model.forward.schema)
-print('RESULT',speech.preprocess_tacotron('д+ом?'))
-(dst / "ru.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 accent = speech.accentor.accentor
-print('RESULT',accent.model.forward.schema, list(accent.exceptions.items())[:4])
-test = accent.model(["проверка","училась","молоко","где","навсегда"])
-print("RESULT accents", str(test)[:850])
-print("RESULT example",speech.preprocess_tacotron("на н+абережной, зажгл+ись!"))
+def marked(word, loc):
+    at, yo = loc
+    if 0 <= yo < len(word) and word[yo]=="е":
+        return word[:yo]+"ё"+word[yo+1:]
+    if 0 <= at < len(word) and word[at] in "аиоуэыюяеё":
+        return word[:at]+"+"+word[at:]
+    return word
+
+data["stress"]={word:marked(word,loc) for word,loc in accent.exceptions.items()}
+assert set(data["speakers"]) >= {"baya","aidar","kseniya","eugene","xenia"}
+assert set(data["types"]) >= {"st","wh_q","general_q","alternative_q","tag_q","exclam"}
+print("Silero",data["speakers"],"dictionary",len(data["stress"]))
+(dst / "ru.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 accent.model._save_for_lite_interpreter(str(dst/"accent.ptl"))
 with torch.inference_mode():
     torch.jit.freeze(model)._save_for_lite_interpreter(str(dst/"ru.ptl"))

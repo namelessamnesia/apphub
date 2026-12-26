@@ -1,10 +1,10 @@
 --- a/CHANGES_AND_PLANS.md
 +++ b/CHANGES_AND_PLANS.md
-@@ -3,13 +3,17 @@
+@@ -3,13 +3,24 @@
  Живой файл. После каждой правки переноси пункты из «Планы» в «Сделано» и указывай версию.
  
 -Статус сборки: последние правки (подпись, версия, виджеты) написаны без запуска на устройстве, проверяются первой сборкой на GitHub.
-+**Версия 0.13.0** · 26.12.2026
++**Версия 0.14.0** · 26.12.2026
  
 -**Версия:** 0.12.1
 -
@@ -14,6 +14,13 @@
  ## Сделано
  
 -### Обновление поверх старой версии, виджеты (эта сборка)
++### Голоса, диалоги и видео в 0.14
++
++- Пять голосов Silero v5.6 RU с локальным ударением и интонацией. Модель распространяется для некоммерческого использования по CC BY-NC-SA 4.0. Уголок настроек позволяет сравнить дикторов на фразе из книги.
++- Несколько цитат, имена внутри главы, реплики с авторскими вставками и опциональная подсказка по соседям. Для отдельного фрагмента можно выбрать любой голос.
++- Импорт PDF.ZIP с одним текстовым PDF, отдельная полка ссылок YouTube, метки времени и переход в официальный плеер.
++- Дальше изучить официальные способы открытия личной библиотеки Яндекс Книг, разрешения владельца и поддержку приложения сервиса.
++
 +### Библиотека, страницы и голоса
 +- Импорт FB2, FB2.ZIP, EPUB, TXT, Markdown, HTML, DOCX, ODT и PDF с текстом. Индекс глав, поиск, цитаты, закладки и подсветка.
 +- Встроены 10 русскоязычных синтетических голосов Supertonic 3. В настройках можно назначать голоса героям прямой речи по словам автора. Обработка на устройстве. Удержание фрагмента при включённых ролях позволяет исправить голос.
@@ -23,7 +30,7 @@
 +### Обновление поверх старой версии, виджеты (0.12.1)
  - Постоянный ключ подписи создан в этой сборке: `app/nocturne.keystore`. Раньше ключа в проекте не было, и каждая сборка на GitHub подписывалась новым случайным ключом, поэтому приходилось удалять приложение. **Один раз** удали старую версию и поставь эту; дальше всё обновляется поверх. Ключ не менять и не удалять.
  - Debug-сборка имеет суффикс `.debug` (пакет `app.nocturne.debug`). Оставлено как было, чтобы не сменить приложение.
-@@ -19,5 +23,6 @@
+@@ -19,5 +30,6 @@
  ## Планы
  - Подпись release-версии через GitHub Secrets (упомянуто в README).
 -- Дальше дописывай сюда.
@@ -39,21 +46,24 @@
 -        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
 -        versionName = "0.12.1"
 +        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-+        versionName = "0.13.0"
++        versionName = "0.14.0"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
 +        ndk { abiFilters += if (project.hasProperty("bookEmulator")) "x86_64" else "arm64-v8a" }
 +        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
      }
  
-@@ -45,8 +46,15 @@
+@@ -45,8 +46,18 @@
      buildFeatures { compose = true }
      // Встроенные ролики читаются прямо из APK (нужно для превью и воспроизведения), поэтому не сжимаем их
 -    androidResources { noCompress += listOf("mp4", "webm", "mkv", "mov", "m4v", "3gp") }
-+    androidResources { noCompress += listOf("onnx", "bin", "mp4", "webm", "mkv", "mov", "m4v", "3gp") }
++    packaging { jniLibs.pickFirsts += "**/libc++_shared.so" }
++    androidResources { noCompress += listOf("ptl", "onnx", "bin", "mp4", "webm", "mkv", "mov", "m4v", "3gp") }
  }
  
  dependencies {
++    implementation("org.pytorch:pytorch_android_lite:2.1.0")
++    implementation("com.facebook.soloader:soloader:0.10.5")
 +    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 +    implementation("org.jsoup:jsoup:1.18.3")
 +    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
@@ -63,6 +73,38 @@
 +    androidTestImplementation("androidx.test:rules:1.6.1")
      val bom = platform("androidx.compose:compose-bom:2024.10.01")
      implementation(bom)
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -25,4 +25,9 @@
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
++            <intent-filter android:label="В Nocturne · YouTube">
++                <action android:name="android.intent.action.SEND" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <data android:mimeType="text/plain" />
+             </intent-filter>
+         </activity>
+--- a/app/src/main/java/app/nocturne/MainActivity.kt
++++ b/app/src/main/java/app/nocturne/MainActivity.kt
+@@ -8,4 +8,5 @@
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
++import app.nocturne.books.VideoShelf
+ import app.nocturne.data.AppLog
+ import app.nocturne.data.AppState
+@@ -26,4 +27,5 @@
+         Ambience.init(this)
+         setContent { NocturneTheme { NocturneApp() } }
++        VideoShelf.share(intent)
+         handleWidget(intent)
+         if (AutoBackup.dueNow(this)) Thread { AutoBackup.run(applicationContext) }.start()
+@@ -33,4 +35,5 @@
+         super.onNewIntent(intent)
+         setIntent(intent)
++        VideoShelf.share(intent)
+         handleWidget(intent)
+     }
 --- a/app/src/main/java/app/nocturne/data/AppState.kt
 +++ b/app/src/main/java/app/nocturne/data/AppState.kt
 @@ -1,4 +1,5 @@
@@ -362,7 +404,7 @@
 +    }
      val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
          if (uris.isNotEmpty()) scope.launch { doImport { ImportManager.importFiles(ctx, uris) } }
-@@ -91,9 +119,21 @@
+@@ -91,9 +119,24 @@
          AlertDialog(
              onDismissRequest = { AppState.showImport = false },
 -            title = { Text("Добавить аудиокнигу") },
@@ -377,17 +419,20 @@
 +                            Text("Электронная книга",style=MaterialTheme.typography.titleLarge)
 +                            Text("Читать или слушать голосом",style=MaterialTheme.typography.bodyMedium)
 +                            Spacer(Modifier.height(6.dp))
-+                            Text("FB2 · FB2.ZIP · EPUB · TXT · PDF с текстом · DOCX · ODT · HTML · MD",style=MaterialTheme.typography.bodySmall)
++                            Text("FB2 · FB2.ZIP · EPUB · TXT · PDF и PDF.ZIP с текстом · DOCX · ODT · HTML · MD",style=MaterialTheme.typography.bodySmall)
 +                        }
 +                    }
 +                    Spacer(Modifier.height(2.dp))
++                    OutlinedButton(onClick={AppState.showImport=false;VideoShelf.show()},modifier=Modifier.fillMaxWidth()) {
++                        Text("Книги с YouTube")
++                    }
 +                    Text("Аудиокниги",style=MaterialTheme.typography.titleLarge)
                      Text(
 -                        "«Папка со многими книгами»: каждая подпапка станет отдельной книгой. Порядок глав определяется автоматически.",
 +                        "При импорте нескольких книг каждая подпапка станет отдельной книгой.",
                          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                      )
-@@ -109,5 +149,5 @@
+@@ -109,5 +152,5 @@
                          onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
                          modifier = Modifier.fillMaxWidth(),
 -                    ) { Text("Выбрать файлы") }
@@ -442,7 +487,7 @@
 +    }
  
      val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-@@ -80,19 +86,7 @@
+@@ -80,19 +86,8 @@
          if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
      }
 -    ImportHost()
@@ -460,26 +505,27 @@
 -            confirmButton = { TextButton(onClick = { AppState.markSeen() }) { Text("Начать") } },
 -        )
 -    }
++    VideoShelf.Host()
 +    ImportHost { id -> nav.navigate(Routes.book(id)) }
 +    PlaybackConsent()
 +    LaunchedEffect(Unit) { if (AppState.firstRun) AppState.markSeen() }
      val appCtx = LocalContext.current
      LaunchedEffect(AppState.books.size) {
-@@ -114,5 +108,5 @@
+@@ -114,5 +109,5 @@
                                  selected = route == t.route,
                                  onClick = { nav.goTab(t.route) },
 -                                icon = { Icon(t.icon, contentDescription = t.label) },
 +                                icon = { InkIcon(t.icon, contentDescription = t.label) },
                                  label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                  colors = NavigationBarItemDefaults.colors(
-@@ -131,5 +125,5 @@
+@@ -131,5 +126,5 @@
      ) { pad ->
          NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(pad)) {
 -            composable(Routes.HOME) { HomeScreen(onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
 +            composable(Routes.HOME) { HomeScreen(onRead = {read(it)}, onOpenBook = { nav.navigate(Routes.book(it)) }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }, onSearch = { nav.goTab(Routes.LIBRARY) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }, onOpenNotes = { nav.navigate(Routes.NOTES) }) }
              composable(Routes.LIBRARY) { LibraryScreen(onOpenBook = { nav.navigate(Routes.book(it)) }) }
              composable(Routes.COLLECTIONS) { CollectionsScreen(onOpen = { nav.navigate(Routes.collection(it)) }, onOpenWishlist = { nav.navigate(Routes.WISHLIST) }, onOpenCatalog = { AppState.applyCatalog(it); nav.goTab(Routes.LIBRARY) }) }
-@@ -156,7 +150,12 @@
+@@ -156,7 +151,12 @@
                  )
              }
 -            composable(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }) }
@@ -821,49 +867,57 @@
 +import app.nocturne.books.*
  import androidx.compose.foundation.background
  import androidx.compose.foundation.clickable
-@@ -42,4 +43,6 @@
+@@ -15,4 +16,5 @@
+ import androidx.compose.material.icons.automirrored.outlined.Sort
+ import androidx.compose.material.icons.automirrored.outlined.ViewList
++import androidx.compose.material.icons.outlined.SmartDisplay
+ import androidx.compose.material.icons.outlined.Checklist
+ import androidx.compose.material.icons.outlined.FilterList
+@@ -42,4 +44,6 @@
  private enum class Cat(val label: String, val ok: (Book) -> Boolean) {
      All("Все", { true }),
 +    TextBooks("Читать", {it.isText}),
 +    Audio("Аудио", {!it.isText}),
      Going("В процессе", { it.status == BookStatus.InProgress }),
      New("Не начатые", { it.status == BookStatus.NotStarted }),
-@@ -88,5 +91,5 @@
+@@ -87,6 +91,7 @@
+         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
              Text("Мои книги", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
++            IconButton(onClick={VideoShelf.show()}){InkIcon(Icons.Outlined.SmartDisplay,"Книги с YouTube")}
              Box {
 -                IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "Сортировка") }
 +                IconButton(onClick = { menu = true }) { InkIcon(Icons.AutoMirrored.Outlined.Sort, "Сортировка") }
                  DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                      SortBy.entries.forEach { s ->
-@@ -96,5 +99,5 @@
+@@ -96,5 +101,5 @@
              }
              IconButton(onClick = { showFilter = true }) {
 -                Icon(
 +                InkIcon(
                      Icons.Outlined.FilterList, "Фильтры",
                      tint = if (AppState.filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-@@ -102,5 +105,5 @@
+@@ -102,5 +107,5 @@
              }
              IconButton(onClick = { selectMode = !selectMode; selected = emptySet() }) {
 -                Icon(
 +                InkIcon(
                      Icons.Outlined.Checklist, "Выбрать несколько",
                      tint = if (selectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-@@ -108,5 +111,5 @@
+@@ -108,5 +113,5 @@
              }
              IconButton(onClick = { AppState.gridView = !AppState.gridView; AppState.saveSettings() }) {
 -                Icon(if (AppState.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, "Вид")
 +                InkIcon(if (AppState.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, "Вид")
              }
          }
-@@ -123,5 +126,5 @@
+@@ -123,5 +128,5 @@
              value = query, onValueChange = { query = it }, singleLine = true,
              placeholder = { Text("Название или автор") },
 -            leadingIcon = { Icon(Icons.Outlined.Search, null) },
 +            leadingIcon = { InkIcon(Icons.Outlined.Search, null) },
              shape = RoundedCornerShape(14.dp),
              colors = TextFieldDefaults.colors(
-@@ -161,11 +164,11 @@
+@@ -161,11 +166,11 @@
              EmptyState(
                  title = if (AppState.books.isEmpty()) "Пока нет книг" else "Ничего не найдено",
 -                text = if (AppState.books.isEmpty()) "Добавьте папку с главами или аудиофайлы." else "Измените запрос, категорию или фильтры.",
@@ -878,7 +932,7 @@
 +                columns = GridCells.Adaptive(98.dp),
                  contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
                  horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
-@@ -174,5 +177,10 @@
+@@ -174,5 +179,10 @@
                      Column(Modifier.clickable { if (selectMode) pick(b.id) else onOpenBook(b.id) }) {
                          Box {
 -                            BookCover(b, Modifier.fillMaxWidth())
@@ -1074,7 +1128,7 @@
 -            Text("Планы: база Room для очень больших библиотек, Android Auto.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 +            val version=remember { ctx.packageManager.getPackageInfo(ctx.packageName,0).versionName.orEmpty() }
 +            Text("Nocturne $version", style = MaterialTheme.typography.bodyMedium)
-+            Text("Электронные и аудиокниги · 10 голосов Supertonic 3 на устройстве", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++            Text("Электронные и аудиокниги · 15 голосов на устройстве", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
          }
      }
 --- a/app/src/main/java/app/nocturne/ui/stats/StatsScreen.kt

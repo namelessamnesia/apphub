@@ -243,7 +243,24 @@ internal fun MarkDialog(prefs: SharedPreferences,key:String,book:Book,second:Int
                 val auto=android.net.Uri.parse(c.uri).getQueryParameter("r")?.getOrNull(idx)
                 val voice=Speech.casting(AppState.appCtx).voice(RoleEdits.resolve(auto,manual),book.voice)
                 HorizontalDivider(modifier=Modifier.padding(vertical=12.dp))
-                Text("Голос фрагмента · "+Voices.get(voice).name,style=MaterialTheme.typography.titleMedium)
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick={menu=true}) {
+                        Text("Голос фрагмента · "+Voices.get(voice).name+" ▾",style=MaterialTheme.typography.titleMedium)
+                    }
+                    DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.heightIn(max=310.dp)) {
+                        for(v in Voices.all) DropdownMenuItem(text={Text(v.name+"  ·  "+v.profile)},onClick={
+                            menu=false
+                            val fresh=AppState.book(book.id) ?: return@DropdownMenuItem
+                            val chapters=fresh.chapters.toMutableList()
+                            chapters[chapter]=c.copy(uri=RoleEdits.set(c.uri,idx,RoleEdits.direct[v.id]))
+                            PlaybackManager.invalidate(book.id)
+                            AppState.update(fresh.copy(chapters=chapters,positionSec=second))
+                            AppState.persistAll()
+                            done()
+                        })
+                    }
+                }
                 Text("Нажмите, чтобы сразу сменить роль. «Авто» вернёт исходный выбор.",
                     style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=4.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {

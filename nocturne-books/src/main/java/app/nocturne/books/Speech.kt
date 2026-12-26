@@ -25,11 +25,13 @@ import java.io.InterruptedIOException
 object Speech {
     const val SAMPLE = "За окном тихо шёл дождь. Я открыл книгу и вдруг услышал знакомый голос. Неужели это ты?"
     private var engine: OfflineTts? = null
+    private var silero: Silero? = null
     private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
         override fun sizeOf(key: Pair<Int, String>, value: ByteArray) = value.size
     }
     fun casting(c:Context):Casting = c.getSharedPreferences("nocturne",0).let {
-        Casting(it.getBoolean("roles",false),it.getInt("female",1).coerceIn(0,4),it.getInt("male",5).coerceIn(5,9))
+        Casting(it.getBoolean("roles",false),it.getInt("female",1).takeIf(Voices::isFemale) ?: 1,
+            it.getInt("male",5).takeIf(Voices::isMale) ?: 5,it.getBoolean("infer",false))
     }
     fun permitted(c: Context) = c.getSharedPreferences("speech-terms", 0).getBoolean("rail-3", false)
     fun accept(c: Context) { c.getSharedPreferences("speech-terms", 0).edit().putBoolean("rail-3", true).apply() }
@@ -54,6 +56,11 @@ object Speech {
         val sid = Voices.get(voice).id
         val key = sid to text
         cache.get(key)?.let { return it }
+        val speaker = Voices.get(sid).speaker
+        if (speaker!=null) {
+            val ru = silero ?: Silero(c.applicationContext).also { silero=it }
+            return ru.render(speaker,text).also {cache.put(key,it)}
+        }
         val model = engine ?: load(c).also { engine = it }
         // Content from a book is plain text, never a model control tag.
         val plain = text.replace('\u2029', ' ').replace('<', ' ').replace('>', ' ').trim()
@@ -67,6 +74,8 @@ object Speech {
     @Synchronized fun release() {
         engine?.release()
         engine = null
+        silero?.release()
+        silero = null
         cache.evictAll()
     }
 }

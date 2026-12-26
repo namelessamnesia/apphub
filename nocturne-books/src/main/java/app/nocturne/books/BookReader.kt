@@ -23,6 +23,17 @@ object BookReader {
     private val link = Regex("""!?\[([^]]*)]\([^)]*\)""")
     private val encoding = Regex("""(?i)(?:encoding|charset)\s*=\s*["']?\s*([\w-]+)""")
 
+    internal fun singlePdf(zip: ZipFile): java.util.zip.ZipEntry? {
+        if (zip.getEntry("META-INF/container.xml") != null || zip.getEntry("word/document.xml") != null ||
+            zip.getEntry("content.xml") != null) return null
+        val books=zip.entries().asSequence().filter {
+            !it.isDirectory && !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._") &&
+                (it.name.endsWith(".fb2",true) || it.name.endsWith(".pdf",true))
+        }.take(2).toList()
+        ensure(books.size<=1,"В ZIP должна быть одна книга FB2 или PDF.")
+        return books.singleOrNull()?.takeIf { it.name.endsWith(".pdf",true) }
+    }
+
     fun read(file: File, filename: String): Publication {
         ensure(file.length() in 1..(64L * MB), if (file.length() == 0L) BAD else TOO_BIG)
         val kind = filename.substringAfterLast('.', "").lowercase()

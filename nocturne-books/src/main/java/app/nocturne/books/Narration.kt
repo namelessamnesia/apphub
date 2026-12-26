@@ -6,7 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-data class RussianVoice(val id: Int, val name: String, val profile: String)
+data class RussianVoice(val id: Int, val name: String, val profile: String, val speaker: String? = null)
 
 object Voices {
     // Supertonic 3 voice.bin contains F1…F5, M1…M5. Names are local UI aliases.
@@ -16,7 +16,14 @@ object Voices {
         RussianVoice(4, "Дарья", "Женский · F5"), RussianVoice(5, "Илья", "Мужской · M1"),
         RussianVoice(6, "Михаил", "Мужской · M2"), RussianVoice(7, "Роман", "Мужской · M3"),
         RussianVoice(8, "Лев", "Мужской · M4"), RussianVoice(9, "Артём", "Мужской · M5"),
+        RussianVoice(10, "Бая", "Женский · Silero", "baya"),
+        RussianVoice(11, "Айдар", "Мужской · Silero", "aidar"),
+        RussianVoice(12, "Ксения", "Женский · Silero", "kseniya"),
+        RussianVoice(13, "Евгений", "Мужской · Silero", "eugene"),
+        RussianVoice(14, "Ксения II", "Женский · Silero", "xenia"),
     )
+    fun isFemale(id: Int) = id in 0..4 || id==10 || id==12 || id==14
+    fun isMale(id: Int) = id in 5..9 || id==11 || id==13
     fun get(id: Int) = all.firstOrNull { it.id == id } ?: all.first()
 }
 
@@ -104,14 +111,16 @@ internal class Chapters {
     private var count = 0
     private var part = 1
     private var total = 0
-    private var introduction=Dialogue.N
+    private var scene = Scene()
+    private var buffered: String? = null
     private var pendingHeading = false
     private val pending = StringBuilder()
     fun begin(label: String) {
+        emit("")
         flush()
         finish()
         heading = Phrases.clean(label).take(180)
-        introduction=Dialogue.N
+        scene = Scene()
         pendingHeading = heading.isNotBlank()
         part = 1
     }
@@ -120,12 +129,17 @@ internal class Chapters {
         if (!s.any { it.isLetterOrDigit() }) return
         total += s.length
         ensure(total <= MAX_CHARS, TOO_BIG)
+        emit(s)
+        buffered=s
+    }
+    private fun emit(following: String) {
+        val s=buffered ?: return
+        buffered=null
         if (pendingHeading) {
             if (!s.equals(heading, ignoreCase = true)) append(heading.trimEnd('.', ' ') + ".")
             pendingHeading = false
         }
-        val parts=Dialogue.split(s,introduction)
-        introduction=Attribution.lead(s)
+        val parts=scene.read(s,following)
         if (parts.size==1 && parts.first().role==Dialogue.N) {
             append(s)
         } else {
@@ -164,6 +178,7 @@ internal class Chapters {
         lines.clear()
     }
     fun book(title: String, author: String, fallback: String): Publication {
+        emit("")
         flush()
         finish()
         ensure(result.isNotEmpty(), "В книге нет доступного текста. Для сканов нужно распознавание текста.")

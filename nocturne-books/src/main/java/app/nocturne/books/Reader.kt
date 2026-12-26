@@ -349,7 +349,12 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
             }
             if(chrome) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("${b.percent}%  ·  ${index+1}/${b.chapters.size}",style=MaterialTheme.typography.labelMedium,color=t.fg)
+                    val cast=Speech.casting(ctx)
+                    val role=RoleEdits.resolve(Uri.parse(chapter.uri).getQueryParameter("r")?.getOrNull(active),RoleEdits.assigned(chapter.uri,active))
+                    val name=Voices.get(cast.voice(role,b.voice)).name
+                    Text(if(cast.enabled) "${b.percent}% · $name" else "${b.percent}%  ·  ${index+1}/${b.chapters.size}",
+                        style=MaterialTheme.typography.labelMedium,color=t.fg,maxLines=1,overflow=TextOverflow.Ellipsis,
+                        modifier=Modifier.weight(1f,fill=false).clickable {dialog=4})
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick={ if(!follow) follow=true else chrome=false }) {
                         Text(if(!follow) "К озвучке" else "Без панелей",color=t.accent)
