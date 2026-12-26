@@ -18,7 +18,8 @@ import kotlin.math.*
 
 /** Only plain numbers and short display names can be imported. Never deserialize executable model files. */
 internal data class FamilyPack(val names: List<String>, val vectors: List<FloatArray>, val bases: List<FloatArray>,
-                              val defaults: List<Int>, val style: Int = 1) {
+                              val defaults: List<Int>, val style: Int = 1,
+                              val delivery:List<Delivery> = List(names.size){ Delivery() }, val room:Boolean=false) {
     companion object {
         fun parse(bytes: ByteArray): FamilyPack {
             require(bytes.size in 100..131072)
@@ -41,14 +42,26 @@ internal data class FamilyPack(val names: List<String>, val vectors: List<FloatA
             val names=List(count) { labels.getString(it).trim() }
             require(names.distinct().size==count && names.all { Regex("""[\p{L}\p{N} .'-]{1,32}""").matches(it) })
             val defaults=List(count) { obj.optJSONArray("defaults")?.optInt(it,it%2)?.coerceIn(0,1) ?: (it%2) }
-            return FamilyPack(names,vectors("vectors",count),vectors("bases",2),defaults, obj.optInt("style",1).coerceIn(0,2))
+            val settings=List(count) { i ->
+                val row=obj.optJSONArray("delivery")?.optJSONObject(i)
+                fun param(key:String,initial:Float,low:Float,high:Float)=
+                    row?.optDouble(key)?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(low,high) ?: initial
+                Delivery(param("rate",.95f,.8f,1.15f),param("pitch",1f,.85f,1.15f),
+                    param("expression",.04f,0f,.12f),param("pause",1f,.7f,1.6f),param("treble",0f,-4f,4f))
+            }
+            return FamilyPack(names,vectors("vectors",count),vectors("bases",2),defaults,
+                obj.optInt("style",1).coerceIn(0,2),settings,obj.optBoolean("room",false))
         }
     }
     fun encode(): ByteArray {
         fun array(values: List<FloatArray>) = JSONArray(values.map { v -> JSONArray(v.map { it.toDouble() }) })
         return JSONObject().put("format","nocturne.openvoice.v2.1").put("names",JSONArray(names))
             .put("vectors",array(vectors)).put("bases",array(bases)).put("defaults",JSONArray(defaults)).put("style",style)
-            .toString().toByteArray()
+            .put("room",room).put("delivery",JSONArray(delivery.map {
+                JSONObject().put("rate",it.rate.toDouble()).put("pitch",it.pitch.toDouble())
+                    .put("expression",it.expression.toDouble()).put("pause",it.pause.toDouble())
+                    .put("treble",it.treble.toDouble())
+            })).toString().toByteArray()
     }
 }
 
@@ -66,6 +79,7 @@ internal object FamilyProfiles {
         revision++
     }
     @Synchronized fun load(ctx:Context) {
+        Piper.detect(ctx)
         val embedded=runCatching {
             ctx.assets.open("family.nvoice").use { FamilyPack.parse(it.limited(131072)) }
         }.getOrNull()
@@ -92,7 +106,7 @@ internal class FamilyRenderer(private val ctx: Context) {
     private val model: OrtSession = OrtSession.SessionOptions().use { options ->
         options.setIntraOpNumThreads(3)
         options.setInterOpNumThreads(1)
-        val file=File(ctx.codeCacheDir,"openvoice-17-5260e2e6.onnx")
+        val file=File(ctx.codeCacheDir,"openvoice-18.onnx")
         val asset="silero/colour.onnx"
         if (!file.exists() || file.length()!=ctx.assets.openFd(asset).use { it.length }) {
             val tmp=File.createTempFile("colour",".tmp",ctx.codeCacheDir)
@@ -105,11 +119,10 @@ internal class FamilyRenderer(private val ctx: Context) {
     }
     private fun tensor(x:FloatArray, vararg dims:Long) =
         OnnxTensor.createTensor(env,FloatBuffer.wrap(x),dims)
-    private fun render(pcm:FloatArray, source:FloatArray, target:FloatArray): FloatArray {
+    private fun render(pcm:FloatArray, source:FloatArray, target:FloatArray, rng:Random): FloatArray {
         if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val spec=ProfileAudio.spectrum(pcm)
         val frames=(spec.size/513).toLong()
-        val rng=Random(321)
         val noise=FloatArray(frames.toInt()*192) { rng.nextGaussian().toFloat() }
         val inputs=mapOf("spec" to tensor(spec,1,513,frames),"source" to tensor(source,1,256,1),
             "target" to tensor(target,1,256,1),"noise" to tensor(noise,1,192,frames))
@@ -124,16 +137,27 @@ internal class FamilyRenderer(private val ctx: Context) {
     }
     fun read(pack:FamilyPack, index:Int, silero:Silero, text:String): ByteArray {
         val base=pack.defaults[index]
-        val spoken=silero.render(if(base==0) "aidar" else "eugene",text)
-        val pcm=ProfileAudio.resample(spoken)
-        val length=pcm.size/256*256
+        val delivery=pack.delivery[index]
+        val speaker=if(base==0) "aidar" else "eugene"
+        val rng=Random(321)
+        val signal=silero.speak(speaker,text,delivery,pack.style,ProfileAudio.RATE) { input ->
+            val pcm=ProfileAudio.resample(input)
+            val result=convert(pcm,pack.bases[base],pack.vectors[index],rng)
+            ProfileAudio.balance(result,delivery.treble)
+            result
+        }
+        if(signal.none { abs(it)>.0001f })return wave(signal,ProfileAudio.RATE)
+        return ProfileAudio.normalize(signal,pack.style==2,pack.room)
+    }
+    private fun convert(pcm:FloatArray, source:FloatArray, target:FloatArray, rng:Random): FloatArray {
+        val length=max(512,pcm.size/256*256)
         val full=FloatArray(length)
         val block=384*256
         val overlap=12*256
         var start=0
         while(start<length) {
             val end=min(length,start+block)
-            val chunk=render(pcm.copyOfRange(start,end),pack.bases[base],pack.vectors[index])
+            val chunk=render(pcm.copyOfRange(start,min(end,pcm.size)).copyOf(end-start),source,target,rng)
             for (i in chunk.indices) {
                 if(start>0 && i<overlap) {
                     val a=i.toFloat()/overlap
@@ -143,7 +167,7 @@ internal class FamilyRenderer(private val ctx: Context) {
             if(end==length) break
             start=end-overlap
         }
-        return ProfileAudio.normalize(NarratorPacing.apply(full,text,pack.style),pack.style==2)
+        return full
     }
     fun release()=model.close()
 }

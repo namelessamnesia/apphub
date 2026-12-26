@@ -20,6 +20,7 @@ python3 -u "$profiles/export.py" "$tmp/ov" "$out" --desktop
 # Keep the Java JNI and its own runtime together, isolated from sherpa-onnx.
 aar=nocturne/app/libs/ort-java.aar
 curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar -o "$aar"
+echo "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2  $aar" | sha256sum -c -
 python3 "$(dirname "$0")/isolate_ort.py" "$aar"
 rm "$out/profile.onnx" "$out/colour.ptl"
 cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
@@ -28,3 +29,6 @@ if [[ "${NOCTURNE_QA_FAMILY:-0}" == 1 ]]; then
 fi
 rm "$out/OPENVOICE.txt" "$out/profile.ptl"
 du -sh "$out"/*
+if [[ "${NOCTURNE_PIPER:-${NOCTURNE_QA_FAMILY:-0}}" == 1 ]]; then
+  python3 "$(dirname "$0")/piper.py" "$out/../piper"
+fi

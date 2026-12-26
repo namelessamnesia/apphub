@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
     val prefs=remember {ctx.getSharedPreferences("pronunciation",0)}
     var words by remember {mutableStateOf(prefs.all.filterValues {it is String}.mapValues {it.value as String})}
     var word by remember {mutableStateOf("")}
+    var latin by remember {mutableStateOf("")}
+    var reading by remember {mutableStateOf("")}
     fun change(key:String,value:String?) {
         prefs.edit().putString(key,value).putLong("version",prefs.getLong("version",0)+1).apply()
         words=if(value==null)words-key else words+(key to value)
@@ -39,12 +41,28 @@ import androidx.compose.ui.unit.dp
                     }
                 }
             }
+            HorizontalDivider()
+            Text("Иностранные имена",style=MaterialTheme.typography.titleSmall)
+            Text("Укажите, как читать имя по-русски. Например, John → Джон.",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(latin,{ latin=it.lowercase().filter {c->c in 'a'..'z'}.take(40) },
+                label={Text("Имя латиницей")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(reading,{ reading=it.lowercase().filter {c->c in 'а'..'я' || c in "ё+"}.take(48) },
+                label={Text("Как произнести")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            TextButton(enabled=latin.isNotEmpty() && latin!="version" && (words.size<300 || latin in words)
+                && Regex("""[а-яё]*(?:\+[аеёиоуыэюя][а-яё]*|[а-яё]+)""").matches(reading),onClick={
+                change(latin,reading)
+                latin=""
+                reading=""
+            }){Text("Сохранить имя")}
             if(words.isNotEmpty()) {
                 HorizontalDivider()
                 Text("Сохранено · ${words.size}",style=MaterialTheme.typography.titleSmall)
                 for((k,v) in words.toSortedMap()) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(display(v),Modifier.weight(1f).clickable {word=k})
+                        val foreign=k.firstOrNull()?.let {it in 'a'..'z'}==true
+                        Text(if(foreign)"$k → ${display(v)}" else display(v),Modifier.weight(1f).clickable {
+                            if(foreign){latin=k;reading=v}else word=k
+                        })
                         TextButton(onClick={change(k,null)}) {Text("Убрать")}
                     }
                 }

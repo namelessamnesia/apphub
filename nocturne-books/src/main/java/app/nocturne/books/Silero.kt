@@ -54,9 +54,10 @@ internal class Silero(private val ctx:Context) {
         return SpokenRussian.stressed(text,map)
     }
 
-    private fun samples(speaker:Int,line:String):FloatArray {
+    private fun samples(speaker:Int,piece:Utterance,voice:Delivery):FloatArray {
         val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
-        val s=stressed(line)
+        val s=stressed(piece.text)
+        val controls=piece.controls(s,voice)
         val ids=LongArray(s.length+2)
         val labels=LongArray(ids.size)
         ids[0]=chars.getLong("|")
@@ -71,32 +72,35 @@ internal class Silero(private val ctx:Context) {
             }
         }
         val shape=longArrayOf(1L,ids.size.toLong())
-        val ones=IValue.from(Tensor.fromBlob(FloatArray(ids.size){1f},shape))
+        val rate=IValue.from(Tensor.fromBlob(controls.rate,shape))
+        val pitch=IValue.from(Tensor.fromBlob(controls.pitch,shape))
         val none=IValue.optionalNull()
+        val emphasis=if(controls.emphasis.any { it>0L })
+            IValue.from(Tensor.fromBlob(controls.emphasis,shape)) else none
         val output=mod.forward(
             IValue.from(Tensor.fromBlob(ids,shape)),
             IValue.from(Tensor.fromBlob(longArrayOf(speaker.toLong()),longArrayOf(1L))),
-            IValue.from(24000L),none,ones,ones,none,none,IValue.from("cpu"),IValue.from(-1L),
-            IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),none,none)
+            IValue.from(24000L),none,rate,pitch,none,none,IValue.from("cpu"),IValue.from(-1L),
+            IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),none,emphasis)
         return output.toTuple()[0].toTensor().dataAsFloatArray
     }
-    fun render(speaker:String,text:String):ByteArray {
+    fun speak(speaker:String,text:String,voice:Delivery,style:Int,rate:Int,
+              convert:(FloatArray)->FloatArray):FloatArray {
         val id=data.getJSONObject("speakers").getInt(speaker)
-        val parts=SpokenRussian.parts(text)
-        require(parts.isNotEmpty() && parts.size<=12)
-        var total=0
-        val chunks=parts.map {piece->
+        val aliases=if(text.any { it in 'a'..'z' || it in 'A'..'Z' })
+            ctx.getSharedPreferences("pronunciation",0).all.filterValues {it is String}.mapValues {it.value as String}
+        else emptyMap()
+        val plan=SpeechPlan.make(text,aliases)
+        return NarratorPacing.compose(plan,rate,style,voice.pause) { piece ->
             if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            val pcm=samples(id,piece)
-            total+=pcm.size
-            require(total<=90*24000 && pcm.isNotEmpty() && pcm.all {it.isFinite()} && pcm.any {abs(it)>.0005f})
-            pcm
+            val pcm=samples(id,piece,voice)
+            require(pcm.size in 1..90*24000 && pcm.all {it.isFinite()} && pcm.any {abs(it)>.0005f})
+            convert(pcm)
         }
-        val all=FloatArray(total)
-        var offset=0
-        for (chunk in chunks){chunk.copyInto(all,offset);offset+=chunk.size}
-        return wave(all,24000)
     }
+    fun render(speaker:String,text:String):ByteArray =
+        wave(speak(speaker,text,Delivery(),1,24000){it},24000)
+
     fun release() {
         tts?.destroy()
         accent?.destroy()

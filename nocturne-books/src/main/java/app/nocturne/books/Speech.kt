@@ -25,6 +25,7 @@ import java.io.InterruptedIOException
 object Speech {
     const val SAMPLE = "На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного."
     private var engine: OfflineTts? = null
+    private var engineId = -1
     private var silero: Silero? = null
     private var family: FamilyRenderer? = null
     private val cache = object : LruCache<Pair<Int, String>, ByteArray>(12 * 1024 * 1024) {
@@ -55,10 +56,23 @@ object Speech {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
-        val revision=if(sid>=10)c.getSharedPreferences("pronunciation",0).getLong("version",0) else 0L
-        val familyVersion=if(sid>=15) FamilyProfiles.revision else 0L
+        val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
+        val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val key = sid to "$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
+        // Avoid holding three large synthesis engines during A/B previews.
+        if(sid !in 15..22) {
+            family?.release()
+            family=null
+        }
+        if(sid in 10..22) {
+            engine?.release()
+            engine=null
+            engineId=-1
+        } else {
+            silero?.release()
+            silero=null
+        }
         if(sid in 15..22) {
             val pack=FamilyProfiles.pack ?: throw IOException("Подключите семейные голоса")
             val base=silero ?: Silero(c.applicationContext).also {silero=it}
@@ -73,12 +87,27 @@ object Speech {
             val ru = silero ?: Silero(c.applicationContext).also { silero=it }
             return ru.render(speaker,text).also {cache.put(key,it)}
         }
-        val model = engine ?: load(c).also { engine = it }
-        // Content from a book is plain text, never a model control tag.
-        val plain = text.replace('\u2029', ' ').replace('<', ' ').replace('>', ' ').trim()
-        val audio = model.generateWithConfig(plain, GenerationConfig(sid = sid, numSteps = 5,
-            speed = 1f, extra = mapOf("lang" to "ru")))
-        val bytes = wave(audio.samples, audio.sampleRate)
+        val piper=sid in 23..26
+        val id=if(piper) sid else 0
+        if(engineId!=id) {
+            engine?.release()
+            engine=null
+            engineId=id
+        }
+        val model=engine ?: (if(piper) Piper.open(c,sid) else load(c)).also { engine=it }
+        val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
+        val plan=SpeechPlan.make(text,aliases)
+        val hz=model.sampleRate()
+        val pcm=NarratorPacing.compose(plan,hz,1,1f) { piece ->
+            if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val plain=piece.text.replace("+","")
+            val audio=if(piper)model.generate(plain,sid=0,speed=if(sid==25) .90f else .95f)
+                else model.generateWithConfig(plain,GenerationConfig(sid=sid,numSteps=5,
+                    speed=.95f,extra=mapOf("lang" to "ru")))
+            require(hz==audio.sampleRate)
+            audio.samples
+        }
+        val bytes=wave(pcm,hz)
         cache.put(key, bytes)
         return bytes
     }
@@ -105,7 +134,8 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                 val parts = uri.pathSegments
                 val book = requireNotNull(uri.host).toLong()
                 val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
-                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), line)
+                val paragraph=uri.getQueryParameter("p")=="1"
+                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), if(paragraph) line+"\u2029" else line)
             } catch (e: InterruptedIOException) { throw e }
             catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
             catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }
@@ -118,13 +148,15 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val clock = ReadingClock.read(uri.toString())
         val narrator = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
         val cast=Speech.casting(app)
+        val joins=uri.getQueryParameter("j").orEmpty()
         val roles=uri.getQueryParameter("r").orEmpty()
         val edits=uri.getQueryParameter("o").orEmpty()
         val actors=uri.getQueryParameter("c").orEmpty()
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
             val voice=cast.voice(RoleEdits.resolve(RoleEdits.resolve(roles.getOrNull(part),actors.getOrNull(part)),edits.getOrNull(part)),narrator)
-            val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav")
+            val tail=if(joins.getOrNull(part+1)=='0') "?p=1" else ""
+            val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav$tail")
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }
         return builder.build()

@@ -219,9 +219,20 @@ class BookPlaybackTest {
             val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
             val line=Speech.SAMPLE
             val sizes = Voices.all.sortedByDescending {it.id}.map { v->
-                val out=Speech.render(ctx,v.id,if(v.id>=15) "Ты слышишь море?" else line)
+                val out=Speech.render(ctx,v.id,if(v.id in 15..22) "На набережной зажглись фонари. Ты слышишь, как шумит море?" else line)
+                val b=java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val hz=b.getInt(24)
+                val frames=(out.size-44)/2
+                var loud=0
+                var peak=0
+                for(j in 44 until out.size-1 step 2) {
+                    val a=kotlin.math.abs(b.getShort(j).toInt())
+                    if(a>300) loud++
+                    peak=maxOf(a,peak)
+                }
+                android.util.Log.i("BookTest","Voice ${v.id} · ${frames*1000L/hz} ms · peak $peak · $loud voiced frames")
+                check(hz in 16000..48000 && frames>hz*2 && peak>900 && loud>hz/4) { "Invalid PCM for ${v.id}" }
                 if(v.id>=15) {
-                    check(out.size > 64000 && out.drop(44).any {it.toInt()!=0})
                     File(dir,"synthetic-${v.id}.wav").writeBytes(out)
                 }
                 if(v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)
@@ -235,11 +246,21 @@ class BookPlaybackTest {
             a.onActivity { PlaybackManager.pause() }
             assertTrue(sizes.all { it>65536 })
             assertTrue(sizes.distinct().size>2)
-            assertEquals(18,sizes.size)
+            assertEquals(22,sizes.size)
+            val marked=Speech.render(ctx,17,"<prosody rate=\"90%\" pitch=\"-5%\">З+амок.</prosody><break time=\"500ms\"/><emphasis level=\"strong\">Зам+ок!</emphasis>")
+            var zeros=0
+            var longest=0
+            for(i in 44 until marked.size-1 step 2) {
+                zeros=if(marked[i].toInt()==0 && marked[i+1].toInt()==0) zeros+1 else 0
+                longest=maxOf(longest,zeros)
+            }
+            assertTrue("Missing SSML pause",longest>=11025)
+            android.util.Log.i("BookTest","SSML pause · $longest samples")
+            File(dir,"ssml.wav").writeBytes(marked)
             a.onActivity { PlaybackManager.changeVoice(book.id,15,true) }
             assertTrue("Family playback failed",playing(100000))
             a.onActivity { PlaybackManager.pause() }
-            android.util.Log.i("BookTest","18 offline Android samples and family playback: $sizes")
+            android.util.Log.i("BookTest","22 offline Android samples and family playback: $sizes")
         }
     }
 }

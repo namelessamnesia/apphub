@@ -23,10 +23,17 @@ object Voices {
         RussianVoice(14, "Ксения II", "Женский · Silero", "xenia"),
     )
     @Volatile internal var personal: List<RussianVoice> = emptyList()
-    val all: List<RussianVoice> get() = if (personal.isEmpty()) factory else factory + personal
-    fun group(id: Int) = when(id) { in 15..22 -> 2; in 10..14 -> 1; else -> 0 }
-    fun isFemale(id: Int) = id in 0..4 || id==10 || id==12 || id==14
-    fun isMale(id: Int) = id in 5..9 || id==11 || id==13 || personal.any { it.id==id }
+    @Volatile internal var piperEnabled=false
+    private val piper=listOf(
+        RussianVoice(23,"Ирина","Женский · Piper"),
+        RussianVoice(24,"Денис","Мужской · Piper"),
+        RussianVoice(25,"Дмитрий","Мужской · Piper"),
+        RussianVoice(26,"Руслан","Мужской · Piper")
+    )
+    val all: List<RussianVoice> get() = factory + personal + if(piperEnabled) piper else emptyList()
+    fun group(id: Int) = when(id) { in 23..26 -> 4; in 15..22 -> 2; in 10..14 -> 1; else -> 0 }
+    fun isFemale(id: Int) = id in 0..4 || id==10 || id==12 || id==14 || id==23 && piperEnabled
+    fun isMale(id: Int) = id in 5..9 || id==11 || id==13 || id in 24..26 && piperEnabled || personal.any { it.id==id }
     fun get(id: Int) = all.firstOrNull { it.id == id } ?: if(id in 15..22) factory[11] else factory.first()
 }
 
@@ -51,7 +58,7 @@ internal fun InputStream.limited(limit: Int): ByteArray {
 object Phrases {
     private val spaces = Regex("[\\s\\u00A0\\u2000-\\u200B\\u202F]+")
     private val end = Regex("""[.!?…]+[»"”)]*(?=\s|$)""")
-    private val weak = Regex("""[,;:](?=\s)""")
+    private val weak = Regex("""(?:[,;:]|[–—])(?=\s)""")
     private val abbreviations = Regex("""(?:\b[А-ЯЁA-Z]|(?:^|\s)(?:г|ул|стр|т|им|др|см|рис|гл|д|н|п|вв))\.$""")
     const val LIMIT = 148
     fun clean(s: String) = s.replace("\u00ad", "").replace("\uFEFF", "").replace(spaces, " ").trim()
@@ -68,9 +75,13 @@ object Phrases {
                     ?: window.lastIndexOf(' ', LIMIT).takeIf { it > 0 }
                     ?: if (window[LIMIT].isLowSurrogate()) LIMIT - 1 else LIMIT
             }
-            val piece = window.take(stop).trim()
+            // Never cut a supported tag through an attribute value.
+            val lt=window.lastIndexOf('<',stop-1)
+            val safe=if(lt>0 && lt>window.lastIndexOf('>',stop-1) && text.indexOf('>',offset+lt) in
+                (offset+stop)..(offset+lt+140)) lt else stop
+            val piece = window.take(safe).trim()
             if (piece.any { it.isLetterOrDigit() }) yield(piece)
-            offset += stop
+            offset += safe
             while (offset < text.length && text[offset].isWhitespace()) offset++
         }
     }

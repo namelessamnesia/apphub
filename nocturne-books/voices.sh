@@ -8,9 +8,9 @@ get() { curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 "$1" -o "$2"; }
 release=https://github.com/k2-fsa/sherpa-onnx/releases/download
 model=sherpa-onnx-supertonic-3-tts-int8-2026-05-11
 mkdir -p app/libs
-aar=app/libs/sherpa-onnx-2.0.4.aar
-get "$release/v2.0.4/sherpa-onnx-2.0.4.aar" "$aar"
-echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  $aar" | sha256sum -c -
+aar=app/libs/sherpa-onnx-1.13.8.aar
+get "$release/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar" "$aar"
+echo "b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471  $aar" | sha256sum -c -
 get "$release/tts-models/$model.tar.bz2" "$tmp/speech.tar.bz2"
 echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  $tmp/speech.tar.bz2" | sha256sum -c -
 tar -xjf "$tmp/speech.tar.bz2" -C "$tmp"

@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,10 +64,26 @@ import kotlinx.coroutines.withContext
             style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={advanced=!advanced}) { Text(if(advanced) "Скрыть настройки" else "Настроить звучание") }
         if (advanced) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Фон комнаты")
+                    Text("Мягкий шум на 35 дБ ниже речи. По умолчанию выключен.",style=MaterialTheme.typography.bodySmall)
+                }
+                Switch(pack.room,{install(pack.copy(room=it))},enabled=!importing)
+            }
             Text("Основа задаёт ритм и интонацию. После замены нажмите ▶ у нужного голоса.",
                 style=MaterialTheme.typography.bodySmall)
             for(i in pack.names.indices) {
+                HorizontalDivider()
                 Text(pack.names[i],style=MaterialTheme.typography.titleMedium)
+                val current=pack.delivery[i]
+                fun save(value:Delivery) {
+                    if(current!=value)install(pack.copy(delivery=pack.delivery.toMutableList().apply { set(i,value) }))
+                }
+                VoiceSlider("Темп",current.rate,.80f..1.15f,!importing) { save(current.copy(rate=it)) }
+                VoiceSlider("Высота",current.pitch,.85f..1.15f,!importing) { save(current.copy(pitch=it)) }
+                VoiceSlider("Интонация",current.expression,0f..0.12f,!importing,100f/.12f) { save(current.copy(expression=it)) }
+                VoiceSlider("Паузы",current.pause,.70f..1.60f,!importing) { save(current.copy(pause=it)) }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("Айдар","Евгений").forEachIndexed { j,name ->
                         FilterChip(selected=pack.defaults[i]==j,enabled=!importing,onClick={
@@ -95,4 +112,15 @@ import kotlinx.coroutines.withContext
             else "Профили будут удалены с этого устройства. Вместо них будет читать Айдар.")},
         confirmButton={TextButton(onClick={stop();FamilyProfiles.remove(c);changed();confirm=false}){Text("Сбросить")}},
         dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
+}
+
+@Composable private fun VoiceSlider(label:String, initial:Float, range:ClosedFloatingPointRange<Float>,
+                                   enabled:Boolean,percent:Float=100f,save:(Float)->Unit) {
+    var value by remember(initial,enabled) { mutableFloatStateOf(initial) }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(label,style=MaterialTheme.typography.bodyMedium)
+        Text("${(value*percent).roundToInt()} %",style=MaterialTheme.typography.labelLarge)
+    }
+    Slider(value=value,onValueChange={value=it},valueRange=range,enabled=enabled,
+        onValueChangeFinished={save(value)},modifier=Modifier.fillMaxWidth())
 }

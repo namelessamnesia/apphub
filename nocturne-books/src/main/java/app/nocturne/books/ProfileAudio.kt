@@ -3,6 +3,7 @@ package app.nocturne.books
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
+import java.util.Random
 
 /** PCM16 from the private Silero renderer -> OpenVoice V2 magnitude (22050 Hz, NFFT 1024, hop 256).
  * Same window and reflect padding as the desktop studio. No external WAV data is interpreted here. */
@@ -22,12 +23,59 @@ internal object ProfileAudio {
         val count = (wav.size - 44) / 2
         require(count in 1024..(90*rate))
         val input = FloatArray(count) { b.getShort(44 + it*2) / 32768f }
-        return FloatArray((count.toLong() * RATE / rate).toInt()) { i ->
-            val x = i.toDouble() * rate / RATE
-            val pos = x.toInt()
-            val a = (x-pos).toFloat()
-            input[pos] * (1f-a) + input[min(pos+1, count-1)] * a
+        return resample(input)
+    }
+
+    // Polyphase low-pass sinc. 22050/24000 = 147/160. No intermediate clipping or PCM16 quantization.
+    private const val taps=24
+    private val kernel=Array(147) { phase ->
+        val h=DoubleArray(taps) { k ->
+            val x=k-11-phase/147.0
+            val sinc=if(abs(x)<1e-8) .90 else sin(PI*.90*x)/(PI*x)
+            sinc*(.5+.5*cos(PI*x/12))
         }
+        val sum=h.sum()
+        FloatArray(taps) { (h[it]/sum).toFloat() }
+    }
+    fun resample(input:FloatArray):FloatArray {
+        require(input.isNotEmpty() && input.size<=90*24000)
+        return FloatArray(input.size*147/160) { i ->
+            val pos=i*160/147-11
+            val h=kernel[i*160%147]
+            var sum=0f
+            for(k in h.indices)sum+=input[(pos+k).coerceIn(0,input.lastIndex)]*h[k]
+            sum
+        }
+    }
+
+    fun balance(x:FloatArray,db:Float) {
+        if(db==0f)return
+        val delta=10.0.pow(db.coerceIn(-4f,4f)/20.0).toFloat()-1f
+        // Complementary first order shelving filter, crossover around 2.5 kHz.
+        val g=tan(PI*2500/RATE).toFloat()
+        val k=g/(1+g)
+        var state=0f
+        for(i in x.indices) {
+            val low=(x[i]-state)*k+state
+            state=2*low-state
+            x[i]+=(x[i]-low)*delta
+        }
+    }
+    private fun ambience(x:FloatArray,rms:Float) {
+        val random=Random(4348L+x.size)
+        val bed=FloatArray(x.size)
+        var low=0f
+        var dc=0f
+        var power=0.0
+        for(i in bed.indices) {
+            low+=.21f*(random.nextFloat()*2-1-low)
+            dc+=.035f*(low-dc)
+            val edge=min(i,bed.lastIndex-i)
+            bed[i]=(low-dc)*min(1f,edge/(RATE*.035f))
+            power+=bed[i]*bed[i]
+        }
+        val gain=(rms*10.0.pow(-35.0/20)/sqrt(power.coerceAtLeast(.0001)/x.size)).toFloat()
+        for(i in bed.indices)x[i]=(x[i]+bed[i]*gain).coerceIn(-.99f,.99f)
     }
 
     fun spectrum(x: FloatArray): FloatArray {
@@ -67,7 +115,7 @@ internal object ProfileAudio {
         return out
     }
 
-    fun normalize(x: FloatArray, soft: Boolean=false): ByteArray {
+    fun normalize(x: FloatArray, soft: Boolean=false, room:Boolean=false): ByteArray {
         var peak = 0f
         var sum = 0.0
         for (s in x) {
@@ -78,6 +126,7 @@ internal object ProfileAudio {
         require(peak > 1e-4f)
         val gain = min((if(soft) .75f else .92f)/peak,(if(soft) .084f else .118f)/sqrt(sum/x.size).toFloat()).coerceAtMost(4f)
         for (i in x.indices) x[i]*=gain
+        if(room)ambience(x,sqrt(sum/x.size).toFloat()*gain)
         return wave(x,RATE)
     }
 }

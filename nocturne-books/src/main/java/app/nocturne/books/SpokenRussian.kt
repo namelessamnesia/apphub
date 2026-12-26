@@ -37,8 +37,8 @@ internal object SpokenRussian {
             if(n%1000>0 || n==0)add(small(n%1000))
         }.joinToString(" ")
     }
-    private val word=Regex("[а-яё]+")
-    private val q=Regex("""^(?:а |но |ну )?(?:как|когда|како[йею]|какая|где|зачем|почему|кто|откуда|куда|что|сколько|чей|чья|чем|кого)\b""")
+    private val word=Regex("""(?:\+?[а-яё])++""")
+    private val q=Regex("""^(?:а |но |ну )?(?:как|когда|како[йею]|какая|где|зачем|почему|кто|откуда|куда|что|сколько|чей|чья|чем|кого)(?![а-яё])""")
     fun type(sentence:String):String {
         val clean=sentence.lowercase().trimStart(' ','-','–','—','«','"','„','“').trimEnd('»','"','”',' ').replace("+","")
         return when {
@@ -50,8 +50,76 @@ internal object SpokenRussian {
             else -> "st"
         }
     }
-    fun clean(text:String):String {
-        val noNotes=footnote.replace(text," ").ifBlank {text}.replace("...","…")
+    private val names=mapOf(
+        "john" to "джон", "james" to "джеймс", "jack" to "джек", "jane" to "джейн",
+        "smith" to "смит", "george" to "джордж", "charles" to "чарльз", "london" to "лондон",
+        "sherlock" to "шерлок", "holmes" to "холмс", "watson" to "ватсон", "mary" to "мэри",
+        "alice" to "алиса", "harry" to "гарри", "potter" to "поттер", "william" to "уильям",
+        "jean" to "жан", "valjean" to "вальжан", "hugo" to "гюго", "paris" to "париж",
+        "thomas" to "томас", "michael" to "майкл", "henry" to "генри", "david" to "дэвид",
+        "new" to "нью", "york" to "йорк", "nocturne" to "нокт+юрн", "google" to "гугл",
+        "youtube" to "ютуб", "android" to "андроид"
+    )
+    private val english=Regex("[a-zA-Z]+")
+    private val multi=Regex("ch|sh|ph|qu|th|ck|oo|ee|ou|ai|ay|ea|ya|yu|zh|[a-z]")
+    private val digraphs=mapOf("ch" to "ч","sh" to "ш","ph" to "ф","qu" to "кв",
+        "th" to "т","ck" to "к","oo" to "у","ee" to "и","ou" to "ау","ai" to "эй",
+        "ay" to "эй","ea" to "и","ya" to "я","yu" to "ю","zh" to "ж")
+    private val mono="а б к д е ф г х и дж к л м н о п к р с т у в в кс и з".split(" ")
+    private fun foreign(source:String,aliases:Map<String,String>):String {
+        val key=source.lowercase()
+        aliases[key]?.let { return it }
+        names[key]?.let { return it }
+        if(key.length==1 || source.all {it.isUpperCase()} && source.length<=6)
+            return key.map {latin[it-'a']}.joinToString(" ")
+        return multi.replace(key) {digraphs[it.value] ?: mono[it.value[0]-'a']}
+    }
+    private val ordinal=("нулевой первый второй третий четвёртый пятый шестой седьмой восьмой девятый " +
+        "десятый одиннадцатый двенадцатый тринадцатый четырнадцатый пятнадцатый шестнадцатый семнадцатый восемнадцатый девятнадцатый").split(' ')
+    private val decades="ноль десятый двадцатый тридцатый сороковой пятидесятый шестидесятый семидесятый восьмидесятый девяностый".split(' ')
+    private val centuries="ноль сотый двухсотый трёхсотый четырёхсотый пятисотый шестисотый семисотый восьмисотый девятисотый".split(' ')
+    private fun year(n:Int,inside:Boolean):String {
+        val k=when {
+            n%1000==0 -> n
+            n%100==0 -> n%1000
+            n%100<20 -> n%100
+            n%10==0 -> n%100
+            else -> n%10
+        }
+        val last=when {
+            k==2000 -> "двухтысячный"
+            k==1000 -> "тысячный"
+            k>=100 -> centuries[k/100]
+            k>=20 -> decades[k/10]
+            else -> ordinal[k]
+        }
+        val prefix=if(n==k) "" else cardinal((n-k).toString()).removePrefix("одна ")+" "
+        return prefix+when {
+            !inside -> "$last год"
+            last=="третий" -> "третьем году"
+            else -> last.dropLast(2)+"ом году"
+        }
+    }
+    private val yearSuffix=Regex("""(?<![а-яё0-9])(?:(в|во)\s+)?([12]\d{3}|[1-9]\d{2})\s*г\.""")
+    private val abbreviations=listOf(
+        """т\.\s*д\.""" to "так далее", """т\.\s*п\.""" to "тому подобное",
+        """т\.\s*е\.""" to "то есть", """т\.\s*к\.""" to "так как",
+        """стр\.(?=\s*\d)""" to "страница ", """гл\.(?=\s*\d)""" to "глава ",
+        """г\.(?=\s*\d{3,4})""" to "год ", """г\.(?=\s*[а-яё])""" to "город ",
+        """ул\.(?=\s*[а-яё])""" to "улица ", """им\.(?=\s*[а-яё])""" to "имени "
+    ).map { Regex("(?<![а-яё])"+it.first) to it.second }
+
+    fun clean(text:String,aliases:Map<String,String> = emptyMap()):String {
+        var expanded=english.replace(text){ foreign(it.value,aliases) }.lowercase()
+            .replace('\u00a0',' ').replace('\u202f',' ')
+            .replace(Regex("([аеёиоуыэюя])\u0301"),"+$1")
+        expanded=yearSuffix.replace(expanded) {
+            val pre=it.groupValues[1]
+            (if(pre.isEmpty()) "" else "$pre ")+year(it.groupValues[2].toInt(),pre.isNotEmpty())+
+                (if(it.range.last==expanded.lastIndex) "." else " ")
+        }
+        for((rule,reading) in abbreviations) expanded=rule.replace(expanded,reading)
+        val noNotes=footnote.replace(expanded," ").ifBlank {expanded}.replace("...","…")
             .replace(Regex("""[?]+!+[!?]*|!+\?[!?]*"""),"?").replace(Regex("!{2,}"),"!").replace(Regex("""\?{2,}"""),"?")
         val times=hhmm.replace(noNotes) {
             val h=it.groupValues[1].toInt()
@@ -61,28 +129,18 @@ internal object SpokenRussian {
         }
         val raw=numbers.replace(times) {" "+cardinal(it.value)+" "}
             .lowercase().replace("—","–").replace("%"," процентов ").replace("№"," номер ")
-            .replace("т. е.","то есть").replace("т. д.","так далее").replace("т. п.","тому подобное")
+            .replace(Regex("""\+(?![аеёиоуыэюя])""")," ")
         val mapped=buildString {
             for(c in raw) when(c) {
                 in 'а'..'я','ё','.',',',';',':','?','!','-','–','…' -> append(c)
-                in 'a'..'z' -> append(" ${latin[c-'a']} ")
+                '+' -> append(c)
                 else -> append(' ')
             }
         }
         return space.replace(mapped," ").trim(' ','–','-').replace(Regex(" +([.,;:!?…])"),"$1")
     }
-    // Bound memory even for a long serial number or an abbreviation-heavy sentence.
-    /** Expand common abbreviations before number conversion and speech chunking. */
-    private fun expandAbbreviations(text: String): String {
-        return text
-            .replace(Regex("""(?i)\bи\s+т\.\s*д\."""), "и так далее")
-            .replace(Regex("""(?i)\bи\s+т\.\s*п\."""), "и тому подобное")
-            .replace(Regex("""(?i)\bт\.\s*е\."""), "то есть")
-            .replace(Regex("""(?i)\bг\.(?=\s+\d{3,4}\b)"""), "год")
-            .replace(Regex("""(?i)\bстр\.(?=\s+\d)"""), "страница")
-    }
-    fun parts(text:String):List<String> = Phrases.divide(clean(expandAbbreviations(text.lowercase()))).toList()
+    fun parts(text:String):List<String> = Phrases.divide(clean(text)).toList()
     fun vocals(s:String)=s.indices.filter {s[it] in "аеёиоуыэюя"}
-    fun words(text:String)=word.findAll(text).map {it.value}.distinct().filter {it.length in 2..40 && vocals(it).size in 2..10}.toList()
-    fun stressed(text:String,marks:Map<String,String>)=word.replace(text){ marks[it.value] ?: it.value }
+    fun words(text:String)=word.findAll(text).map {it.value}.distinct().filter {'+' !in it && it.length in 2..40 && vocals(it).size in 2..10}.toList()
+    fun stressed(text:String,marks:Map<String,String>)=word.replace(text){ if('+' in it.value) it.value else marks[it.value] ?: it.value }
 }

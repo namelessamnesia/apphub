@@ -5,23 +5,25 @@ import kotlin.math.*
 /** Preserve the synthesized pitch and articulation. Lengthen only quiet gaps near a sentence
  * boundary. Existing pauses count toward the target so they never stack up between periods. */
 internal object NarratorPacing {
-    private const val rate = ProfileAudio.RATE
     private const val block = 110
-    private val stops = Regex("""[.!?…]+(?=[»"”’)]*(?:\s|$))""")
+    private val stops = Regex("""(?:[.!?…:;]+|(?<=\s)[—–])(?=[»"”’)]*(?:\s|$))""")
     private data class Rest(val start:Int, val end:Int)
-    private fun target(mark:String, night:Boolean, dialogue:Boolean):Int {
+    private fun target(mark:String, night:Boolean, dialogue:Boolean, rate:Int, scale:Float, paragraph:Boolean=false):Int {
         val ms=when {
-            '…' in mark || "..." in mark -> 510
-            '?' in mark -> 395
+            paragraph -> 675
+            '…' in mark || "..." in mark -> 560
+            '?' in mark -> 425
             '!' in mark -> 330
+            '–' in mark || '—' in mark -> 200
             ':' in mark || ';' in mark -> 235
             mark.isBlank() || ',' in mark -> 105
             dialogue -> 265
             else -> 305
         }
-        return (if(night) ms+(if(ms>150) 145 else 35) else ms)*rate/1000
+        return (if(night) ms+(if(ms>150) 145 else 35) else ms).let { (it*scale*rate/1000).roundToInt() }
     }
-    fun apply(samples:FloatArray,text:String,style:Int):FloatArray {
+    fun apply(samples:FloatArray,text:String,style:Int,rate:Int=ProfileAudio.RATE,
+              scale:Float=1f,paragraph:Boolean=false,tailPause:Boolean=true):FloatArray {
         if(style==0 || samples.size<block*10) return samples
         val night=style==2
         val dialogue=text.trimStart().firstOrNull() in listOf('—','–','«')
@@ -53,12 +55,12 @@ internal object NarratorPacing {
             val gap=gaps.filter { it.start>=cursor }.minByOrNull { abs((it.start+it.end)/2-near) } ?: continue
             val center=(gap.start+gap.end)/2
             if(abs(center-near)>min(last/7,rate*7/10))continue
-            val missing=(target(m.value,night,dialogue)-(gap.end-gap.start)).coerceAtMost(rate/4)
+            val missing=(target(m.value,night,dialogue,rate,scale)-(gap.end-gap.start)).coerceAtMost(rate/4)
             if(missing>block*3)additions.add(center to missing)
             cursor=gap.end
         }
         val tail=s.takeLastWhile { it in ".?!:;,…" }
-        val extra=(target(tail,night,dialogue)-(samples.size-last)).coerceAtLeast(0)
+        val extra=if(tailPause) (target(tail,night,dialogue,rate,scale,paragraph)-(samples.size-last)).coerceAtLeast(0) else 0
         val size=samples.size+additions.sumOf { it.second }+extra
         if(size>rate*90)return samples
         val result=FloatArray(size)
@@ -84,6 +86,44 @@ internal object NarratorPacing {
                 result[i]*=gain
             }
         }
+        return result
+    }
+
+    /** Explicit pauses are inserted after conversion. Do not let a vocoder fill them with noise. */
+    fun compose(plan:List<Utterance>,rate:Int,style:Int,scale:Float,
+                generate:(Utterance)->FloatArray):FloatArray {
+        val pieces=mutableListOf<FloatArray>()
+        var total=0
+        fun append(x:FloatArray) {
+            total+=x.size
+            require(total<=rate*90)
+            pieces.add(x)
+        }
+        for((index,line) in plan.withIndex()) {
+            val exact=line.breakMs
+            if(line.text.isNotBlank()) {
+                val x=generate(line)
+                require(x.isNotEmpty() && x.all { it.isFinite() } && x.any { abs(it)>.0001f })
+                val threshold=(x.maxOf {abs(it)}*.003f).coerceIn(.0001f,.0015f)
+                val start=if(plan.getOrNull(index-1)?.breakMs!=null)
+                    x.indexOfFirst {abs(it)>threshold}.coerceAtLeast(0) else 0
+                val end=if(exact!=null) (x.indexOfLast {abs(it)>threshold}+1).takeIf{it>start} ?: x.size else x.size
+                val cut=if(start>0 || end<x.size) x.copyOfRange(start,end) else x
+                val fade=min(cut.size/2,rate/400)
+                for(i in 0 until fade) {
+                    val k=(i+1f)/fade
+                    if(start>0)cut[i]*=k
+                    if(end<x.size)cut[cut.lastIndex-i]*=k
+                }
+                append(apply(cut,line.text,style,rate,scale,line.paragraph,exact==null))
+            }
+            if(exact!=null) append(FloatArray((exact*rate/1000.0).roundToInt()))
+        }
+        if(total==0)return FloatArray(rate/10)
+        if(pieces.size==1)return pieces[0]
+        val result=FloatArray(total)
+        var at=0
+        for(piece in pieces){piece.copyInto(result,at);at+=piece.size}
         return result
     }
 }
