@@ -1,0 +1,39 @@
+name: Nocturne • Private voice tools
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['nocturne-profiles/**','.github/workflows/nocturne-profiles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nocturne-profiles
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Fetch verified OpenVoice V2 converter
+        run: bash nocturne-profiles/fetch.sh "$RUNNER_TEMP/ov"
+      - name: Verify Lite and ONNX on synthetic input
+        run: |
+          pip install -q numpy==1.26.4 onnx==1.16.1 onnxruntime==1.22.1
+          pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
+          python -u nocturne-profiles/export.py "$RUNNER_TEMP/ov" desktop --desktop
+          pip download --only-binary=:all: --no-deps --python-version 3.12 --dest desktop/ onnxruntime==1.22.1
+          cp nocturne-profiles/studio.py desktop/
+          cd desktop && sha256sum *.onnx *.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-Voice-Studio
+          path: |
+            desktop/*.onnx
+            desktop/*.whl
+            desktop/OPENVOICE.txt
+            desktop/studio.py
+          compression-level: 0
+          retention-days: 7
