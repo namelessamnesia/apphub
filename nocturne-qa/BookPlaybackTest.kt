@@ -57,6 +57,47 @@ class BookPlaybackTest {
         return false
     }
 
+    private fun epubFixture():Book {
+        val input=File(ctx.cacheDir,"Переход.epub")
+        java.util.zip.ZipOutputStream(input.outputStream()).use { zip ->
+            fun add(name:String,body:String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(body.toByteArray())
+                zip.closeEntry()
+            }
+            add("mimetype","application/epub+zip")
+            add("META-INF/container.xml","""<container><rootfiles><rootfile full-path="OPS/content.opf"/></rootfiles></container>""")
+            add("OPS/content.opf","""<package><manifest>
+                <item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
+                <item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>
+                </manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>""")
+            add("OPS/a.xhtml","<h1>Первая</h1><p>Она взяла книгу и положила её на стол. За окном шумело море.</p>"+
+                "<p>Дождь уже закончился. С дальнего берега реки послышался чей-то тихий и удивительно знакомый голос.</p>")
+            add("OPS/b.xhtml","<h1>Вторая</h1><p>Он прочитал ещё несколько страниц и только тогда заметил, что за окном светает.</p>")
+        }
+        return runBlocking { BookImport.load(ctx,Uri.fromFile(input),16) }
+    }
+
+    // No seek, play or navigation events between the two boundaries.
+    private fun continuous(book:Book,wait:Long) {
+        check(book.chapters.size==2 && ReadingClock.read(book.chapters[0].uri).lengths.size>1)
+        val until=SystemClock.elapsedRealtime()+wait
+        val seen=mutableSetOf<Pair<Int,Int>>()
+        val advanced=AtomicBoolean(false)
+        while(SystemClock.elapsedRealtime()<until && !advanced.get()) {
+            inst.runOnMainSync {
+                val p=PlayerHolder.exo ?: return@runOnMainSync
+                if(!p.isPlaying || p.currentMediaItem?.mediaId?.substringBefore(':')!=book.id.toString()) return@runOnMainSync
+                seen.add(p.currentMediaItemIndex to p.currentPeriodIndex)
+                if(p.currentMediaItemIndex==1 && p.currentPosition>=350)advanced.set(true)
+            }
+            SystemClock.sleep(120)
+        }
+        assertTrue("${book.format} did not reach the next phrase or chapter: $seen",
+            advanced.get() && seen.count { it.first==0 }>=2)
+        android.util.Log.i("BookTest","Continuous ${book.format} playback passed: $seen")
+    }
+
     @Test fun readAndListen() {
         ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
@@ -261,6 +302,25 @@ class BookPlaybackTest {
             assertTrue("Family playback failed",playing(100000))
             a.onActivity { PlaybackManager.pause() }
             android.util.Log.i("BookTest","22 offline Android samples and family playback: $sizes")
+
+            // Two formats, one start each. Wait for real Media3 playback, including the first
+            // audible part of chapter two. Changing the narrator must retain the reading clock.
+            val epub=epubFixture()
+            a.onActivity {
+                AppState.books.add(epub)
+                PlaybackManager.open(epub.id,0)
+            }
+            continuous(epub,180000)
+            a.onActivity {
+                PlaybackManager.pause()
+                val position=AppState.book(epub.id)!!.positionSec
+                PlaybackManager.changeVoice(epub.id,17,false)
+                assertEquals(17,AppState.book(epub.id)!!.voice)
+                assertEquals(position,AppState.book(epub.id)!!.positionSec)
+                PlaybackManager.open(book.id,0)
+            }
+            continuous(book,240000)
+            a.onActivity { PlaybackManager.pause() }
         }
     }
 }
