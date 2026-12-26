@@ -62,10 +62,10 @@
 -        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
 -        versionName = "0.12.1"
 +        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-+        versionName = "0.18.0"
++        versionName = "0.18.1"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
-+        ndk { abiFilters += if (project.hasProperty("bookEmulator")) "x86_64" else "arm64-v8a" }
++        ndk { abiFilters += if (project.hasProperty("bookEmulator")) setOf("x86_64") else setOf("arm64-v8a", "armeabi-v7a") }
 +        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
      }
  
@@ -74,7 +74,7 @@
      // Встроенные ролики читаются прямо из APK (нужно для превью и воспроизведения), поэтому не сжимаем их
 -    androidResources { noCompress += listOf("mp4", "webm", "mkv", "mov", "m4v", "3gp") }
 +    packaging { jniLibs.useLegacyPackaging = true; jniLibs.pickFirsts += "**/libc++_shared.so" }
-+    androidResources { noCompress += listOf("ptl", "onnx", "bin", "mp4", "webm", "mkv", "mov", "m4v", "3gp") }
++    androidResources { noCompress += listOf("ptl", "bin", "mp4", "webm", "mkv", "mov", "m4v", "3gp") }
  }
  
  dependencies {
@@ -1235,3 +1235,73 @@
 +                        IconButton(onClick = { AppState.removeWish(w.id) }) { InkIcon(Icons.Outlined.Delete, "Убрать из списка") }
                      }
                  }
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -8,4 +8,8 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.VIBRATE" />
++
++    <uses-feature android:name="android.software.leanback" android:required="false" />
++    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
++    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+
+     <queries>
+@@ -19,4 +23,5 @@
+         android:allowBackup="true"
+         android:icon="@mipmap/ic_launcher"
++        android:banner="@drawable/nocturne_tv"
+         android:roundIcon="@mipmap/ic_launcher"
+         android:label="@string/app_name"
+@@ -32,4 +37,5 @@
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
++                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+             </intent-filter>
+             <intent-filter android:label="Nocturne · YouTube и Яндекс Книги">
+--- a/app/src/main/java/app/nocturne/MainActivity.kt
++++ b/app/src/main/java/app/nocturne/MainActivity.kt
+@@ -26,5 +26,6 @@
+         PlaybackManager.init(this)
+         Ambience.init(this)
+-        setContent { NocturneTheme { NocturneApp() } }
++        val tv=app.nocturne.books.isTelevision(resources.configuration,intent)
++        setContent { NocturneTheme { if(tv) app.nocturne.books.Television() else NocturneApp() } }
+         VideoShelf.share(intent)
+         handleWidget(intent)
+--- a/app/src/main/java/app/nocturne/ui/ImportHost.kt
++++ b/app/src/main/java/app/nocturne/ui/ImportHost.kt
+@@ -31,4 +31,10 @@
+     val ctx = LocalContext.current
+     val scope = rememberCoroutineScope()
++    fun pick(action:()->Unit) {
++        try { action() }
++        catch(e:android.content.ActivityNotFoundException) {
++            Toast.makeText(ctx,"Для выбора файла нужен системный проводник. Установите совместимый файловый менеджер.",Toast.LENGTH_LONG).show()
++        }
++    }
+
+     suspend fun doImport(block: suspend () -> ImportManager.Result?) {
+@@ -122,5 +128,5 @@
+             text = {
+                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    Surface(onClick={AppState.showImport=false;textLauncher.launch(arrayOf("*/*"))},
++                    Surface(onClick={AppState.showImport=false;pick { textLauncher.launch(arrayOf("*/*")) }},
+                         shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
+                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
+@@ -145,13 +151,13 @@
+                     )
+                     OutlinedButton(
+-                        onClick = { AppState.showImport = false; folderLauncher.launch(null) },
++                        onClick = { AppState.showImport = false; pick { folderLauncher.launch(null) } },
+                         modifier = Modifier.fillMaxWidth(),
+                     ) { Text("Одна книга — папка") }
+                     Button(
+-                        onClick = { AppState.showImport = false; libraryLauncher.launch(null) },
++                        onClick = { AppState.showImport = false; pick { libraryLauncher.launch(null) } },
+                         modifier = Modifier.fillMaxWidth(),
+                     ) { Text("Папка со многими книгами") }
+                     OutlinedButton(
+-                        onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
++                        onClick = { AppState.showImport = false; pick { filesLauncher.launch(arrayOf("audio/*", "application/ogg")) } },
+                         modifier = Modifier.fillMaxWidth(),
+                     ) { Text("Выбрать аудиофайлы") }

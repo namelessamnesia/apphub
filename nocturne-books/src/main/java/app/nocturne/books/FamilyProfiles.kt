@@ -108,7 +108,7 @@ internal class FamilyRenderer(private val ctx: Context) {
         options.setInterOpNumThreads(1)
         val file=File(ctx.codeCacheDir,"openvoice-18.onnx")
         val asset="silero/colour.onnx"
-        if (!file.exists() || file.length()!=ctx.assets.openFd(asset).use { it.length }) {
+        if (!file.exists() || file.length()!=ctx.assets.open(asset).use { it.available().toLong() }) {
             val tmp=File.createTempFile("colour",".tmp",ctx.codeCacheDir)
             try {
                 ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it) } }

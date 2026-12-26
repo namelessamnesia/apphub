@@ -13,7 +13,7 @@ get "$release/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar" "$aar"
 echo "b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471  $aar" | sha256sum -c -
 # The upstream static package still ships a dynamic fallback for 32-bit x86.
 # AGP checks for collisions before applying our 64-bit ABI filter.
-zip -qd "$aar" "jni/x86/*" "jni/armeabi-v7a/*"
+zip -qd "$aar" "jni/x86/*"
 get "$release/tts-models/$model.tar.bz2" "$tmp/speech.tar.bz2"
 echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  $tmp/speech.tar.bz2" | sha256sum -c -
 tar -xjf "$tmp/speech.tar.bz2" -C "$tmp"
