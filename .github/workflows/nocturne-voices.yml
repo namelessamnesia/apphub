@@ -1,0 +1,52 @@
+name: Nocturne • Russian voice comparison
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['.github/workflows/nocturne-voices.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Inspect Russian Piper models
+        run: |
+          set -eu
+          for id in denis irina dmitri; do
+            pack="vits-piper-ru_RU-$id-medium"
+            curl -fLsS --retry 2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$pack.tar.bz2" -o "$pack.tar.bz2"
+            sha256sum "$pack.tar.bz2"
+            tar -xjf "$pack.tar.bz2"
+            ls -lh "$pack"
+            find "$pack" -iname "MODEL_CARD*" -exec cat '{}' \;
+            curl -fsSL "https://huggingface.co/rhasspy/piper-voices/raw/main/ru/ru_RU/$id/medium/MODEL_CARD" || true
+            echo
+            du -sh "$pack/espeak-ng-data"
+            (cd "$pack"; find espeak-ng-data -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+          done
+      - name: Compare on original sample text
+        run: |
+          pip install -q sherpa-onnx==2.0.4 numpy
+          mkdir -p samples
+          python3 - <<'PY'
+          import glob, os, wave
+          import numpy as np
+          import sherpa_onnx as so
+          for id in ['denis','irina','dmitri']:
+              path = f'vits-piper-ru_RU-{id}-medium'
+              cfg = so.OfflineTtsVitsModelConfig(model=glob.glob(path+'/*.onnx')[0], tokens=path+'/tokens.txt',data_dir=path+'/espeak-ng-data')
+              model = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=cfg, num_threads=2)))
+              a = model.generate('На набережной зажглись фонари. Ты слышишь, как шумит море? Давай останемся здесь ещё немного.')
+              pcm=np.clip(np.array(a.samples)*32767,-32768,32767).astype('<i2')
+              assert len(pcm)>a.sample_rate and pcm.max()>500
+              with wave.open('samples/'+id+'.wav','wb') as out:
+                  out.setparams((1,2,a.sample_rate,0,'NONE','NONE'))
+                  out.writeframes(pcm.tobytes())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-Piper
+          path: samples/*.wav
+          retention-days: 3
