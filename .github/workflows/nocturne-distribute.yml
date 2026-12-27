@@ -1,0 +1,32 @@
+name: Nocturne • Publish verified APK
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['.github/workflows/nocturne-distribute.yml']
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the tested Android artifact without checking out repository code
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/52032751287" | jq -e '.head_sha=="e1070f185c955c273b3e4e8ec9e22dcf5eb1d73b" and .head_branch=="nocturne-books" and .conclusion=="success" and .path==".github/workflows/nocturne-books.yml"'
+          gh run download 52032751287 -n Nocturne-Books-Android
+          echo "7f3e61757263ff5537f99b1fc962d356a764a01e2e21c559995ec4e619b6de2b  Nocturne-Books.apk" | sha256sum -c -
+          mv Nocturne-Books.apk Nocturne-Books-0.19.2.apk
+      - name: Publish a versioned release, preserving the repository's latest release
+        run: |
+          set -euo pipefail
+          gh release create nocturne-books-0.19.2 Nocturne-Books-0.19.2.apk \
+            --target e1070f185c955c273b3e4e8ec9e22dcf5eb1d73b --latest=false --title "Nocturne Books 0.19.2 · Семейное чтение" \
+            --notes "Android ARM64 и ARMv7. Встроены три общедоступных профиля синтетической речи. Исходных записей в сборке нет. Добавлены русская дикция и переключение на английский внутри фразы. Для личного некоммерческого использования. Это тестовая APK-сборка.
+
+          SHA-256 · 7f3e61757263ff5537f99b1fc962d356a764a01e2e21c559995ec4e619b6de2b"
