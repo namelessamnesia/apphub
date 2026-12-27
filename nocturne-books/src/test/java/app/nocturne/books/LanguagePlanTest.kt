@@ -14,6 +14,13 @@ class LanguagePlanTest {
         assertEquals("джим здесь",SpeechPlan.make("James здесь",mapOf("james" to "джим")).single().text)
         assertTrue(SpeechPlan.make("This is <emphasis>important</emphasis>!").single().english)
     }
+    @Test fun initialPronoun() {
+        val line=SpeechPlan.make("Я открыл книгу. Я здесь. Яблоко.").single()
+        val marked=ReadingContext.apply(line.text)
+        assertEquals("+я открыл книгу. +я здесь. яблоко.",marked)
+        assertEquals(.7f,line.controls(marked,Delivery()).rate[2],.001f)
+        assertEquals("ты и я",ReadingContext.apply("ты и я"))
+    }
     @Test fun distinctContexts() {
         assertEquals("из г+орода видны другие город+а",ReadingContext.apply("из города видны другие города"))
         assertEquals("на берегу рек+и слышен шум вод+ы",ReadingContext.apply("на берегу реки слышен шум воды"))

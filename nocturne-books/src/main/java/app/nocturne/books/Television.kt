@@ -128,6 +128,7 @@ private fun movePhrase(book:Book,dir:Int) {
     }
     val b=AppState.currentBook ?: AppState.books.firstOrNull()
     val focus=remember {FocusRequester()}
+    val readerFocus=remember {FocusRequester()}
     val active=AppState.playing || AppState.speechBusy
     val reading=page && b!=null && b.isText
     LaunchedEffect(reading,full,b?.id) {
@@ -152,7 +153,7 @@ private fun movePhrase(book:Book,dir:Int) {
                 Spacer(Modifier.height(12.dp))
                 LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     items(AppState.books,key={it.id}) { book ->
-                        TvAction(book.title,Modifier.fillMaxWidth(),book.id==b?.id) {
+                        TvAction(book.title,Modifier.fillMaxWidth().focusProperties { right=if(b?.isText==true) readerFocus else focus },book.id==b?.id) {
                             PlaybackManager.reading(book.id)
                         }
                     }
@@ -176,7 +177,7 @@ private fun movePhrase(book:Book,dir:Int) {
                     LinearProgressIndicator(progress={b.progress},modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),color=amber,trackColor=Color(0xff354153))
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TvAction(if(active)"Пауза" else if(b.isText)"Озвучить" else "Слушать",Modifier.focusRequester(focus)) {PlaybackManager.toggle()}
-                        if(b.isText) TvAction("Читать") {page=true}
+                        if(b.isText) TvAction("Читать",Modifier.focusRequester(readerFocus)) {page=true}
                         TvAction("−15 с") {PlaybackManager.seekBy(-15)}
                         TvAction("+15 с") {PlaybackManager.seekBy(15)}
                     }

@@ -13,6 +13,8 @@ internal object ReadingContext {
             val w=m.value
             if(w in overrides || '+' in w) return@replace w
             when(w) {
+                // Isolated initial «я» often collapses into the next vowel in Silero.
+                "я" -> if(previous==null || previous in listOf(".","!","?","…",":")) "+я" else w
                 "города" -> when(previous) {
                     "из","около","вокруг","возле","центре","центр","окраине","краю","этого","старого","родного","нашего","жители","жителей","мэр","улицы","пределами" -> "г+орода"
                     "все","наши","большие","эти","другие","новые","старые" -> "город+а"

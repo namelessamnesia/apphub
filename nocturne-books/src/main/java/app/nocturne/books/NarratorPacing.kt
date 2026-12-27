@@ -8,7 +8,7 @@ internal object NarratorPacing {
     // Remove only excess outer padding. Keep a cushion for weak consonants,
     // then let the existing punctuation logic assign the actual pause.
     fun edges(pcm:FloatArray,rate:Int):FloatArray {
-        val gate=.0005f
+        val gate=(pcm.maxOfOrNull { abs(it) } ?: 0f).times(.004f).coerceIn(.00065f,.0022f)
         val first=pcm.indexOfFirst { abs(it)>gate }
         if(first<0)return pcm
         val start=max(0,first-rate*65/1000)

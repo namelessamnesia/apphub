@@ -41,6 +41,11 @@ internal data class Utterance(val text:String, val spans:List<Inflection>,
                     '.',',','!','?',':',';','–','…' -> 1f
                     else -> (voice.rate*style.rate*when(emphasis){2->.90f;1->.96f;else->1f}).coerceIn(.70f,1.35f)
                 }
+                if(letter=='я' && stressed.getOrNull(i-1)=='+' && (i==1 || stressed.getOrNull(i-2)==' ')
+                    && (i==stressed.lastIndex || !stressed[i+1].isLetter())) {
+                    c.rate[i]=.70f
+                    c.rate[i+1]=.70f
+                }
                 if(emphasis==2 && letter in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя+") c.emphasis[i+1]=1
             }
             begin=end+1

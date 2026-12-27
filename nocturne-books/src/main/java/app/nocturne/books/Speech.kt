@@ -86,7 +86,7 @@ object Speech {
             return engine ?: (if(id==0) load(c) else Piper.open(c,id)).also { engine=it }
         }
         val index=sid-15
-        val delivery=pack?.delivery?.get(index) ?: Delivery(rate=if(source==13) .91f else .95f)
+        val delivery=pack?.delivery?.get(index) ?: Delivery(rate=if(source==13) .81f else .95f)
         val hz=when {
             pack!=null || clear -> ProfileAudio.RATE
             speaker!=null -> 24000
@@ -108,11 +108,12 @@ object Speech {
                 else -> {
                     val id=when {
                         sid<10 -> sid
+                        sid==16 || sid==11 -> 7
                         Voices.isFemale(sid) -> sid%5
                         else -> 5+sid%5
                     }
                     val audio=model(0).generateWithConfig(piece.text.replace("+",""),GenerationConfig(
-                        sid=id,numSteps=6,speed=delivery.rate,
+                        sid=id,numSteps=6,speed=if(piece.english) .95f else delivery.rate,
                         extra=mapOf("lang" to if(piece.english) "en" else "ru")))
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }

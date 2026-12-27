@@ -50,6 +50,24 @@ class BookPlaybackTest {
             }
             obj=device.wait(Until.findObject(selector),4000)
         }
+        if(obj==null && !desc) {
+            // A dynamically added Compose button may not be in UiDevice's cached tree.
+            // Read a current snapshot. Only tap the exact visible text.
+            val ui=inst.uiAutomation
+            runCatching { ui.waitForIdle(250,4000) }
+            val node=ui.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
+                ?.firstOrNull { it.isVisibleToUser && it.text?.toString()==label }
+            if(node!=null) {
+                val bounds=android.graphics.Rect()
+                node.getBoundsInScreen(bounds)
+                if(!bounds.isEmpty) {
+                    device.click(bounds.centerX(),bounds.centerY())
+                    SystemClock.sleep(500)
+                    return
+                }
+            }
+            obj=device.wait(Until.findObject(selector),5000)
+        }
         if(obj==null) shot("missing-control")
         checkNotNull(obj) {"Cannot find $label"}.click()
         SystemClock.sleep(500)
@@ -216,6 +234,7 @@ class BookPlaybackTest {
             check(device.wait(Until.hasObject(By.text("Ссылка на видео")),5000))
             val link=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
             checkNotNull(link).text="https://youtu.be/Ab_-defgh12?t=3723"
+            device.waitForIdle(2000)
             click("На полку · 1:02:03")
             check(device.wait(Until.hasObject(By.textContains("Закладки 0")),5000))
             shot("youtube")
@@ -227,6 +246,7 @@ class BookPlaybackTest {
             check(runCatching { yandexPage("https://example.com/") }.isFailure)
             val bookLink=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
             checkNotNull(bookLink).text="https://books.yandex.ru/audio/Hql1b1gd?utm=example"
+            device.waitForIdle(2000)
             click("Сохранить")
             check(device.wait(Until.hasObject(By.text("Аудиокнига · Hql1b1gd")),5000))
             click("Название и заметка",true)

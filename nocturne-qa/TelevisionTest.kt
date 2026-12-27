@@ -49,10 +49,19 @@ class TelevisionTest {
         intent.setClass(ctx,MainActivity::class.java)
         try {
             d.setOrientationLeft()
+            // Phone emulator starts in touch mode. A TV has a hardware D-pad.
+            d.pressDPadDown()
+            d.waitForIdle(2000)
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->
                 check(d.wait(Until.hasObject(By.text("Все разделы")),15000))
                 shot("shelf")
                 d.pressDPadRight()
+                d.waitForIdle(2000)
+                if(d.hasObject(By.text("Тёплый вечер").focused(true))) {
+                    d.pressDPadRight()
+                    d.waitForIdle(2000)
+                }
+                if(d.hasObject(By.text("Озвучить").focused(true)))d.pressDPadRight()
                 d.pressDPadCenter()
                 shot("reader")
                 check(d.wait(Until.hasObject(By.textContains("У старого маяка")),7000))
