@@ -12,6 +12,10 @@ class LanguagePlanTest {
         assertEquals("стоит ли у двери",ReadingContext.apply("стоит ли у двери",setOf("стоит")))
         assertEquals("сто+ит ли он рядом?",mark("Стоит ли он рядом?"))
         assertEquals("ст+оит ли он денег?",mark("Стоит ли он денег?"))
+        // Keep the entire clause available to Homographs when an infinitive follows.
+        assertEquals("стоит ли у двери ждать?",mark("Стоит ли у двери ждать?"))
+        assertEquals("стоит ли там завтра утром снова ждать?",mark("Стоит ли там завтра утром снова ждать?"))
+        assertEquals("сто+ит ли он рядом? пора ждать.",ReadingContext.apply("стоит ли он рядом? пора ждать."))
     }
 
     @Test fun longSpeechKeepsWordsAndJoin() {
@@ -20,7 +24,6 @@ class LanguagePlanTest {
         assertTrue(plan.size>1 && plan.first().continues && !plan.last().continues)
         assertEquals(SpokenRussian.clean(text),plan.joinToString(" ") { it.text })
         assertTrue(plan.all { it.spans.size==it.text.length })
-        assertEquals("стоит ли у двери ждать?",ReadingContext.apply("стоит ли у двери ждать?"))
     }
 
     @Test fun questionFocusAndTiming() {

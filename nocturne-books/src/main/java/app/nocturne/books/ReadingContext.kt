@@ -54,7 +54,8 @@ internal object ReadingContext {
                         val cue=following(at).orEmpty()
                         when {
                             cue in setOf("денег","дорого","дёшево") || infinitive.matches(cue) -> "ст+оит"
-                            cue in location && (1..3).map { following(at+it).orEmpty() }
+                            cue in location && words.asSequence().drop(i+at+1)
+                                .map { it.value.replace("+","") }
                                 .takeWhile { it.firstOrNull()?.isLetter()==true }
                                 .none { infinitive.matches(it) } -> "сто+ит"
                             else -> w

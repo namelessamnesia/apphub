@@ -27,7 +27,10 @@ class LanguageTest {
                 val mark=resolver.mark("за окном виден старинный замок.",emptySet())
                 val home=resolver.mark("мы остались дома.",emptySet())
                 val houses=resolver.mark("на улице стояли высокие дома.",emptySet())
-                File(dir,"context.txt").writeText(listOf(mark,home,houses).joinToString("\n"))
+                val distant=ReadingContext.apply("стоит ли там завтра утром снова ждать?")
+                check('+' !in distant)
+                val predicted=resolver.mark(distant,emptySet())
+                File(dir,"context.txt").writeText(listOf(mark,home,houses,predicted).joinToString("\n"))
                 check("з+амок" in mark) { mark }
                 check("д+ома" in home && "дом+а" in houses) { "$home / $houses" }
                 check(resolver.mark("наш замок.",setOf("замок"))=="наш замок.")
