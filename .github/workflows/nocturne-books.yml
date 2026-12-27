@@ -23,6 +23,14 @@ jobs:
             /nocturne-profiles/
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ru-v56.pt
+          key: silero-04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-fonts
+          key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - uses: actions/setup-java@v4
@@ -55,7 +63,7 @@ jobs:
           cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Nocturne-Books.apk
           unzip -p Nocturne-Books.apk assets/family.nvoice | cmp - nocturne-books/src/main/assets/family.nvoice
-          unzip -tq Nocturne-Books.apk assets/silero/profile.onnx assets/silero/colour.onnx
+          unzip -tq Nocturne-Books.apk assets/silero/profile.onnx assets/silero/colour.onnx assets/silero/homographs.ptl assets/silero/pieces.tsv assets/silero/alternatives.tsv
           sha256sum Nocturne-Books.apk
       - uses: actions/upload-artifact@v4
         if: hashFiles('nocturne-books/integration.patch') != ''

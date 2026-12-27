@@ -53,17 +53,21 @@ object Speech {
 
     /** Called by the Media3 loader or preview worker, never from the UI. */
     @Synchronized fun render(c: Context, voice: Int, text: String,
-                             diction:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("diction",true)): ByteArray {
+                             diction:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("diction",true),
+                             expressive:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("intonation",true),
+                             continues:Boolean=false): ByteArray {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
         val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
-        val key = sid to "$clear/$revision/$familyVersion/$text"
+        val key = sid to "$clear/$expressive/$continues/$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
-        val plan=SpeechPlan.make(text,aliases)
+        val nativeRu=clear || sid in 10..22
+        val plan=if(expressive && nativeRu) RussianProsody.plan(text,aliases,continues)
+            else SpeechPlan.make(text,aliases)
         val pack=if(sid in 15..22) FamilyProfiles.pack ?: throw IOException("Нет семейного профиля") else null
         // Keep each Supertonic narrator distinct while obtaining Russian articulation
         // from a native model. English always stays with the original actor.
@@ -123,7 +127,7 @@ object Speech {
                 if(pack!=null) renderer.colour(pack,index,pcm,piece.english)
                 else renderer.diction(pcm,source,sid)
             }
-            val trimmed=if(needsEnglish) NarratorPacing.edges(result,hz) else result
+            val trimmed=if(needsEnglish || piece.expressive) NarratorPacing.edges(result,hz) else result
             if(mixed) NarratorPacing.matchLevel(trimmed) else trimmed
         }
         if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
@@ -156,7 +160,8 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                 val book = requireNotNull(uri.host).toLong()
                 val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
                 val paragraph=uri.getQueryParameter("p")=="1"
-                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), if(paragraph) line+"\u2029" else line)
+                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), if(paragraph) line+"\u2029" else line,
+                    continues=uri.getQueryParameter("join")=="1")
             } catch (e: InterruptedIOException) { throw e }
             catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
             catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }
@@ -176,7 +181,7 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
             val voice=cast.voice(RoleEdits.resolve(RoleEdits.resolve(roles.getOrNull(part),actors.getOrNull(part)),edits.getOrNull(part)),narrator)
-            val tail=if(joins.getOrNull(part+1)=='0') "?p=1" else ""
+            val tail=when(joins.getOrNull(part+1)) { '0' -> "?p=1"; '1' -> "?join=1"; else -> "" }
             val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav$tail")
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }

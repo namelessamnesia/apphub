@@ -4,6 +4,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun questionFocusAndTiming() {
+        val ask=RussianProsody.plan("Ты слышишь шум моря?").single()
+        val line="ты сл+ышишь шум м+оря?"
+        val c=ask.controls(line,Delivery())
+        val mask=requireNotNull(RussianProsody.tune(line,c))
+        assertEquals("сл+ышишь",line.filterIndexed { i,_ -> mask[i+1]==3L })
+        assertTrue(c.rate[line.lastIndex]<.95f)
+        val other=RussianProsody.plan("Ты слышишь шум *моря*?").single()
+        val focus=requireNotNull(RussianProsody.tune(line,other.controls(line,Delivery())))
+        assertEquals("м+оря",line.filterIndexed { i,_ -> focus[i+1]==3L })
+        val wh=RussianProsody.plan("Почему ты здесь?").single()
+        assertNull(RussianProsody.tune(wh.text,wh.controls(wh.text,Delivery())))
+    }
+    @Test fun breaksAndContinuations() {
+        val p=RussianProsody.plan("""Она оставила письмо. Из дальней комнаты послышались шаги.<break time="460ms"/>Он сказал Hello!""")
+        assertEquals(4,p.size)
+        assertNull(p[0].breakMs)
+        assertEquals(460,p[1].breakMs)
+        assertTrue(p[2].continues)
+        assertTrue(p[3].english)
+        assertTrue(p.all { it.text.length==it.spans.size })
+        assertTrue(RussianProsody.plan("они побежали через",continues=true).single().continues)
+    }
+    @Test fun contextChangesByOccurrence() {
+        val w=WordContext(mapOf("дома" to 15,"и" to 20),mapOf("дома" to ("д+ома" to "дом+а")))
+        assertEquals("д+ома и дом+а",w.apply("дома и дома",emptySet()) { rows ->
+            FloatArray(rows.size){ if(rows[it].start==1L) -1f else 1f }
+        })
+        assertEquals("дома д+ома",w.apply("дома д+ома",setOf("дома")){error("manual")})
+        assertEquals("дома",w.apply("дома",emptySet()){floatArrayOf(.03f)})
+    }
     @Test fun keepsEnglish() {
         val p=SpeechPlan.make("""Он ответил: Don't go, Alice!<break time="500ms"/>Я здесь.""")
         assertEquals(listOf(false,true,false),p.map { it.english })

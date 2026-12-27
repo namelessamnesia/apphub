@@ -28,6 +28,28 @@ assert set(data["types"]) >= {"st","wh_q","general_q","alternative_q","tag_q","e
 print("Silero",data["speakers"],"dictionary",len(data["stress"]))
 (dst / "ru.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 accent.model._save_for_lite_interpreter(str(dst/"accent.ptl"))
+
+# Keep the trained context resolver, not only the isolated word accentor.
+h=speech.accentor.homosolver
+h.model.eval()._save_for_lite_interpreter(str(dst/"homographs.ptl"))
+vocab=h.tokenizer.vocab
+assert vocab["[HOMO]"]==83828 and vocab["[/HOMO]"]==83829
+with (dst/"pieces.tsv").open("w",encoding="utf-8") as f:
+    for token, idx in vocab.items():
+        if token and not any(ch.isspace() for ch in token):
+            print(idx,token,sep="\t",file=f)
+with (dst/"alternatives.tsv").open("w",encoding="utf-8") as f:
+    for key, options in sorted(h.homodict.items()):
+        assert len(options)==2 and all(v.replace("+","").replace("ё","е")==key for v in options)
+        # Positive logit selects later stress, or ё for same-position pairs.
+        lo,hi=sorted(options,key=lambda x:(x.index("+"),"ё" in x))
+        print(key,lo,hi,sep="\t",file=f)
+with torch.inference_mode():
+    homos=_load_for_lite_interpreter(str(dst/"homographs.ptl"))
+    probe=torch.tensor([[2,1647,50876,49583,33745,1241,83828,15006,83829,18,3]])
+    assert homos(probe,torch.tensor([6]),torch.tensor([8])).item() < -1
+    print("Context pairs",len(h.homodict),"including ё",len(h.yohomodict))
+    del homos
 with torch.inference_mode():
     torch.jit.freeze(model)._save_for_lite_interpreter(str(dst/"ru.ptl"))
     lite = _load_for_lite_interpreter(str(dst/"ru.ptl"))

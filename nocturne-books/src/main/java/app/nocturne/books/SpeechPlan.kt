@@ -10,7 +10,8 @@ internal data class Delivery(
 
 internal data class Inflection(val rate:Float=1f, val pitch:Float=1f, val emphasis:Int=0)
 internal data class Utterance(val text:String, val spans:List<Inflection>,
-    val breakMs:Int?=null, val paragraph:Boolean=false, val english:Boolean=false) {
+    val breakMs:Int?=null, val paragraph:Boolean=false, val english:Boolean=false,
+    val expressive:Boolean=false, val continues:Boolean=false) {
     /** Autostress inserts +, or replaces е with ё. Both retain the enclosing style. */
     fun controls(stressed:String, voice:Delivery):Controls {
         val n=stressed.length+2

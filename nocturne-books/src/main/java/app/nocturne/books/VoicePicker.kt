@@ -89,7 +89,7 @@ private class Preview(private val ctx: Context) {
         pausedId=null
         if (id!=null && AppState.currentBookId==id) PlaybackManager.open(id, AppState.book(id)?.positionSec)
     }
-    fun play(scope: CoroutineScope, voice: Int, sample: String, diction:Boolean) {
+    fun play(scope: CoroutineScope, voice: Int, sample: String, diction:Boolean, expressive:Boolean) {
         if (busy==voice || sound==voice) { stop(); return }
         stop()
         if (AppState.playing || AppState.speechBusy) {
@@ -99,7 +99,7 @@ private class Preview(private val ctx: Context) {
         busy=voice
         task=scope.launch {
             try {
-                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample,diction) }
+                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample,diction,expressive) }
                 ensureActive()
                 val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
                 file=tmp
@@ -162,6 +162,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
     val prefs=remember {ctx.getSharedPreferences("nocturne",0)}
     val scope=rememberCoroutineScope()
     val preview=remember { Preview(ctx) }
+    var expressive by remember { mutableStateOf(prefs.getBoolean("intonation",true)) }
     var diction by remember { mutableStateOf(prefs.getBoolean("diction",true)) }
     var chosen by remember { mutableIntStateOf(Voices.get(book?.voice ?: prefs.getInt("book_voice",0)).id) }
     var cast by remember {mutableStateOf(Speech.casting(ctx))}
@@ -314,6 +315,17 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                 Switch(diction,{ preview.stop();diction=it })
                             }
                         }
+                        if(model==1 || model==2 || model==0 && diction || model==3) {
+                            Row(Modifier.fillMaxWidth().clickable { preview.stop();expressive=!expressive }.padding(horizontal=8.dp),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Интонация",style=MaterialTheme.typography.titleSmall)
+                                    Text(if(expressive)"Паузы, окончания и акценты в вопросах"
+                                        else "Обычная подача Silero",style=MaterialTheme.typography.bodySmall)
+                                }
+                                Switch(expressive,{ preview.stop();expressive=it },modifier=Modifier.semantics {contentDescription="Интонация речи"})
+                            }
+                        }
                         val roster = if(model==3) Voices.all.sortedByDescending { it.id in 15..22 } else Voices.all
                         for ((i,v) in roster.withIndex()) {
                             if((model!=3 && Voices.group(v.id)!=model) || role==1 && !Voices.isFemale(v.id) || role==2 && !Voices.isMale(v.id)) continue
@@ -328,7 +340,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                     Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
                                 }
                                 if (selected && theatre) Text("✓",color=m.primary)
-                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction)}) {
+                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction,expressive)}) {
                                     if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
                                     else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                         "Образец · ${v.name}")
@@ -343,6 +355,12 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                         if(editing) {
                             TextButton(onClick={preview.stop();useBook=false;custom="На берегу реки мы услышали тихий голос. Good evening! How was your journey?"}) {
                                 Text("Подставить пример на двух языках")
+                            }
+                            if(expressive && (model in 1..3 || model==0 && diction)) {
+                                TextButton(onClick={preview.stop();useBook=false;custom="Ты *слышишь* шум моря? А я думал, что мы уже дома. Вдали показались первые дома."}) {
+                                    Text("Проверить интонацию и ударения")
+                                }
+                                Text("Выделите одно слово звёздочками, например «Ты *слышишь* шум моря?»",style=MaterialTheme.typography.bodySmall)
                             }
                             Text("Английский текст читает Supertonic. Для семейных голосов сохраняется обработка тембра, для Silero и Piper подбирается английский диктор.",style=MaterialTheme.typography.bodySmall)
                             OutlinedTextField(value=custom,onValueChange={preview.stop();useBook=false;custom=it.take(420)},
@@ -371,10 +389,10 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
             }
         },
         confirmButton={Button(enabled=!rescanning,onClick={
-            val refresh=Speech.casting(ctx)!=cast || familyVersion!=initialFamily || diction!=prefs.getBoolean("diction",true)
+            val refresh=expressive!=prefs.getBoolean("intonation",true) || Speech.casting(ctx)!=cast || familyVersion!=initialFamily || diction!=prefs.getBoolean("diction",true)
             val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
             preview.stop()
-            prefs.edit().putBoolean("diction",diction).putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
+            prefs.edit().putBoolean("intonation",expressive).putBoolean("diction",diction).putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
                 .apply { if(settings) putInt("book_voice",chosen) }.apply()
             if(book!=null) PlaybackManager.changeVoice(book.id,chosen,wasPlaying && AppState.currentBookId==book.id,refresh)
             val cur=AppState.currentBook

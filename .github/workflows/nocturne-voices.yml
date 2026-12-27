@@ -15,76 +15,14 @@ jobs:
         with:
           sparse-checkout: nocturne-voices
           persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ru-v56.pt
+          key: silero-04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Export offline voices and compare their output
-        run: |
-          # Verify the serializer and inspect the language frontend included by upstream.
-          curl -fsSL --retry 3 --max-time 240 --connect-timeout 20 https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o "$RUNNER_TEMP/ru.pt"
-          echo "04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e  $RUNNER_TEMP/ru.pt" | sha256sum -c -
-          mkdir samples
-          python3 -m venv "$RUNNER_TEMP/review"
-          source "$RUNNER_TEMP/review/bin/activate"
-          pip install -q numpy==1.26.4
-          pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
-          python3 nocturne-voices/export.py "$RUNNER_TEMP/ru.pt" samples
-          python - <<'PY'
-          import torch,os,io,inspect
-          pkg=torch.package.PackageImporter(os.environ['RUNNER_TEMP']+'/ru.pt')
-          obj=pkg.load_pickle("tts_models","model").packages[0]
-          h=obj.accentor.homosolver
-          torch.set_num_threads(3)
-          from torch.jit.mobile import _load_for_lite_interpreter
-          model=h.model
-          model._save_for_lite_interpreter("samples/homo.ptl")
-          lite=_load_for_lite_interpreter("samples/homo.ptl")
-          f=[torch.tensor([[2,1647,50876,49583,33745,1241,83828,15006,83829,18,3]]),torch.tensor([6]),torch.tensor([8])]
-          print("LANG lite",lite(*f))
-          for sent in ["ты *видел* море?", "почему ты здесь?", "ты дома?", "это **очень** важно.", "ты *здесь*? а я дома.", "это всё?"]:
-              try:print("LANG focus",sent,obj.parse_focus_from_text(sent,len(sent.replace('*',''))+2))
-              except Exception as e:print("LANG error",str(e)[:140])
-          print('LANG dict equal',[(k,v) for k,v in h.homodict.items() if v[0].index('+')==v[1].index('+')][:9])
-          print('LANG irregular',[(k,v) for k,v in h.homodict.items() if any(x.replace('+','').replace('ё','е')!=k for x in v)][:9])
-          print('LANG multi',sum(1 for k in h.homodict if k not in h.tokenizer.vocab))
-          print('LANG yo',sum(1 for k in h.homodict if k in h.yohomodict))
-          for word in ["ты", "слышишь", "дорогу", "полки", "долго", "всех", "все", "всё", "видел"]:
-              r=h.tokenizer.encode(word)
-              print('LANG word',word,r)
-          PY
-          python - <<'PY'
-          import torch, json, wave
-          from torch.jit.mobile import _load_for_lite_interpreter
-          torch.set_num_threads(3)
-          m=_load_for_lite_interpreter('samples/ru.ptl')
-          data=json.load(open('samples/ru.json'))
-          import re
-          phrase='+я откр+ыл кн+игу и вдруг усл+ышал знак+омый г+олос. в конц+е д+олгого путеш+ествия мы верн+улись дом+ой.'
-          test='он+а ост+авила на подок+оннике посл+еднее письм+о. из д+альней к+омнаты донос+ились т+ихие шаг+и.'
-          for speaker in ('eugene','aidar','kseniya'):
-              who=torch.tensor([data['speakers'][speaker]])
-              for j,text in enumerate([phrase]*3+[test]*3):
-                  ids=torch.tensor([[data['chars'][c] for c in '|'+text+'~']])
-                  rate=torch.full(ids.shape,.81 if speaker=='eugene' else .95)
-                  for i,c in enumerate(text):
-                      if text.startswith('+я') and i<=1: rate[0,i+1]=.70
-                      if c in '.,…–': rate[0,i+1]=1.0
-                  for match in re.finditer('[а-яё+]+',text):
-                      word=match.group()
-                      vowels=[i for i,c in enumerate(word) if c in 'аеёиоуыэюя']
-                      if len(vowels)<2:continue
-                      last=match.end()==len(text) or text[match.end()] in '.,!?:;'
-                      for k in range(max(vowels[-2]+1,vowels[-1]-1),len(word)):
-                          if j%3==0:continue
-                          f=1.0-([.10,.18][j%3-1]+(.04 if last else 0))*([1,.72][int(k<vowels[-1])])
-                          pos=match.start()+k+1
-                          rate[0,pos]=max(.63,rate[0,pos]*f)
-                  args=[ids,who,24000,None,rate,torch.ones_like(rate),None,None,'cpu',-1,False,torch.full_like(ids,data['types']['st']),None,None]
-                  x=(m(*args)[0].reshape(-1).clamp(-1,1)*32767).short().numpy()
-                  print(speaker,j,round(len(x)/24000,2))
-                  with wave.open('samples/%s-%d.wav'%(speaker,j),'wb') as w:
-                      w.setparams((1,2,24000,0,"NONE","NONE"))
-                      w.writeframes(x.tobytes())
-          PY
+        run: bash nocturne-voices/build.sh samples
       - uses: actions/upload-artifact@v4
         with:
           name: Nocturne-Silero

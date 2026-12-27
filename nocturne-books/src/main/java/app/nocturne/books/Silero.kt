@@ -16,6 +16,7 @@ internal class Silero(private val ctx:Context) {
     private val chars=data.getJSONObject("chars")
     private val types=data.getJSONObject("types")
     private val exceptions=data.getJSONObject("stress")
+    private val context=Homographs(ctx)
     private var tts:Module?=null
     private var accent:Module?=null
     private val stressCache=android.util.LruCache<String,String>(4096)
@@ -51,13 +52,16 @@ internal class Silero(private val ctx:Context) {
             else if('ё' in word) word
             else exceptions.optString(word,"").takeIf {it.isNotBlank()} ?: stressCache.get(word) ?: word
         }
-        return SpokenRussian.stressed(ReadingContext.apply(text,dict.all.keys),map)
+        val locked=dict.all.keys
+        val fixed=ReadingContext.apply(text,locked)
+        return SpokenRussian.stressed(context.mark(fixed,locked),map)
     }
 
     private fun samples(speaker:Int,piece:Utterance,voice:Delivery):FloatArray {
         val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
-        val s=stressed(piece.text).let { if(it.last().isLetter()) "$it." else it }
+        val s=stressed(piece.text).let { if(it.last().isLetter()) it + (if(piece.continues) "," else ".") else it }
         val controls=piece.controls(s,voice)
+        val focus=if(piece.expressive) RussianProsody.tune(s,controls) else null
         val ids=LongArray(s.length+2)
         val labels=LongArray(ids.size)
         ids[0]=chars.getLong("|")
@@ -77,11 +81,12 @@ internal class Silero(private val ctx:Context) {
         val none=IValue.optionalNull()
         val emphasis=if(controls.emphasis.any { it>0L })
             IValue.from(Tensor.fromBlob(controls.emphasis,shape)) else none
+        val accentWord=focus?.let { IValue.from(Tensor.fromBlob(it,shape)) } ?: none
         val output=mod.forward(
             IValue.from(Tensor.fromBlob(ids,shape)),
             IValue.from(Tensor.fromBlob(longArrayOf(speaker.toLong()),longArrayOf(1L))),
             IValue.from(24000L),none,rate,pitch,none,none,IValue.from("cpu"),IValue.from(-1L),
-            IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),none,emphasis)
+            IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),accentWord,emphasis)
         return output.toTuple()[0].toTensor().dataAsFloatArray
     }
     fun generate(speaker:String,piece:Utterance,voice:Delivery):FloatArray {
@@ -94,6 +99,7 @@ internal class Silero(private val ctx:Context) {
     fun release() {
         tts?.destroy()
         accent?.destroy()
+        context.release()
         tts=null
         accent=null
         stressCache.evictAll()

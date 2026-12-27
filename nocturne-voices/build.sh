@@ -4,9 +4,16 @@ out="$1"
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-src="$tmp/v5_6_ru.pt"
-curl -fLsS --retry 3 --connect-timeout 20 --max-time 240 https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o "$src"
-echo "04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e  $src" | sha256sum -c -
+dir="$HOME/.cache/nocturne-voices"
+mkdir -p "$dir"
+src="$dir/ru-v56.pt"
+sha=04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
+if ! echo "$sha  $src" | sha256sum -c - --status 2>/dev/null; then
+  curl -fLsS --retry 5 --retry-all-errors --connect-timeout 20 --max-time 240 https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o "$tmp/download"
+  echo "$sha  $tmp/download" | sha256sum -c -
+  mv "$tmp/download" "$src"
+fi
+echo "$sha  $src" | sha256sum -c -
 python3 -m venv "$tmp/env"
 source "$tmp/env/bin/activate"
 pip install -q numpy==1.26.4

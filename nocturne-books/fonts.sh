@@ -7,8 +7,15 @@ mkdir -p app/src/main/res/font app/src/main/assets/licenses
 copy_font() {
     local alt=https://cdn.jsdelivr.net/gh/google/fonts@d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl
     echo "Preparing $1"
+    local folder="$HOME/.cache/nocturne-fonts"
+    mkdir -p "$folder"
+    if [[ -f "$folder/$3" ]] && [[ "$(git hash-object "$folder/$3")" == "$3" ]]; then
+        cp "$folder/$3" "$2"
+        return 0
+    fi
     for url in "$src/$1" "$alt/$1" "https://api.github.com/repos/google/fonts/git/blobs/$3"; do
         if curl -fgsSL --retry 2 --connect-timeout 15 --max-time 60 -H 'Accept: application/vnd.github.raw+json' "$url" -o "$2" && [ "$(git hash-object "$2")" = "$3" ]; then
+            cp "$2" "$folder/$3"
             return 0
         fi
     done

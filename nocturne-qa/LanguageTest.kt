@@ -19,6 +19,23 @@ class LanguageTest {
         val ru="Мы вышли из города. На берегу реки послышался шум воды."
         val en="It was a quiet evening. Could you hear the waves?"
         try {
+            val resolver=Homographs(ctx)
+            try {
+                val mark=resolver.mark("за окном виден старинный замок.",emptySet())
+                val home=resolver.mark("мы остались дома.",emptySet())
+                val houses=resolver.mark("на улице стояли высокие дома.",emptySet())
+                File(dir,"context.txt").writeText(listOf(mark,home,houses).joinToString("\n"))
+                check("з+амок" in mark) { mark }
+                check(resolver.mark("наш замок.",setOf("замок"))=="наш замок.")
+            } finally { resolver.release() }
+            val dialogue="Ты слышишь шум моря? Я думала, мы уже дома. Вдалеке показались первые дома."
+            for(id in listOf(15,16,17,12)) {
+                for(mode in listOf(false,true)) {
+                    val wav=Speech.render(ctx,id,dialogue,true,mode)
+                    File(dir,"dialogue-$id-$mode.wav").writeBytes(wav)
+                    check(wav.size>120000)
+                }
+            }
             for(id in listOf(15,16,17,11,2)) {
                 val text=if(id==11 || id==17) "$ru $en" else if(id==2) en else "На берегу реки послышался шум воды. $en"
                 val wav=Speech.render(ctx,id,text)

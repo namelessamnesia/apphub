@@ -179,7 +179,22 @@ internal class FamilyRenderer(private val ctx: Context) {
         val overlap=4*256
         var start=0
         while(start<length) {
-            val end=min(length,start+block)
+            var end=min(length,start+block)
+            // Move the crossfade to a quiet hop within the last 0.55 s.
+            // Keep positions aligned with the encoder's 256-sample hop.
+            if(end<length) {
+                var best=Double.POSITIVE_INFINITY
+                val limit=end
+                for(at in limit downTo limit-48*256 step 256) {
+                    var power=0.0
+                    for(j in at-overlap until at) {
+                        val v=pcm[j]
+                        power+=v*v
+                    }
+                    if(power<best) { best=power; end=at }
+                    if(best<.0002)break
+                }
+            }
             val chunk=render(padded.copyOfRange(start,end+2*margin),source,target,rng)
             for (i in 0 until end-start) {
                 val a=if(start>0 && i<overlap) i.toFloat()/overlap else 1f
