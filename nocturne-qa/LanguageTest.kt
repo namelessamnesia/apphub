@@ -19,6 +19,9 @@ class LanguageTest {
         val ru="Мы вышли из города. На берегу реки послышался шум воды."
         val en="It was a quiet evening. Could you hear the waves?"
         try {
+            val pack=requireNotNull(FamilyProfiles.pack)
+            val actors=pack.delivery.mapIndexed { i,v -> v.copy(englishActor=listOf(6,9,7)[i]) }
+            check(FamilyPack.parse(pack.copy(delivery=actors).encode()).delivery==actors)
             val resolver=Homographs(ctx)
             try {
                 val mark=resolver.mark("за окном виден старинный замок.",emptySet())

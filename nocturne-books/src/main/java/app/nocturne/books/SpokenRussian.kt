@@ -101,6 +101,27 @@ internal object SpokenRussian {
             else -> last.dropLast(2)+"ом году"
         }
     }
+    // Never route Russian chapter numbers such as «Глава IV» to an English actor.
+    // A standalone Latin I, common in English, must remain a pronoun.
+    private val heading=Regex("""(?<![\p{L}])(глава|часть|книга|том|раздел|акт|пролог|эпизод|гл\.)\s+([IVXLC]{1,9}|[1-9]\d{0,2})(?![\p{L}\d-])""",RegexOption.IGNORE_CASE)
+    private val roman by lazy {
+        val units=listOf("","I","II","III","IV","V","VI","VII","VIII","IX")
+        val tens=listOf("","X","XX","XXX","XL","L","LX","LXX","LXXX","XC")
+        (1..100).associateBy { if(it==100)"C" else tens[it/10]+units[it%10] }
+    }
+    fun chapters(text:String):String = heading.replace(text) { m ->
+        val label=m.groupValues[1].lowercase().let { if(it=="гл.") "глава" else it }
+        val raw=m.groupValues[2]
+        val n=raw.toIntOrNull() ?: roman[raw.uppercase()] ?: return@replace m.value
+        val order=year(n,"год").removeSuffix(" год")
+        val title=when {
+            label !in listOf("глава","книга","часть") -> order
+            order.endsWith("третий") -> order.removeSuffix("третий")+"третья"
+            else -> order.dropLast(2)+"ая"
+        }
+        "$label $title"
+    }
+
     private val yearSuffix=Regex("""(?<![а-яё0-9])(?:(в|во|с|до|после|из|от)\s+)?([12]\d{3}|[1-9]\d{2})\s*(г\.|года?(?![а-яё])|году(?![а-яё]))""")
     private val abbreviations=listOf(
         """т\.\s*д\.""" to "так далее", """т\.\s*п\.""" to "тому подобное",

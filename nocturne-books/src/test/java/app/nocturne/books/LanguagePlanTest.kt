@@ -35,6 +35,15 @@ class LanguagePlanTest {
         assertEquals("дома д+ома",w.apply("дома д+ома",setOf("дома")){error("manual")})
         assertEquals("дома",w.apply("дома",emptySet()){floatArrayOf(.03f)})
     }
+    @Test fun bookTitlesAndForeignAbbreviations() {
+        assertEquals("глава четвёртая.",SpeechPlan.make("Глава IV.").single().text)
+        assertEquals("книга двадцать третья",SpeechPlan.make("Книга 23").single().text)
+        assertEquals("том второй",SpeechPlan.make("Том II").single().text)
+        assertEquals("I am here.",SpeechPlan.make("I am here.").single().text)
+        val en=RussianProsody.plan("I waited for Mr. Scott. Could you hear the waves?")
+        assertEquals(listOf("I waited for Mr. Scott.","Could you hear the waves?"),en.map { it.text })
+        assertTrue(en.all { it.english && it.text.length==it.spans.size })
+    }
     @Test fun keepsEnglish() {
         val p=SpeechPlan.make("""Он ответил: Don't go, Alice!<break time="500ms"/>Я здесь.""")
         assertEquals(listOf(false,true,false),p.map { it.english })

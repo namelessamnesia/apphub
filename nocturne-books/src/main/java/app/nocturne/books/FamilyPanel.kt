@@ -82,14 +82,25 @@ import kotlinx.coroutines.withContext
                 }
                 VoiceSlider("Темп",current.rate,.80f..1.15f,!importing) { save(current.copy(rate=it)) }
                 VoiceSlider("Высота",current.pitch,.85f..1.15f,!importing) { save(current.copy(pitch=it)) }
-                VoiceSlider("Интонация",current.expression,0f..0.12f,!importing,100f/.12f) { save(current.copy(expression=it)) }
+                VoiceSlider("Мелодика",current.expression,0f..0.12f,!importing,100f/.12f) { save(current.copy(expression=it)) }
                 VoiceSlider("Паузы",current.pause,.70f..1.60f,!importing) { save(current.copy(pause=it)) }
+                Text("Русская основа",style=MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("Айдар","Евгений").forEachIndexed { j,name ->
                         FilterChip(selected=pack.defaults[i]==j,enabled=!importing,onClick={
                             val defaults=pack.defaults.toMutableList().apply { set(i,j) }
                             install(pack.copy(defaults=defaults))
                         },label={Text(name)})
+                    }
+                }
+                Text("Английская основа",style=MaterialTheme.typography.labelLarge)
+                Text("Меняет акцент и ритм английских фраз. Семейный тембр остаётся.",style=MaterialTheme.typography.bodySmall)
+                listOf(listOf(-1 to "Авто",6 to "Низкий"),listOf(7 to "Ясный",9 to "Британский")).forEach { options ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        options.forEach { (actor,label) ->
+                            FilterChip(selected=current.englishActor==actor, enabled=!importing,
+                                onClick={ save(current.copy(englishActor=actor)) }, label={Text(label)})
+                        }
                     }
                 }
             }

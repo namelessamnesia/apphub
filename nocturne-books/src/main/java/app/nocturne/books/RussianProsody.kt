@@ -4,6 +4,7 @@ package app.nocturne.books
 internal object RussianProsody {
     private val emphasis=Regex("""(?<![\p{L}*])\*([а-яА-ЯёЁ+]{1,32})\*(?![\p{L}*])""")
     private val end=Regex("""[.!?…]+\s+(?=\S)""")
+    private val shortTitle=Regex("""(?i)(?:\b(?:mr|ms|mrs|dr|prof|st|jr|sr|rev|etc)|\b[a-z]|\b[a-z]\.[a-z])\.$""")
     private val token=Regex("""[а-яё+]+""")
     private val subjects=setOf("я","ты","мы","вы","он","она","они","это")
     private val weak=setOf("а","и","но","ну","в","на","к","с","по","из","же","ведь","не","уже","ещё","еще","бы","ли","что","как")
@@ -14,7 +15,7 @@ internal object RussianProsody {
         val plan=SpeechPlan.make(input,aliases)
         val out=ArrayList<Utterance>()
         for((i,p) in plan.withIndex()) {
-            if(p.english || p.text.isBlank()) { out.add(p); continue }
+            if(p.text.isBlank()) { out.add(p); continue }
             var start=0
             // Separate real stops. A long pause in the middle of a single acoustic
             // prediction can stretch the first vowel of the following sentence.
@@ -22,8 +23,9 @@ internal object RussianProsody {
                 val stop=m.range.first+m.value.trimEnd().length
                 val text=p.text.substring(start,stop)
                 if(!text.any { it.isLetter() } || !p.text.substring(m.range.last+1).any { it.isLetter() })continue
+                if(p.english && shortTitle.containsMatchIn(text))continue
                 if(text.length<16 && '?' !in text && p.text.length<42 && '?' !in p.text)continue
-                out.add(Utterance(text,p.spans.subList(start,stop),expressive=true))
+                out.add(Utterance(text,p.spans.subList(start,stop),english=p.english,expressive=true))
                 start=m.range.last+1
             }
             val joined=p.breakMs==null && !p.paragraph && (i<plan.lastIndex || continues)

@@ -111,13 +111,16 @@ object Speech {
                     speed=if(sid==25) .90f else .95f).samples
                 else -> {
                     val id=when {
+                        pack!=null && delivery.englishActor in 5..9 -> delivery.englishActor
+                        pack!=null && expressive -> when(index%3) { 0 -> 6; 1 -> 9; else -> 7 }
                         sid<10 -> sid
                         sid==16 || sid==11 -> 7
                         Voices.isFemale(sid) -> sid%5
                         else -> 5+sid%5
                     }
                     val audio=model(0).generateWithConfig(piece.text.replace("+",""),GenerationConfig(
-                        sid=id,numSteps=6,speed=if(piece.english) .95f else delivery.rate,
+                        sid=id,numSteps=if(piece.english && expressive) 8 else 6,
+                        speed=if(!piece.english) delivery.rate else if(expressive) .93f else .95f,
                         extra=mapOf("lang" to if(piece.english) "en" else "ru")))
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }

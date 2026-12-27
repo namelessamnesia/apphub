@@ -47,7 +47,8 @@ internal data class FamilyPack(val names: List<String>, val vectors: List<FloatA
                 fun param(key:String,initial:Float,low:Float,high:Float)=
                     row?.optDouble(key)?.toFloat()?.takeIf { it.isFinite() }?.coerceIn(low,high) ?: initial
                 Delivery(param("rate",.95f,.8f,1.15f),param("pitch",1f,.85f,1.15f),
-                    param("expression",.04f,0f,.12f),param("pause",1f,.7f,1.6f),param("treble",0f,-4f,4f))
+                    param("expression",.04f,0f,.12f),param("pause",1f,.7f,1.6f),param("treble",0f,-4f,4f),
+                    row?.optInt("englishActor",-1)?.takeIf { it in 5..9 } ?: -1)
             }
             return FamilyPack(names,vectors("vectors",count),vectors("bases",2),defaults,
                 obj.optInt("style",1).coerceIn(0,2),settings,obj.optBoolean("room",false))
@@ -60,7 +61,7 @@ internal data class FamilyPack(val names: List<String>, val vectors: List<FloatA
             .put("room",room).put("delivery",JSONArray(delivery.map {
                 JSONObject().put("rate",it.rate.toDouble()).put("pitch",it.pitch.toDouble())
                     .put("expression",it.expression.toDouble()).put("pause",it.pause.toDouble())
-                    .put("treble",it.treble.toDouble())
+                    .put("treble",it.treble.toDouble()).put("englishActor",it.englishActor)
             })).toString().toByteArray()
     }
 }

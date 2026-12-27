@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Per-narrator parameters. All ratios operate in the model, before timbre conversion. */
 internal data class Delivery(
     val rate:Float=.95f, val pitch:Float=1f, val expression:Float=.04f,
-    val pause:Float=1f, val treble:Float=0f
+    val pause:Float=1f, val treble:Float=0f, val englishActor:Int=-1
 )
 
 internal data class Inflection(val rate:Float=1f, val pitch:Float=1f, val emphasis:Int=0)
@@ -115,7 +115,8 @@ internal object SpeechPlan {
         // Split after markup parsing, before Russian normalization. A user-defined
         // Cyrillic pronunciation of a Latin name explicitly overrides detection.
         fun add(rawPart:String) {
-            val part=if(aliases.isEmpty()) rawPart else latin.replace(rawPart) { aliases[it.value.lowercase()] ?: it.value }
+            val expanded=SpokenRussian.chapters(rawPart)
+            val part=if(aliases.isEmpty()) expanded else latin.replace(expanded) { aliases[it.value.lowercase()] ?: it.value }
             var start=0
             var seen=false
             for(m in scripts.findAll(part)) {
