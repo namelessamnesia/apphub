@@ -18,19 +18,23 @@ jobs:
       - name: Fetch the tested Android artifact without checking out repository code
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/actions/runs/52110527718" | jq -e '.head_sha=="18e75fe52235f3e39483a496750700cce0dbb476" and .head_branch=="nocturne-books" and .conclusion=="success" and .path==".github/workflows/nocturne-books.yml"'
-          gh run download 52110527718 -n Nocturne-Books-Android
-          echo "f0c39bf26db25926274924d517a0d479521ea0f79ecdfb6a152755baa4494d03  Nocturne-Books.apk" | sha256sum -c -
-          mv Nocturne-Books.apk Nocturne-Books-0.20.1.apk
+          gh api "repos/$GH_REPO/actions/runs/52157291282" | jq -e '.head_sha=="fb3305937d149935cccf3a3fca7cb6b840eb34bb" and .head_branch=="nocturne-books" and .conclusion=="success" and .path==".github/workflows/nocturne-books.yml"'
+          gh run download 52157291282 -n Nocturne-Books-Android
+          echo "90c2d6641fa9c480a312be6e8a6b3488218005518646bbd1e861bb2acb20aed8  Nocturne-Books.apk" | sha256sum -c -
+          mv Nocturne-Books.apk Nocturne-Books-0.21.0.apk
       - name: Publish a versioned release, preserving the repository's latest release
         run: |
           set -euo pipefail
           # Tag the branch tip. The release notes identify the exact build SHA.
-          gh api "repos/$GH_REPO/compare/18e75fe52235f3e39483a496750700cce0dbb476...$GITHUB_SHA" |
+          gh api "repos/$GH_REPO/compare/fb3305937d149935cccf3a3fca7cb6b840eb34bb...$GITHUB_SHA" |
             jq -e '.status=="ahead" and (.files | length < 300) and all(.files[]; (.filename | startswith("nocturne-books/") or startswith("nocturne-profiles/") or .=="nocturne.zip" or .=="nocturne-voices/export.py") | not)'
-          gh release create nocturne-books-0.20.1 Nocturne-Books-0.20.1.apk \
-            --target "$GITHUB_SHA" --latest=false --title "Nocturne Books 0.20.1 · Английские реплики" \
-            --notes "Android ARM64 и ARMv7. Встроены три общедоступных профиля синтетической речи. Исходных записей в сборке нет. Версия 0.20.1 уменьшает фоновый шум на стыках английских фраз у семейных голосов с включённой интонацией. Сохранены локальные ударения по контексту и выбор английской основы для каждого профиля. Настройки → Голоса и роли → Семья. Сертификат совпадает с 0.19.2 и 0.20.0. Для личного некоммерческого использования. Это тестовая APK-сборка. Проверка синтеза на эмуляторе Android 14 пройдена. Возможны ошибки произношения и небольшой шум на переходах между языками.
+          gh release create nocturne-books-0.21.0 Nocturne-Books-0.21.0.apk \
+            --target "$GITHUB_SHA" --latest=false --title "Nocturne Books 0.21.0 · Русская речь и интонация" \
+            --notes "Android ARM64 и ARMv7. В 0.21.0 изменились длительность безударных окончаний и интонация общих вопросов. После переноса тембра восстанавливается громкость ослабленных глухих согласных в русской речи. Встроены три общедоступных семейных профиля, без исходных записей. Синтез работает локально.
 
-          Сборка 18e75fe52235f3e39483a496750700cce0dbb476 · https://github.com/namelessamnesia/apphub/actions/runs/52110527718
-          SHA-256 · f0c39bf26db25926274924d517a0d479521ea0f79ecdfb6a152755baa4494d03"
+          Сравнение на одной фразе доступно в Настройки → Голоса и роли → Семья → Попробовать свой текст. Кнопки «Обычно» и «С интонацией» действуют на пробу. Для книги используйте переключатель «Интонация» и нажмите «Выбрать».
+
+          Тестовая сборка для личного некоммерческого использования. Подпись совпадает с 0.20.1. Возможны ошибки произношения. Проверка на эмуляторе Android 14 · https://github.com/namelessamnesia/apphub/actions/runs/52157291302
+
+          Сборка fb3305937d149935cccf3a3fca7cb6b840eb34bb · https://github.com/namelessamnesia/apphub/actions/runs/52157291282
+          SHA-256 · 90c2d6641fa9c480a312be6e8a6b3488218005518646bbd1e861bb2acb20aed8"
