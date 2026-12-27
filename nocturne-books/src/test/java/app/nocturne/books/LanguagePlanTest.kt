@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun priceOrPosition() {
+        fun mark(raw:String)=ReadingContext.apply(RussianProsody.plan(raw).single().text)
+        assertEquals("сто+ит ли у двери охранник?",mark("— Стоит ли у двери охранник?"))
+        assertEquals("ст+оит ли открывать дверь?",mark("Стоит ли открывать дверь?"))
+        assertEquals("ст+оит ли у двери охранник?",mark("Ст+оит ли у двери охранник?"))
+        assertEquals("стоит ли у двери",ReadingContext.apply("стоит ли у двери",setOf("стоит")))
+        assertEquals("сто+ит ли он рядом?",mark("Стоит ли он рядом?"))
+        assertEquals("ст+оит ли он денег?",mark("Стоит ли он денег?"))
+    }
+
+    @Test fun longSpeechKeepsWordsAndJoin() {
+        val text="Когда в узком коридоре наконец погас последний фонарь, мы ещё долго прислушивались к шагам за стеной, пока сквозь равномерный стук дождя не различили едва слышный свист."
+        val plan=RussianProsody.plan(text)
+        assertTrue(plan.size>1 && plan.first().continues && !plan.last().continues)
+        assertEquals(SpokenRussian.clean(text),plan.joinToString(" ") { it.text })
+        assertTrue(plan.all { it.spans.size==it.text.length })
+        assertEquals("стоит ли у двери ждать?",ReadingContext.apply("стоит ли у двери ждать?"))
+    }
+
     @Test fun questionFocusAndTiming() {
         val ask=RussianProsody.plan("Ты слышишь шум моря?").single()
         val line="ты сл+ышишь шум м+оря?"

@@ -4,6 +4,10 @@ package app.nocturne.books
  * Resolve each occurrence independently, never cache a context-dependent accent. */
 internal object ReadingContext {
     private val tokens=Regex("""[а-яё+]+|[.,!?:;…]""")
+    // «ли» alone signals a question, not the meaning of the verb.
+    private val location=setOf("возле","рядом","посреди","около","неподвижно","здесь","там","напротив","у")
+    private val pronouns=setOf("он","она","оно","кто")
+    private val infinitive=Regex("""[а-яё]+(?:ть|ти|чь)(?:ся|сь)?""")
     fun apply(text:String,overrides:Set<String> = emptySet()):String {
         val words=tokens.findAll(text).toList()
         var i=0
@@ -43,7 +47,19 @@ internal object ReadingContext {
                     else -> w
                 }
                 "стоит" -> when {
-                    previous in listOf("сколько","чего","дорого","дёшево") || next in listOf("денег","дорого","дёшево","попробовать","подумать","ли") -> "ст+оит"
+                    previous in listOf("сколько","чего","дорого","дёшево") || next in listOf("денег","дорого","дёшево","попробовать","подумать") -> "ст+оит"
+                    next=="ли" -> {
+                        fun following(offset:Int)=words.getOrNull(i+offset)?.value?.replace("+","")
+                        val at=if(following(1) in pronouns) 2 else 1
+                        val cue=following(at).orEmpty()
+                        when {
+                            cue in setOf("денег","дорого","дёшево") || infinitive.matches(cue) -> "ст+оит"
+                            cue in location && (1..3).map { following(at+it).orEmpty() }
+                                .takeWhile { it.firstOrNull()?.isLetter()==true }
+                                .none { infinitive.matches(it) } -> "сто+ит"
+                            else -> w
+                        }
+                    }
                     next in listOf("возле","рядом","посреди","около","неподвижно") -> "сто+ит"
                     else -> w
                 }

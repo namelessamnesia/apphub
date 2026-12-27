@@ -1,0 +1,17 @@
+probe,frames,lastFrameFromEnd,convertedDB,recoveredDB
+stock-different-0-focus,39,79,-5.67,-1.7
+stock-different-0-normal,39,79,-5.44,-1.57
+stock-different-1-focus,41,84,-5.92,-2.72
+stock-different-1-normal,42,83,-6.15,-2.69
+stock-ending-0-detail,54,77,-5.74,-2.16
+stock-ending-0-normal,51,76,-6.51,-2.4
+stock-ending-1-detail,48,65,-7.71,-3.59
+stock-ending-1-normal,50,30,-7.67,-3.92
+stock-question-0-focus,38,78,-4.5,-1.4
+stock-question-0-normal,38,78,-4.66,-1.4
+stock-question-1-focus,45,81,-4.53,-1.93
+stock-question-1-normal,45,81,-5.14,-1.95
+stock-quiet-0-detail,67,60,-5.86,-1.91
+stock-quiet-0-normal,65,60,-6.67,-3.01
+stock-quiet-1-detail,65,41,-5.23,-2.28
+stock-quiet-1-normal,64,42,-5.41,-2.16
