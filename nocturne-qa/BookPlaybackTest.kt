@@ -316,6 +316,12 @@ class BookPlaybackTest {
             compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
             compose.waitForIdle()
             shot("family")
+            compose.onNodeWithText("Попробовать свой текст").performScrollTo().performClick()
+            compose.onNodeWithText("Проверить интонацию и ударения").performScrollTo().performClick()
+            compose.onNodeWithText("Обычно").performScrollTo().assertExists()
+            compose.onNodeWithText("С интонацией").performScrollTo().assertExists()
+            shot("intonation")
+            compose.onNodeWithText("Вернуть стандартную фразу").performScrollTo().performClick()
             compose.onNodeWithText("На ночь").performScrollTo().performClick()
             compose.waitUntil(timeoutMillis=10000) { FamilyProfiles.pack?.style==2 }
             compose.onNodeWithText("Рассказ").performScrollTo().performClick()
@@ -361,10 +367,10 @@ class BookPlaybackTest {
                 }
                 android.util.Log.i("BookTest","Voice ${v.id} · ${frames*1000L/hz} ms · peak $peak · $loud voiced frames")
                 check(hz in 16000..48000 && frames>hz*2 && peak>900 && loud>hz/4) { "Invalid PCM for ${v.id}" }
-                if(v.id>=15) {
+                if(v.id>=23) {
                     File(dir,"synthetic-${v.id}.wav").writeBytes(out)
                 }
-                if(v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)
+                if(v.id<15 && v.speaker!=null) File(dir,"voice-${v.id}.wav").writeBytes(out)
                 android.util.Log.i("BookTest","Voice ${v.id} · ${out.size} bytes")
                 out.size
             }
@@ -385,7 +391,6 @@ class BookPlaybackTest {
             }
             assertTrue("Missing SSML pause",longest>=11025)
             android.util.Log.i("BookTest","SSML pause · $longest samples")
-            File(dir,"ssml.wav").writeBytes(marked)
             a.onActivity { PlaybackManager.changeVoice(book.id,15,true) }
             assertTrue("Family playback failed",playing(100000))
             a.onActivity { PlaybackManager.pause() }

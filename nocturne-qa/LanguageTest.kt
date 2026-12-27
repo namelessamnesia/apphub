@@ -32,11 +32,12 @@ class LanguageTest {
                 check("д+ома" in home && "дом+а" in houses) { "$home / $houses" }
                 check(resolver.mark("наш замок.",setOf("замок"))=="наш замок.")
             } finally { resolver.release() }
+            // Do not export samples made with personal profiles. Check their PCM in memory.
             val dialogue="Ты слышишь шум моря? Я думала, мы уже дома. Вдалеке показались первые дома."
             for(id in listOf(15,16,17,12)) {
                 for(mode in listOf(false,true)) {
                     val wav=Speech.render(ctx,id,dialogue,true,mode)
-                    File(dir,"dialogue-$id-$mode.wav").writeBytes(wav)
+                    if(id<15) File(dir,"dialogue-$id-$mode.wav").writeBytes(wav)
                     check(wav.size>120000)
                 }
             }
@@ -46,7 +47,7 @@ class LanguageTest {
                 val b=ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
                 val hz=b.getInt(24)
                 val frames=(wav.size-44)/2
-                File(dir,"bilingual-$id.wav").writeBytes(wav)
+                if(id<15) File(dir,"bilingual-$id.wav").writeBytes(wav)
                 check(hz in 16000..48000 && frames>hz*3)
                 for(half in 0..1) {
                     val loud=(half*frames/2 until (half+1)*frames/2).count { kotlin.math.abs(b.getShort(44+it*2).toInt())>300 }
@@ -55,11 +56,24 @@ class LanguageTest {
                 println("Bilingual $id, $hz Hz, ${frames*1000L/hz} ms")
             }
             val quiet="She closed the book. The last words were almost a whisper."
-            File(dir,"soft-16.wav").writeBytes(Speech.render(ctx,16,quiet,true,true))
+            check(Speech.render(ctx,16,quiet,true,true).size>44100)
+            // Fixed factory Silero IDs only. Compare wording with the previous Android build,
+            // then change just the focus word while keeping the same voice and text.
+            for(id in listOf(11,13)) {
+                val sample=Speech.render(ctx,id,Speech.SAMPLE,true,true)
+                File(dir,"stock-$id-sample.wav").writeBytes(sample)
+                val verb=Speech.render(ctx,id,"Ты *слышишь* шум моря?",true,true)
+                val noun=Speech.render(ctx,id,"Ты слышишь шум *моря*?",true,true)
+                check(verb.size>32000 && noun.size>32000 && !verb.contentEquals(noun))
+                File(dir,"stock-$id-verb.wav").writeBytes(verb)
+                File(dir,"stock-$id-noun.wav").writeBytes(noun)
+            }
             val probe="Я открыл книгу и вдруг услышал знакомый голос. В конце долгого путешествия мы вернулись домой."
-            for(id in listOf(0,6,15,16,17)) {
+            for(id in listOf(0,6,11,13,15,16,17)) {
                 val out=Speech.render(ctx,id,probe,true)
-                File(dir,"endings-$id.wav").writeBytes(out)
+                check(out.size>88200)
+                if(id==11 || id==13) File(dir,"stock-$id-ending.wav").writeBytes(out)
+                if(id<10) File(dir,"endings-$id.wav").writeBytes(out)
                 if(id<10) {
                     val original=Speech.render(ctx,id,probe,false)
                     File(dir,"original-$id.wav").writeBytes(original)

@@ -127,8 +127,10 @@ object Speech {
             }
             val result=if(pack==null && (!clear || piece.english)) pcm else {
                 val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
-                if(pack!=null) renderer.colour(pack,index,pcm,piece.english)
-                else renderer.diction(pcm,source,sid)
+                if(pack!=null) renderer.colour(pack,index,pcm,piece.english,piece.expressive)
+                else renderer.diction(pcm,source,sid).also {
+                    if(piece.expressive && !piece.english) ProfileAudio.recoverConsonants(pcm,it)
+                }
             }
             val trimmed=when {
                 piece.english && pack!=null && expressive -> NarratorPacing.englishEdges(pcm,result,hz)

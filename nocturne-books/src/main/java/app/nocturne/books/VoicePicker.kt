@@ -71,6 +71,8 @@ fun PlaybackConsent() {
 private class Preview(private val ctx: Context) {
     var busy by mutableStateOf<Int?>(null)
     var sound by mutableStateOf<Int?>(null)
+    var mode by mutableStateOf<Boolean?>(null)
+        private set
     var pausedId: Long? = null
     private var task: Job? = null
     private var player: MediaPlayer? = null
@@ -83,6 +85,7 @@ private class Preview(private val ctx: Context) {
         file=null
         busy=null
         sound=null
+        mode=null
     }
     fun resume() {
         val id=pausedId
@@ -90,12 +93,13 @@ private class Preview(private val ctx: Context) {
         if (id!=null && AppState.currentBookId==id) PlaybackManager.open(id, AppState.book(id)?.positionSec)
     }
     fun play(scope: CoroutineScope, voice: Int, sample: String, diction:Boolean, expressive:Boolean) {
-        if (busy==voice || sound==voice) { stop(); return }
+        if ((busy==voice || sound==voice) && mode==expressive) { stop(); return }
         stop()
         if (AppState.playing || AppState.speechBusy) {
             pausedId=AppState.currentBookId
             PlaybackManager.pause()
         }
+        mode=expressive
         busy=voice
         task=scope.launch {
             try {
@@ -357,7 +361,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                 Text("Подставить пример на двух языках")
                             }
                             if(expressive && (model in 1..3 || model==0 && diction)) {
-                                TextButton(onClick={preview.stop();useBook=false;custom="Ты *слышишь* шум моря? А я думал, что мы уже дома. Вдали показались первые дома."}) {
+                                TextButton(onClick={preview.stop();useBook=false;custom="Ты *слышишь* шум моря? Ты слышишь шум *моря*? В конце долгого путешествия мы вернулись домой. Вдалеке показались первые дома."}) {
                                     Text("Проверить интонацию и ударения")
                                 }
                                 Text("Выделите одно слово звёздочками, например «Ты *слышишь* шум моря?»",style=MaterialTheme.typography.bodySmall)
@@ -365,6 +369,25 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             Text("Английский текст читает Supertonic. Для семейных голосов сохраняется обработка тембра, для Silero и Piper подбирается английский диктор.",style=MaterialTheme.typography.bodySmall)
                             OutlinedTextField(value=custom,onValueChange={preview.stop();useBook=false;custom=it.take(420)},
                                 label={Text("Фраза для кнопки ▶")},minLines=2,maxLines=6,modifier=Modifier.fillMaxWidth())
+                            val compare=selectedId in 10..22 || selectedId in 0..9 && diction
+                            if(compare && (model==3 || model==Voices.group(selectedId))) {
+                                val sample=custom.takeIf { it.isNotBlank() } ?: Speech.SAMPLE
+                                Text("Сравнить · ${Voices.get(selectedId).name}",style=MaterialTheme.typography.titleSmall)
+                                Text("Одна фраза в двух вариантах. Выбор для книги не изменится.",style=MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    for(withTone in listOf(false,true)) {
+                                        val playing=preview.mode==withTone && (preview.busy==selectedId || preview.sound==selectedId)
+                                        OutlinedButton(onClick={
+                                            preview.play(scope,selectedId,sample,diction,withTone)
+                                        },modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)) {
+                                            if(playing && preview.busy!=null) CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
+                                            else InkIcon(if(playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if(withTone) "С интонацией" else "Обычно",style=MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
                             Text("Пауза  <break time=\"500ms\"/>  ·  Абзац отделите пустой строкой.",
                                 style=MaterialTheme.typography.bodySmall)
                             if(model==1 || model==2 || model==3) Text(

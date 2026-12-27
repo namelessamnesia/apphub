@@ -61,7 +61,7 @@ internal class Silero(private val ctx:Context) {
         val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
         val s=stressed(piece.text).let { if(it.last().isLetter()) it + (if(piece.continues) "," else ".") else it }
         val controls=piece.controls(s,voice)
-        val focus=if(piece.expressive) RussianProsody.tune(s,controls) else null
+        val focus=if(piece.expressive) RussianProsody.tune(s,controls,voice.expression) else null
         val ids=LongArray(s.length+2)
         val labels=LongArray(ids.size)
         ids[0]=chars.getLong("|")

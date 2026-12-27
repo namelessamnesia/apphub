@@ -72,6 +72,68 @@ internal object ProfileAudio {
         }
     }
 
+    /**
+     * OpenVoice can make an unvoiced sound several dB quieter relative to nearby
+     * vowels. Compare aligned 10 ms frames, allowing for the overall level change.
+     * First differences separate frication from pitched speech. The original PCM
+     * is a detector only. Never blend in the original narrator or fill a silence.
+     */
+    fun recoverConsonants(source:FloatArray, output:FloatArray) {
+        val step=RATE/100
+        if(source.size<step*6 || output.size-source.size !in 0 until STEP)return
+        val count=source.size/step
+        val amount=FloatArray(count)
+        val before=FloatArray(count)
+        val after=FloatArray(count)
+        var xTotal=0.0
+        var yTotal=0.0
+        var prev=source.first()
+        for(k in 0 until count) {
+            var x=0f
+            var y=0f
+            var sharp=0f
+            for(i in k*step until (k+1)*step) {
+                val v=source[i]
+                val d=v-prev
+                x+=v*v
+                y+=output[i]*output[i]
+                sharp+=d*d
+                prev=v
+            }
+            before[k]=x
+            after[k]=y
+            xTotal+=x
+            yTotal+=y
+            // The first-difference energy is at most four times the signal energy.
+            amount[k]=((.25f*sharp/max(x,1e-9f)-.088f)/.19f).coerceIn(0f,1f)
+        }
+        if(xTotal<source.size*1e-7 || yTotal<source.size*1e-7)return
+        val scale=(yTotal/xTotal).toFloat()
+        for(k in amount.indices) {
+            if(before[k]<xTotal*.0025/count || after[k]<yTotal*.0008/count) {
+                amount[k]=0f
+                continue
+            }
+            val ratio=sqrt(before[k]*scale/after[k])
+            amount[k]*=(.9f*ratio-1f).coerceIn(0f,.72f)
+        }
+        // Interpolate at the frame centres. Limit the lift to 4.7 dB. The final
+        // peak limiter/normalizer still runs on the complete spoken passage.
+        var last=0f
+        var start=0
+        for(k in 0..count) {
+            val end=if(k<count) k*step+step/2 else source.size
+            val next=if(k<count) .6f*amount[k]+.2f*((if(k>0) amount[k-1] else 0f)+
+                (if(k+1<count) amount[k+1] else 0f)) else 0f
+            if(last>0f || next>0f) {
+                val slope=(next-last)/(end-start)
+                for(i in start until end) output[i]*=1f+last+slope*(i-start)
+            }
+            last=next
+            start=end
+        }
+    }
+
     fun balance(x:FloatArray,db:Float) {
         if(db==0f)return
         val delta=10.0.pow(db.coerceIn(-4f,4f)/20.0).toFloat()-1f

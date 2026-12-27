@@ -68,13 +68,25 @@ jobs:
         if: always()
         with:
           name: Nocturne-language
-          path: language/
+          path: |
+            language/context.txt
+            language/dialogue-12-*.wav
+            language/bilingual-11.wav
+            language/bilingual-2.wav
+            language/endings-0.wav
+            language/endings-6.wav
+            language/original-0.wav
+            language/original-6.wav
+            language/stock-*.wav
           if-no-files-found: ignore
           retention-days: 5
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Nocturne-test-screens
-          path: screens/
+          path: |
+            screens/*.png
+            screens/youtube-status.txt
+            screens/context.txt
           if-no-files-found: ignore
           retention-days: 5

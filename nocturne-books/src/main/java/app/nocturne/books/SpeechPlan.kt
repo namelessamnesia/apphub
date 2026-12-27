@@ -35,8 +35,11 @@ internal data class Utterance(val text:String, val spans:List<Inflection>,
                     "exclam" -> .9f
                     else -> -.38f
                 }
-                val shape=.4f-pos+tail*max(0f,(pos-.62f)/.38f)
-                val accent=when(emphasis){2->1.05f;1->1.025f;-1->.98f;else->1f}
+                // The new question contour is centred on the stressed vowel in tune().
+                // Keep the original shape in the plain reading mode.
+                val focal=expressive && kind=="general_q"
+                val shape=if(focal) 0f else .4f-pos+tail*max(0f,(pos-.62f)/.38f)
+                val accent=if(focal && emphasis==2) 1f else when(emphasis){2->1.05f;1->1.025f;-1->.98f;else->1f}
                 c.pitch[i+1]=(voice.pitch*style.pitch*accent*(1f+voice.expression*shape)).coerceIn(.75f,1.30f)
                 c.rate[i+1]=when(letter) {
                     '.',',','!','?',':',';','–','…' -> 1f

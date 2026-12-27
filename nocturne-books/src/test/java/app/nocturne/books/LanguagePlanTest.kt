@@ -111,4 +111,73 @@ class LanguagePlanTest {
         assertEquals(22050,out.size)
         assertTrue(out.all { kotlin.math.abs(it-.2f)<.0001f })
     }
+
+    @Test fun questionPitchFollowsTheMarkedVowel() {
+        val s="ты сл+ышишь шум м+оря?"
+        fun control(text:String,expression:Float):Controls {
+            val c=RussianProsody.plan(text).single().controls(s,Delivery(expression=expression))
+            assertNotNull(RussianProsody.tune(s,c,expression))
+            return c
+        }
+        val verb=control("Ты *слышишь* шум моря?",.04f)
+        val noun=control("Ты слышишь шум *моря*?",.04f)
+        val a=s.indexOf('ы',4)+1
+        val b=s.indexOf('о')+1
+        assertTrue(verb.pitch[a]>1.08f && verb.pitch[b]<1f)
+        assertTrue(noun.pitch[b]>1.08f && noun.pitch[a]<1.01f)
+        assertTrue(control("Ты слышишь шум моря?",0f).pitch.all { it==1f })
+        for(q in listOf("В котором часу?", "О чём ты думаешь?", "На какую полку?", "С кем ты говоришь?")) {
+            assertEquals(q,"wh_q",SpokenRussian.type(q))
+        }
+        assertEquals("alternative_q",SpokenRussian.type("Сегодня или завтра?"))
+        assertEquals("tag_q",SpokenRussian.type("Ты здесь, да?"))
+        for((text,expected) in listOf("а ты уже сл+ышишь?" to "сл+ышишь","ви́дишь ли ты?" to "в+идишь",
+            "х+очешь чаю?" to "х+очешь","неужели уже п+оздно?" to "п+оздно")) {
+            val line=RussianProsody.plan(text).single()
+            val c=line.controls(line.text,Delivery())
+            val mask=requireNotNull(RussianProsody.tune(line.text,c))
+            assertEquals(expected,line.text.filterIndexed { i,_ -> mask[i+1]==3L })
+        }
+    }
+
+    @Test fun articulationChangesOnlyTheRelevantSounds() {
+        val s="в конц+е д+олгого путеш+ествия мы верн+улись дом+ой."
+        val c=RussianProsody.plan(s).single().controls(s,Delivery())
+        assertNull(RussianProsody.tune(s,c))
+        assertTrue(c.rate[1]<.666f)
+        val end=s.indexOf("ия ")+1
+        assertTrue(c.rate[end]<.8f && c.rate[end+1]<.8f)
+        assertEquals(.95f,c.rate[s.indexOf("ш+")+1],.00001f)
+        assertEquals(.95f,c.rate[s.indexOf("мы")+1],.00001f)
+        assertEquals(1f,c.rate[s.length],.00001f)
+        val slow="в окн+е гор+ит св+ет."
+        val d=RussianProsody.plan(slow).single().controls(slow,Delivery())
+        RussianProsody.tune(slow,d)
+        assertEquals(.95f,d.rate[1],.00001f)
+    }
+
+    @Test fun restoreWeakFricationOnlyInConvertedVoicedPassage() {
+        val x=FloatArray(22050)
+        for(i in 2200 until 6600)x[i]=(.2*kotlin.math.sin(2*Math.PI*155*i/22050)).toFloat()
+        for(i in 8800 until 11000)x[i]=if(i%2==0).06f else -.06f
+        val copy=x.copyOf()
+        val y=x.copyOf()
+        for(i in 8800 until 11000)y[i]*=.4f
+        val before=y.copyOf()
+        ProfileAudio.recoverConsonants(x,y)
+        assertArrayEquals(copy,x,0f)
+        assertEquals(before[3010],y[3010],.000001f)
+        assertTrue(y[9900]>before[9900]*1.5f)
+        assertTrue(y.indices.all { kotlin.math.abs(y[it])<=kotlin.math.abs(before[it])*1.721f })
+        assertTrue(y.drop(11000).all { it==0f })
+        val same=x.copyOf()
+        ProfileAudio.recoverConsonants(x,same)
+        assertArrayEquals(x,same,0f)
+        val silence=FloatArray(x.size)
+        ProfileAudio.recoverConsonants(x,silence)
+        assertTrue(silence.all { it==0f })
+        val tooShort=y.copyOf(100)
+        ProfileAudio.recoverConsonants(x,tooShort)
+        assertArrayEquals(y.copyOf(100),tooShort,0f)
+    }
 }
