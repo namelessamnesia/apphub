@@ -88,7 +88,9 @@ class TelevisionTest {
                 d.pressDPadCenter()
                 expectText("Пауза")
                 d.pressBack()
-                check(d.wait(Until.hasObject(By.text("Все разделы")),6000))
+                compose.waitForIdle()
+                shot("return")
+                expectText("Все разделы")
                 scenario.onActivity { PlaybackManager.pause(); PlaybackManager.invalidate(book.id) }
             }
         } finally { d.setOrientationNatural(); d.unfreezeRotation() }

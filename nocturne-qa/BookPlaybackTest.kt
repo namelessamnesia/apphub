@@ -45,13 +45,17 @@ class BookPlaybackTest {
     private val device = UiDevice.getInstance(inst)
 
     private fun shot(name: String) {
-        SystemClock.sleep(950)
+        compose.waitForIdle()
+        SystemClock.sleep(450)
         val image = inst.uiAutomation.takeScreenshot()
         val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
         File(dir,"$name.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
         image.recycle()
     }
     private fun click(label: String, desc: Boolean=false) {
+        // Android accessibility does not advance Compose's test animation clock.
+        // Synchronize around every remote tap, including navigation transitions.
+        compose.waitForIdle()
         val selector=if(desc) By.desc(label) else By.text(label)
         var obj=device.wait(Until.findObject(selector),3000)
         if(obj==null && label in listOf("На ночь","Рассказ","София","Семья","Silero 5.6")) {
@@ -84,7 +88,8 @@ class BookPlaybackTest {
         }
         if(obj==null) shot("missing-control")
         checkNotNull(obj) {"Cannot find $label"}.click()
-        SystemClock.sleep(500)
+        compose.waitForIdle()
+        SystemClock.sleep(300)
     }
 
     private fun playing(wait: Long=55000): Boolean {
@@ -167,7 +172,8 @@ class BookPlaybackTest {
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
             shot("01-home")
-            click("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
             shot("02-reader")
             click("Аа")
             shot("12-type")
@@ -188,14 +194,17 @@ class BookPlaybackTest {
             shot("03-voices")
             click("Читать по ролям",true)
             click("Она")
-            click("София")
+            compose.onNodeWithText("София").performScrollTo().performClick()
+            compose.waitForIdle()
             shot("roles")
             click("Silero 5.6")
             shot("silero")
             click("Ударения Silero",true)
             val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),7000)
             checkNotNull(input).text="замок"
-            click("зАмок")
+            expectText("зАмок")
+            compose.onNodeWithText("зАмок").performScrollTo().performClick()
+            compose.waitForIdle()
             assertEquals("з+амок",ctx.getSharedPreferences("pronunciation",0).getString("замок",null))
             shot("stress")
             click("Готово")
@@ -206,6 +215,7 @@ class BookPlaybackTest {
             assertTrue(book.chapters[0].uri.contains("Елена"))
 
             // The reader should let a user fix a missed cue without changing text or books.
+            compose.waitForIdle()
             val paragraph=device.wait(Until.findObject(By.textContains("пристани")),7000)
             checkNotNull(paragraph) {"Cannot find opening paragraph"}
             paragraph.longClick()
@@ -253,7 +263,7 @@ class BookPlaybackTest {
             device.waitForIdle(2000)
             expectText("На полку · 1:02:03")
             compose.onNodeWithText("На полку · 1:02:03").performClick()
-            check(device.wait(Until.hasObject(By.textContains("Закладки 0")),5000))
+            expectText("Закладки 0")
             shot("youtube")
             click("Закрыть полку",true)
             click("Яндекс Книги")
@@ -286,11 +296,9 @@ class BookPlaybackTest {
             compose.waitForIdle()
             shot("family")
             compose.onNodeWithText("На ночь").performScrollTo().performClick()
-            compose.waitForIdle()
-            check(FamilyProfiles.pack?.style==2)
+            compose.waitUntil(timeoutMillis=10000) { FamilyProfiles.pack?.style==2 }
             compose.onNodeWithText("Рассказ").performScrollTo().performClick()
-            compose.waitForIdle()
-            check(FamilyProfiles.pack?.style==1)
+            compose.waitUntil(timeoutMillis=10000) { FamilyProfiles.pack?.style==1 }
             click("Он")
             compose.onNodeWithText("Терновский").performScrollTo().performClick()
             compose.waitForIdle()

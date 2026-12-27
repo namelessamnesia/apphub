@@ -32,6 +32,10 @@ jobs:
         with:
           path: ~/.cache/nocturne-fonts
           key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - uses: actions/setup-java@v4

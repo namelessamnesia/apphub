@@ -26,8 +26,21 @@ pip install -q onnx==1.16.1 onnxruntime==1.22.1
 python3 -u "$profiles/export.py" "$tmp/ov" "$out" --desktop
 # Keep the Java JNI and its own runtime together, isolated from sherpa-onnx.
 aar=nocturne/app/libs/ort-java.aar
-curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar -o "$aar"
-echo "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2  $aar" | sha256sum -c -
+artifact=com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar
+runtime="$dir/ort-1.22.0.aar"
+runtime_hash=04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+if [[ ! -f "$runtime" ]] || ! echo "$runtime_hash  $runtime" | sha256sum -c - --status; then
+  for mirror in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+    echo "Checking Android Runtime 1.22.0 from $mirror"
+    if curl -fsSL --retry 2 --retry-max-time 35 --connect-timeout 15 --max-time 180 "$mirror/$artifact" -o "$tmp/runtime" &&
+       echo "$runtime_hash  $tmp/runtime" | sha256sum -c -; then
+      mv "$tmp/runtime" "$runtime"
+      break
+    fi
+  done
+fi
+echo "$runtime_hash  $runtime" | sha256sum -c -
+cp "$runtime" "$aar"
 python3 "$(dirname "$0")/isolate_ort.py" "$aar"
 rm "$out/colour.ptl"
 cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
