@@ -5,6 +5,13 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithTag
@@ -144,7 +151,7 @@ class BookPlaybackTest {
         android.util.Log.i("BookTest","Continuous ${book.format} playback passed: $seen")
     }
 
-    @Test fun readAndListen() {
+    private fun loadFixture():Book {
         ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("yandex-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
@@ -169,6 +176,11 @@ class BookPlaybackTest {
         ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("yandex-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
+        return book
+    }
+
+    @Test fun readAndListen() {
+        val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
             shot("01-home")
@@ -216,12 +228,14 @@ class BookPlaybackTest {
 
             // The reader should let a user fix a missed cue without changing text or books.
             compose.waitForIdle()
-            val paragraph=device.wait(Until.findObject(By.textContains("пристани")),7000)
-            checkNotNull(paragraph) {"Cannot find opening paragraph"}
-            paragraph.longClick()
-            check(device.wait(Until.hasObject(By.text("Пометка на полях")),7000))
+            expectText("пристани")
+            compose.onNodeWithText("пристани",substring=true).performTouchInput {
+                longClick(durationMillis=900)
+            }
+            expectText("Пометка на полях")
             shot("edit-role")
-            click("Она")
+            compose.onNodeWithText("Она").performClick()
+            compose.waitForIdle()
             a.onActivity {
                 val edited=AppState.currentBook!!.chapters.first()
                 assertEquals("f",Uri.parse(edited.uri).getQueryParameter("o"))
@@ -257,7 +271,7 @@ class BookPlaybackTest {
             click("Библиотека")
             shot("09-library")
             click("Книги с YouTube",true)
-            check(device.wait(Until.hasObject(By.text("Ссылка на видео")),5000))
+            expectText("Ссылка на видео")
             val link=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
             checkNotNull(link).text="https://youtu.be/Ab_-defgh12?t=3723"
             device.waitForIdle(2000)
@@ -267,13 +281,15 @@ class BookPlaybackTest {
             shot("youtube")
             click("Закрыть полку",true)
             click("Яндекс Книги")
-            check(device.wait(Until.hasObject(By.text("Каталог аудиокниг")),5000))
+            expectText("Каталог аудиокниг")
             assertEquals("https://books.yandex.ru/audiobooks", yandexPage(YandexLink.catalogue(YandexLink.RU)).dataString)
             assertEquals(android.content.Intent.ACTION_VIEW,yandexPage("https://books.yandex.ru/audio/Hql1b1gd").action)
             check(runCatching { yandexPage("https://example.com/") }.isFailure)
-            compose.onNodeWithTag("yandex-url").performTextReplacement("https://books.yandex.ru/audio/Hql1b1gd?utm=example")
+            compose.onNodeWithTag("yandex-url").performScrollTo().performTextReplacement("https://books.yandex.ru/audio/Hql1b1gd?utm=example")
             expectText("Сохранить")
             compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("yandex-url"))).performScrollToNode(hasText("Аудиокнига · Hql1b1gd"))
             expectText("Аудиокнига · Hql1b1gd")
             compose.onNodeWithContentDescription("Название и заметка").performScrollTo().performClick()
             compose.onNodeWithTag("yandex-name").performTextReplacement("Полка. О главных книгах русской литературы")
@@ -281,6 +297,7 @@ class BookPlaybackTest {
             compose.onNodeWithText("Готово").performClick()
             compose.onNodeWithContentDescription("Закрыть Яндекс Книги").performClick()
             click("Яндекс Книги")
+            compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("yandex-url"))).performScrollToNode(hasText("Том 1 · 18:45"))
             expectText("Том 1 · 18:45")
             shot("yandex")
             click("Закрыть Яндекс Книги",true)
@@ -292,6 +309,10 @@ class BookPlaybackTest {
             click("Голоса и роли")
             shot("settings-roles")
             compose.onNodeWithText("Семья").performScrollTo().performClick()
+            compose.onNodeWithText("Интонация").performScrollTo().performClick()
+            expectText("Обычная подача Silero")
+            compose.onNodeWithText("Интонация").performClick()
+            expectText("Паузы, окончания и акценты в вопросах")
             compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
             compose.waitForIdle()
             shot("family")
@@ -313,6 +334,17 @@ class BookPlaybackTest {
             assertTrue(!Speech.casting(ctx).enabled)
             assertEquals(16,Speech.casting(ctx).male)
             assertEquals(3,Speech.casting(ctx).female)
+        }
+    }
+
+    @Test fun voicesAndChapters() {
+        val book=loadFixture()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            a.onActivity {
+                assertEquals(book.id,AppState.currentBookId)
+                PlaybackManager.reading(book.id)
+            }
             val dir = File(ctx.getExternalFilesDir(null),"qa").apply {mkdirs()}
             val line=Speech.SAMPLE
             val sizes = Voices.all.sortedByDescending {it.id}.map { v->
