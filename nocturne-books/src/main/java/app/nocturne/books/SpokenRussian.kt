@@ -78,7 +78,7 @@ internal object SpokenRussian {
         "десятый одиннадцатый двенадцатый тринадцатый четырнадцатый пятнадцатый шестнадцатый семнадцатый восемнадцатый девятнадцатый").split(' ')
     private val decades="ноль десятый двадцатый тридцатый сороковой пятидесятый шестидесятый семидесятый восьмидесятый девяностый".split(' ')
     private val centuries="ноль сотый двухсотый трёхсотый четырёхсотый пятисотый шестисотый семисотый восьмисотый девятисотый".split(' ')
-    private fun year(n:Int,inside:Boolean):String {
+    private fun year(n:Int,form:String):String {
         val k=when {
             n%1000==0 -> n
             n%100==0 -> n%1000
@@ -95,12 +95,13 @@ internal object SpokenRussian {
         }
         val prefix=if(n==k) "" else cardinal((n-k).toString()).removePrefix("одна ")+" "
         return prefix+when {
-            !inside -> "$last год"
+            form=="года" -> (if(last=="третий") "третьего" else last.dropLast(2)+"ого")+" года"
+            form!="году" -> "$last год"
             last=="третий" -> "третьем году"
             else -> last.dropLast(2)+"ом году"
         }
     }
-    private val yearSuffix=Regex("""(?<![а-яё0-9])(?:(в|во)\s+)?([12]\d{3}|[1-9]\d{2})\s*г\.""")
+    private val yearSuffix=Regex("""(?<![а-яё0-9])(?:(в|во|с|до|после|из|от)\s+)?([12]\d{3}|[1-9]\d{2})\s*(г\.|года?(?![а-яё])|году(?![а-яё]))""")
     private val abbreviations=listOf(
         """т\.\s*д\.""" to "так далее", """т\.\s*п\.""" to "тому подобное",
         """т\.\s*е\.""" to "то есть", """т\.\s*к\.""" to "так как",
@@ -115,8 +116,15 @@ internal object SpokenRussian {
             .replace(Regex("([аеёиоуыэюя])\u0301"),"+$1")
         expanded=yearSuffix.replace(expanded) {
             val pre=it.groupValues[1]
-            (if(pre.isEmpty()) "" else "$pre ")+year(it.groupValues[2].toInt(),pre.isNotEmpty())+
-                (if(it.range.last==expanded.lastIndex) "." else " ")
+            val word=it.groupValues[3]
+            val form=when {
+                word!="г." -> word
+                pre in listOf("в","во") -> "году"
+                pre.isNotEmpty() -> "года"
+                else -> "год"
+            }
+            (if(pre.isEmpty()) "" else "$pre ")+year(it.groupValues[2].toInt(),form)+
+                (if(word!="г.") "" else if(it.range.last==expanded.lastIndex) "." else " ")
         }
         for((rule,reading) in abbreviations) expanded=rule.replace(expanded,reading)
         val noNotes=footnote.replace(expanded," ").ifBlank {expanded}.replace("...","…")
@@ -127,7 +135,19 @@ internal object SpokenRussian {
             small(h)+" "+count(h,"час","часа","часов")+
                 if(m==0)"" else " "+small(m,true)+" "+count(m,"минута","минуты","минут")
         }
-        val raw=numbers.replace(times) {" "+cardinal(it.value)+" "}
+        val quantities=Regex("""(?<![\d.,])(\d{1,9})\s*(%|кг|км|см|мм|кВт)(?![а-яё])""",RegexOption.IGNORE_CASE).replace(times) {
+            val unit=when(it.groupValues[2].lowercase()) {
+                "кг" -> "килограмм"
+                "км" -> "километр"
+                "см" -> "сантиметр"
+                "мм" -> "миллиметр"
+                "квт" -> "киловатт"
+                else -> "процент"
+            }
+            val n=it.groupValues[1]
+            cardinal(n)+" "+count(n.toInt(),unit,unit+"а",unit+"ов")
+        }
+        val raw=numbers.replace(quantities) {" "+cardinal(it.value)+" "}
             .lowercase().replace("—","–").replace("%"," процентов ").replace("№"," номер ")
             .replace(Regex("""\+(?![аеёиоуыэюя])""")," ")
         val mapped=buildString {

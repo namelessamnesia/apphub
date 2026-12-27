@@ -1,0 +1,38 @@
+package app.nocturne.books
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+@RunWith(AndroidJUnit4::class)
+class LanguageTest {
+    @Test fun readBilingualPassages() {
+        val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+        val dir=File(ctx.getExternalFilesDir(null),"qa").apply { mkdirs() }
+        FamilyProfiles.load(ctx)
+        check(FamilyProfiles.bundled && FamilyProfiles.pack?.names==listOf("Чонишвили","Терновский","Кузнецов"))
+        Speech.accept(ctx)
+        val ru="Мы вышли из города. На берегу реки послышался шум воды."
+        val en="It was a quiet evening. Could you hear the waves?"
+        try {
+            for(id in listOf(15,16,17,11,2)) {
+                val text=if(id==11 || id==17) "$ru $en" else if(id==2) en else "На берегу реки послышался шум воды. $en"
+                val wav=Speech.render(ctx,id,text)
+                val b=ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+                val hz=b.getInt(24)
+                val frames=(wav.size-44)/2
+                File(dir,"bilingual-$id.wav").writeBytes(wav)
+                check(hz in 16000..48000 && frames>hz*3)
+                for(half in 0..1) {
+                    val loud=(half*frames/2 until (half+1)*frames/2).count { kotlin.math.abs(b.getShort(44+it*2).toInt())>300 }
+                    check(loud>hz/5) { "Quiet half $half, voice $id" }
+                }
+                println("Bilingual $id, $hz Hz, ${frames*1000L/hz} ms")
+            }
+        } finally { Speech.release() }
+    }
+}

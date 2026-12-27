@@ -45,7 +45,8 @@ class TelevisionTest {
         }
         val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
             .setPackage(ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        check(intent.resolveActivity(ctx.packageManager)!=null)
+        check(ctx.packageManager.queryIntentActivities(intent,0).any { it.activityInfo.packageName==ctx.packageName })
+        intent.setClass(ctx,MainActivity::class.java)
         try {
             d.setOrientationLeft()
             ActivityScenario.launch<MainActivity>(intent).use { scenario ->

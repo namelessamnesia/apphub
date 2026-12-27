@@ -54,6 +54,8 @@ jobs:
         run: |
           cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Nocturne-Books.apk
+          unzip -p Nocturne-Books.apk assets/family.nvoice | cmp - nocturne-books/src/main/assets/family.nvoice
+          unzip -tq Nocturne-Books.apk assets/silero/profile.onnx assets/silero/colour.onnx
           sha256sum Nocturne-Books.apk
       - uses: actions/upload-artifact@v4
         if: hashFiles('nocturne-books/integration.patch') != ''

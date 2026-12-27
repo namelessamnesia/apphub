@@ -43,7 +43,7 @@ fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
                 if (theatre) MaskPair(Modifier.fillMaxWidth().height(80.dp))
                 Text("${Voices.all.size} голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
                 Spacer(Modifier.height(12.dp))
-                Text("Личные профили работают на телефоне через OpenVoice V2 от MyShell (MIT) и Silero. Используйте свои записи или записи с разрешения диктора. Храните файл профилей в тайне.",style=MaterialTheme.typography.bodyMedium)
+                Text("Личные профили работают на телефоне через OpenVoice V2 от MyShell (MIT) и Silero. Используйте свои записи или записи с разрешения диктора. Три встроенных профиля доступны всем. Свои импортированные профили храните в тайне.",style=MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 if(Voices.piperEnabled) Text("Piper · Ирина, Денис, Дмитрий и Руслан. Модели VITS от rhasspy, конверсия k2-fsa. Условия для каждого набора приведены ниже.",style=MaterialTheme.typography.bodyMedium)
                 Text("Пять голосов Silero v5.6 RU от Silero Team доступны для некоммерческого использования по CC BY-NC-SA 4.0. Модель преобразована для PyTorch Lite. Исходник и условия — github.com/snakers4/silero-models.",
@@ -258,7 +258,8 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             else "Рассказчик сохранится для этой книги. Нажмите ▶ для сравнения.",
                         style=MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(role!=0) {
                         val count=Voices.all.count { if(role==1) Voices.isFemale(it.id) else Voices.isMale(it.id) }
                         FilterChip(selected=model==3,onClick={preview.stop();model=3},label={Text("Все · $count")})
@@ -267,7 +268,8 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                         if(i==3 || i==4 && !Voices.piperEnabled)return@forEachIndexed
                         if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
                     }
-                    if(model==1) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
+                    }
+                    if(model==1 || model==2) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
                         InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
                     }
                 }
@@ -327,6 +329,10 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                             Text(if(editing)"Вернуть стандартную фразу" else "Попробовать свой текст")
                         }
                         if(editing) {
+                            TextButton(onClick={preview.stop();useBook=false;custom="На берегу реки мы услышали тихий голос. Good evening! How was your journey?"}) {
+                                Text("Подставить пример на двух языках")
+                            }
+                            Text("Английский текст читает Supertonic. Для семейных голосов сохраняется обработка тембра, для Silero и Piper подбирается английский диктор.",style=MaterialTheme.typography.bodySmall)
                             OutlinedTextField(value=custom,onValueChange={preview.stop();useBook=false;custom=it.take(420)},
                                 label={Text("Фраза для кнопки ▶")},minLines=2,maxLines=6,modifier=Modifier.fillMaxWidth())
                             Text("Пауза  <break time=\"500ms\"/>  ·  Абзац отделите пустой строкой.",

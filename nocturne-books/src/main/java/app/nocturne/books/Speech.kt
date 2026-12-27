@@ -60,54 +60,65 @@ object Speech {
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val key = sid to "$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
-        // Avoid holding three large synthesis engines during A/B previews.
-        if(sid !in 15..22) {
-            family?.release()
-            family=null
-        }
-        if(sid in 10..22) {
-            engine?.release()
-            engine=null
-            engineId=-1
-        } else {
-            silero?.release()
-            silero=null
-        }
-        if(sid in 15..22) {
-            val pack=FamilyProfiles.pack ?: throw IOException("Подключите семейные голоса")
-            val base=silero ?: Silero(c.applicationContext).also {silero=it}
-            val render=family ?: FamilyRenderer(c.applicationContext).also {family=it}
-            val wav=render.read(pack,sid-15,base,text)
-            if(familyVersion!=FamilyProfiles.revision) throw InterruptedIOException()
-            cache.put(key,wav)
-            return wav
-        }
-        val speaker = Voices.get(sid).speaker
-        if (speaker!=null) {
-            val ru = silero ?: Silero(c.applicationContext).also { silero=it }
-            return ru.render(speaker,text).also {cache.put(key,it)}
-        }
-        val piper=sid in 23..26
-        val id=if(piper) sid else 0
-        if(engineId!=id) {
-            engine?.release()
-            engine=null
-            engineId=id
-        }
-        val model=engine ?: (if(piper) Piper.open(c,sid) else load(c)).also { engine=it }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
         val plan=SpeechPlan.make(text,aliases)
-        val hz=model.sampleRate()
-        val pcm=NarratorPacing.compose(plan,hz,1,1f) { piece ->
-            if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            val plain=piece.text.replace("+","")
-            val audio=if(piper)model.generate(plain,sid=0,speed=if(sid==25) .90f else .95f)
-                else model.generateWithConfig(plain,GenerationConfig(sid=sid,numSteps=5,
-                    speed=.95f,extra=mapOf("lang" to "ru")))
-            require(hz==audio.sampleRate)
-            audio.samples
+        val pack=if(sid in 15..22) FamilyProfiles.pack ?: throw IOException("Нет семейного профиля") else null
+        val speaker=Voices.get(sid).speaker
+        val piper=sid in 23..26
+        val needsEnglish=plan.any { it.english }
+        if(pack==null) { family?.release(); family=null }
+        if(sid !in 10..22 || plan.none { !it.english }) { silero?.release(); silero=null }
+        if(sid in 10..22 && !needsEnglish) {
+            engine?.release(); engine=null; engineId=-1
         }
-        val bytes=wave(pcm,hz)
+        fun model(id:Int):OfflineTts {
+            if(engineId!=id) {
+                engine?.release()
+                engine=null
+                engineId=id
+            }
+            return engine ?: (if(id==0) load(c) else Piper.open(c,id)).also { engine=it }
+        }
+        val index=sid-15
+        val delivery=pack?.delivery?.get(index) ?: Delivery()
+        val hz=when {
+            pack!=null -> ProfileAudio.RATE
+            speaker!=null -> 24000
+            piper && plan.any { !it.english } -> model(sid).sampleRate()
+            else -> model(0).sampleRate()
+        }
+        val style=pack?.style ?: 1
+        val signal=NarratorPacing.compose(plan,hz,style,delivery.pause) { piece ->
+            if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val pcm=when {
+                !piece.english && (pack!=null || speaker!=null) -> {
+                    val ru=silero ?: Silero(c.applicationContext).also { silero=it }
+                    val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
+                    val input=ru.generate(name,piece,delivery)
+                    if(pack!=null) ProfileAudio.resample(input) else input
+                }
+                !piece.english && piper -> model(sid).generate(piece.text.replace("+",""),sid=0,
+                    speed=if(sid==25) .90f else .95f).samples
+                else -> {
+                    val id=when {
+                        sid<10 -> sid
+                        Voices.isFemale(sid) -> sid%5
+                        else -> 5+sid%5
+                    }
+                    val audio=model(0).generateWithConfig(piece.text.replace("+",""),GenerationConfig(
+                        sid=id,numSteps=6,speed=delivery.rate,
+                        extra=mapOf("lang" to if(piece.english) "en" else "ru")))
+                    ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
+                }
+            }
+            if(pack==null) pcm else {
+                val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
+                renderer.colour(pack,index,pcm,piece.english)
+            }
+        }
+        if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
+        val bytes=if(pack!=null && signal.any { kotlin.math.abs(it)>.0001f })
+            ProfileAudio.normalize(signal,style==2,pack.room) else wave(signal,hz)
         cache.put(key, bytes)
         return bytes
     }

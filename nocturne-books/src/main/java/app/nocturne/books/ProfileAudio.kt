@@ -48,6 +48,30 @@ internal object ProfileAudio {
         }
     }
 
+    /** Band-limit before reducing the sample rate. Use one rate across a bilingual period. */
+    fun atRate(input:FloatArray,from:Int,to:Int):FloatArray {
+        if(from==to)return input
+        require(from in 8000..96000 && to in 8000..96000 && input.size in 1..90*from)
+        val cutoff=.93*min(1.0,to.toDouble()/from)
+        val bank=Array(256) { phase ->
+            val row=DoubleArray(32) { k ->
+                val x=k-15-phase/256.0
+                val sinc=if(x==0.0) cutoff else sin(PI*cutoff*x)/(PI*x)
+                sinc*(.5+.5*cos(PI*x/16))
+            }
+            val sum=row.sum()
+            FloatArray(row.size) { (row[it]/sum).toFloat() }
+        }
+        return FloatArray((input.size.toLong()*to/from).toInt()) { i ->
+            val t=i.toLong()*from
+            val row=bank[((t%to)*256/to).toInt()]
+            val start=(t/to).toInt()-15
+            var sum=0f
+            for(k in row.indices)sum+=input[(start+k).coerceIn(0,input.lastIndex)]*row[k]
+            sum
+        }
+    }
+
     fun balance(x:FloatArray,db:Float) {
         if(db==0f)return
         val delta=10.0.pow(db.coerceIn(-4f,4f)/20.0).toFloat()-1f

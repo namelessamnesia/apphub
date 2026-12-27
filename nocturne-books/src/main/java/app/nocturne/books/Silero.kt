@@ -51,12 +51,12 @@ internal class Silero(private val ctx:Context) {
             else if('ё' in word) word
             else exceptions.optString(word,"").takeIf {it.isNotBlank()} ?: stressCache.get(word) ?: word
         }
-        return SpokenRussian.stressed(text,map)
+        return SpokenRussian.stressed(ReadingContext.apply(text,dict.all.keys),map)
     }
 
     private fun samples(speaker:Int,piece:Utterance,voice:Delivery):FloatArray {
         val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
-        val s=stressed(piece.text)
+        val s=stressed(piece.text).let { if(it.last().isLetter()) "$it." else it }
         val controls=piece.controls(s,voice)
         val ids=LongArray(s.length+2)
         val labels=LongArray(ids.size)
@@ -84,23 +84,13 @@ internal class Silero(private val ctx:Context) {
             IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),none,emphasis)
         return output.toTuple()[0].toTensor().dataAsFloatArray
     }
-    fun speak(speaker:String,text:String,voice:Delivery,style:Int,rate:Int,
-              convert:(FloatArray)->FloatArray):FloatArray {
+    fun generate(speaker:String,piece:Utterance,voice:Delivery):FloatArray {
+        check(!piece.english)
         val id=data.getJSONObject("speakers").getInt(speaker)
-        val aliases=if(text.any { it in 'a'..'z' || it in 'A'..'Z' })
-            ctx.getSharedPreferences("pronunciation",0).all.filterValues {it is String}.mapValues {it.value as String}
-        else emptyMap()
-        val plan=SpeechPlan.make(text,aliases)
-        return NarratorPacing.compose(plan,rate,style,voice.pause) { piece ->
-            if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            val pcm=samples(id,piece,voice)
-            require(pcm.size in 1..90*24000 && pcm.all {it.isFinite()} && pcm.any {abs(it)>.0005f})
-            convert(pcm)
-        }
+        val pcm=samples(id,piece,voice)
+        require(pcm.size in 1..90*24000 && pcm.all {it.isFinite()} && pcm.any {abs(it)>.0005f})
+        return pcm
     }
-    fun render(speaker:String,text:String):ByteArray =
-        wave(speak(speaker,text,Delivery(),1,24000){it},24000)
-
     fun release() {
         tts?.destroy()
         accent?.destroy()

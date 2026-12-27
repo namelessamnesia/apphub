@@ -10,7 +10,7 @@ internal data class Delivery(
 
 internal data class Inflection(val rate:Float=1f, val pitch:Float=1f, val emphasis:Int=0)
 internal data class Utterance(val text:String, val spans:List<Inflection>,
-    val breakMs:Int?=null, val paragraph:Boolean=false) {
+    val breakMs:Int?=null, val paragraph:Boolean=false, val english:Boolean=false) {
     /** Autostress inserts +, or replaces е with ё. Both retain the enclosing style. */
     fun controls(stressed:String, voice:Delivery):Controls {
         val n=stressed.length+2
@@ -52,6 +52,8 @@ internal data class Controls(val rate:FloatArray, val pitch:FloatArray, val emph
 
 /** Tiny, local SSML subset for plain text. No XML evaluation, resources, entities or external audio. */
 internal object SpeechPlan {
+    private val scripts=Regex("[A-Za-z]+|[А-Яа-яЁё]+")
+    private val latin=Regex("[A-Za-z]+")
     private val token=Regex("""<(/?)([a-zA-Z][a-zA-Z0-9_-]{0,24})\b([^<>]{0,112})>|\u2029|(?:\r?\n[ \t]*){2,}""")
     private val attribute=Regex("""([a-zA-Z]+)\s*=\s*["']([^"']{1,20})["']""")
     private val time=Regex("""(\d{1,5}(?:\.\d{1,3})?)(ms|s)""")
@@ -68,26 +70,13 @@ internal object SpeechPlan {
         val normal=Inflection()
         var style=normal
         var space=false
-        fun add(s:String) {
-            if(s.isEmpty())return
-            val value=SpokenRussian.clean(s,aliases)
-            if(value.isNotEmpty()) {
-                if(sentence.isNotEmpty() && (space || s.first().isWhitespace()) && value.first() !in ".!?…,:;") {
-                    sentence.append(' ')
-                    styles.add(style)
-                }
-                sentence.append(value)
-                repeat(value.length){styles.add(style)}
-                space=false
-            }
-            if(s.last().isWhitespace()) space=true
-        }
+        var en=false
         fun flush(ms:Int?=null,paragraph:Boolean=false) {
             val flat=sentence.toString()
             var start=0
             for(piece in Phrases.divide(flat)) {
                 val at=flat.indexOf(piece,start).coerceAtLeast(start)
-                lines.add(Utterance(piece,styles.subList(at,at+piece.length).toList()))
+                lines.add(Utterance(piece,styles.subList(at,at+piece.length).toList(),english=en))
                 start=at+piece.length
             }
             if(ms!=null || paragraph) {
@@ -101,6 +90,41 @@ internal object SpeechPlan {
             sentence.clear()
             styles.clear()
             space=false
+        }
+        fun appendText(s:String) {
+            if(s.isEmpty())return
+            val value=if(en) Phrases.clean(s.replace('’','\'').replace(Regex("""\[\d{1,4}]""")," "))
+                else SpokenRussian.clean(s,aliases)
+            if(value.isNotEmpty()) {
+                if(sentence.isNotEmpty() && (space || s.first().isWhitespace()) && value.first() !in ".!?…,:;") {
+                    sentence.append(' ')
+                    styles.add(style)
+                }
+                sentence.append(value)
+                repeat(value.length){styles.add(style)}
+                space=false
+            }
+            if(s.last().isWhitespace()) space=true
+        }
+        // Split after markup parsing, before Russian normalization. A user-defined
+        // Cyrillic pronunciation of a Latin name explicitly overrides detection.
+        fun add(rawPart:String) {
+            val part=if(aliases.isEmpty()) rawPart else latin.replace(rawPart) { aliases[it.value.lowercase()] ?: it.value }
+            var start=0
+            var seen=false
+            for(m in scripts.findAll(part)) {
+                val english=m.value.first() in 'A'..'Z' || m.value.first() in 'a'..'z'
+                if(english!=en) {
+                    if(seen) {
+                        appendText(part.substring(start,m.range.first))
+                        start=m.range.first
+                    }
+                    if(sentence.isNotEmpty())flush()
+                    en=english
+                }
+                seen=true
+            }
+            appendText(part.substring(start))
         }
         var pos=0
         for(m in token.findAll(raw)) {
@@ -125,7 +149,7 @@ internal object SpeechPlan {
         }
         add(raw.substring(pos))
         flush()
-        require(lines.size<=24) { "Слишком много фрагментов для синтеза" }
+        require(lines.size<=80) { "Слишком много фрагментов для синтеза" }
         return lines
     }
 }

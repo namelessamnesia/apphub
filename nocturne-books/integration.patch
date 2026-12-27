@@ -62,7 +62,7 @@
 -        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
 -        versionName = "0.12.1"
 +        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-+        versionName = "0.18.1"
++        versionName = "0.19.0"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
 +        ndk { abiFilters += if (project.hasProperty("bookEmulator")) setOf("x86_64") else setOf("arm64-v8a", "armeabi-v7a") }
@@ -98,9 +98,12 @@
      implementation("androidx.media3:media3-exoplayer:1.5.0")
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -8,4 +8,11 @@
-     <uses-permission android:name="android.permission.INTERNET" />
+@@ -9,7 +9,19 @@
      <uses-permission android:name="android.permission.VIBRATE" />
+ 
++    <uses-feature android:name="android.software.leanback" android:required="false" />
++    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
++    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
 +
 +    <queries>
 +        <package android:name="ru.plus.bookmate" />
@@ -108,11 +111,17 @@
 +            <action android:name="android.support.customtabs.action.CustomTabsService" />
 +        </intent>
 +    </queries>
- 
++
      <application
-@@ -25,4 +32,9 @@
+         android:allowBackup="true"
+         android:icon="@mipmap/ic_launcher"
++        android:banner="@drawable/nocturne_tv"
+         android:roundIcon="@mipmap/ic_launcher"
+         android:label="@string/app_name"
+@@ -25,4 +37,10 @@
                  <action android:name="android.intent.action.MAIN" />
                  <category android:name="android.intent.category.LAUNCHER" />
++                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
 +            </intent-filter>
 +            <intent-filter android:label="Nocturne · YouTube и Яндекс Книги">
 +                <action android:name="android.intent.action.SEND" />
@@ -128,13 +137,16 @@
 +import app.nocturne.books.VideoShelf
  import app.nocturne.data.AppLog
  import app.nocturne.data.AppState
-@@ -26,4 +27,5 @@
+@@ -25,5 +26,7 @@
+         PlaybackManager.init(this)
          Ambience.init(this)
-         setContent { NocturneTheme { NocturneApp() } }
+-        setContent { NocturneTheme { NocturneApp() } }
++        val tv=app.nocturne.books.isTelevision(resources.configuration,intent)
++        setContent { NocturneTheme { if(tv) app.nocturne.books.Television() else NocturneApp() } }
 +        VideoShelf.share(intent)
          handleWidget(intent)
          if (AutoBackup.dueNow(this)) Thread { AutoBackup.run(applicationContext) }.start()
-@@ -33,4 +35,5 @@
+@@ -33,4 +36,5 @@
          super.onNewIntent(intent)
          setIntent(intent)
 +        VideoShelf.share(intent)
@@ -383,12 +395,32 @@
 +            .setMediaSourceFactory(app.nocturne.books.BookSources(this))
              .setAudioAttributes(
                  AudioAttributes.Builder()
-@@ -75,4 +76,5 @@
+@@ -45,4 +46,7 @@
+         PlayerHolder.applySettings()
+         player.addListener(object : Player.Listener {
++            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
++                PlayerHolder.applySettings()
++            }
+             override fun onAudioSessionIdChanged(audioSessionId: Int) { AudioFx.attach(audioSessionId) }
+         })
+@@ -75,4 +79,5 @@
          }
          session = null
 +        Thread { app.nocturne.books.Speech.release() }.start()
          super.onDestroy()
      }
+--- a/app/src/main/java/app/nocturne/playback/PlayerHolder.kt
++++ b/app/src/main/java/app/nocturne/playback/PlayerHolder.kt
+@@ -9,5 +9,8 @@
+ 
+     fun applySettings() {
+-        exo?.setSkipSilenceEnabled(AppState.skipSilence)
++        exo?.let { player ->
++            val speech=player.currentMediaItem?.localConfiguration?.uri?.scheme=="nocturne"
++            player.setSkipSilenceEnabled(AppState.skipSilence && !speech)
++        }
+     }
+ }
 --- a/app/src/main/java/app/nocturne/ui/ImportHost.kt
 +++ b/app/src/main/java/app/nocturne/ui/ImportHost.kt
 @@ -1,8 +1,13 @@
@@ -405,14 +437,22 @@
 +import androidx.compose.runtime.*
  import androidx.compose.material3.*
  import androidx.compose.runtime.Composable
-@@ -23,5 +28,5 @@
+@@ -23,7 +28,13 @@
  /** Регистрирует выбор файлов/папки и показывает диалоги импорта. */
  @Composable
 -fun ImportHost() {
 +fun ImportHost(imported: (Long) -> Unit) {
      val ctx = LocalContext.current
      val scope = rememberCoroutineScope()
-@@ -51,4 +56,27 @@
++    fun pick(action:()->Unit) {
++        try { action() }
++        catch(e:android.content.ActivityNotFoundException) {
++            Toast.makeText(ctx,"Для выбора файла нужен системный проводник. Установите совместимый файловый менеджер.",Toast.LENGTH_LONG).show()
++        }
++    }
+ 
+     suspend fun doImport(block: suspend () -> ImportManager.Result?) {
+@@ -51,4 +62,27 @@
      }
  
 +    var problem by remember { mutableStateOf<String?>(null) }
@@ -440,7 +480,7 @@
 +    }
      val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
          if (uris.isNotEmpty()) scope.launch { doImport { ImportManager.importFiles(ctx, uris) } }
-@@ -91,9 +119,27 @@
+@@ -91,23 +125,41 @@
          AlertDialog(
              onDismissRequest = { AppState.showImport = false },
 -            title = { Text("Добавить аудиокнигу") },
@@ -448,7 +488,7 @@
              text = {
 -                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
 +                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-+                    Surface(onClick={AppState.showImport=false;textLauncher.launch(arrayOf("*/*"))},
++                    Surface(onClick={AppState.showImport=false;pick { textLauncher.launch(arrayOf("*/*")) }},
 +                        shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
 +                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
 +                            if(theatre) MaskPair(Modifier.width(74.dp).height(50.dp))
@@ -471,8 +511,19 @@
 +                        "При импорте нескольких книг каждая подпапка станет отдельной книгой.",
                          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                      )
-@@ -109,5 +155,5 @@
-                         onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
+                     OutlinedButton(
+-                        onClick = { AppState.showImport = false; folderLauncher.launch(null) },
++                        onClick = { AppState.showImport = false; pick { folderLauncher.launch(null) } },
+                         modifier = Modifier.fillMaxWidth(),
+                     ) { Text("Одна книга — папка") }
+                     Button(
+-                        onClick = { AppState.showImport = false; libraryLauncher.launch(null) },
++                        onClick = { AppState.showImport = false; pick { libraryLauncher.launch(null) } },
+                         modifier = Modifier.fillMaxWidth(),
+                     ) { Text("Папка со многими книгами") }
+                     OutlinedButton(
+-                        onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
++                        onClick = { AppState.showImport = false; pick { filesLauncher.launch(arrayOf("audio/*", "application/ogg")) } },
                          modifier = Modifier.fillMaxWidth(),
 -                    ) { Text("Выбрать файлы") }
 +                    ) { Text("Выбрать аудиофайлы") }
@@ -1235,73 +1286,3 @@
 +                        IconButton(onClick = { AppState.removeWish(w.id) }) { InkIcon(Icons.Outlined.Delete, "Убрать из списка") }
                      }
                  }
---- a/app/src/main/AndroidManifest.xml
-+++ b/app/src/main/AndroidManifest.xml
-@@ -8,4 +8,8 @@
-     <uses-permission android:name="android.permission.INTERNET" />
-     <uses-permission android:name="android.permission.VIBRATE" />
-+
-+    <uses-feature android:name="android.software.leanback" android:required="false" />
-+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
-
-     <queries>
-@@ -19,4 +23,5 @@
-         android:allowBackup="true"
-         android:icon="@mipmap/ic_launcher"
-+        android:banner="@drawable/nocturne_tv"
-         android:roundIcon="@mipmap/ic_launcher"
-         android:label="@string/app_name"
-@@ -32,4 +37,5 @@
-                 <action android:name="android.intent.action.MAIN" />
-                 <category android:name="android.intent.category.LAUNCHER" />
-+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-             </intent-filter>
-             <intent-filter android:label="Nocturne · YouTube и Яндекс Книги">
---- a/app/src/main/java/app/nocturne/MainActivity.kt
-+++ b/app/src/main/java/app/nocturne/MainActivity.kt
-@@ -26,5 +26,6 @@
-         PlaybackManager.init(this)
-         Ambience.init(this)
--        setContent { NocturneTheme { NocturneApp() } }
-+        val tv=app.nocturne.books.isTelevision(resources.configuration,intent)
-+        setContent { NocturneTheme { if(tv) app.nocturne.books.Television() else NocturneApp() } }
-         VideoShelf.share(intent)
-         handleWidget(intent)
---- a/app/src/main/java/app/nocturne/ui/ImportHost.kt
-+++ b/app/src/main/java/app/nocturne/ui/ImportHost.kt
-@@ -31,4 +31,10 @@
-     val ctx = LocalContext.current
-     val scope = rememberCoroutineScope()
-+    fun pick(action:()->Unit) {
-+        try { action() }
-+        catch(e:android.content.ActivityNotFoundException) {
-+            Toast.makeText(ctx,"Для выбора файла нужен системный проводник. Установите совместимый файловый менеджер.",Toast.LENGTH_LONG).show()
-+        }
-+    }
-
-     suspend fun doImport(block: suspend () -> ImportManager.Result?) {
-@@ -122,5 +128,5 @@
-             text = {
-                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
--                    Surface(onClick={AppState.showImport=false;textLauncher.launch(arrayOf("*/*"))},
-+                    Surface(onClick={AppState.showImport=false;pick { textLauncher.launch(arrayOf("*/*")) }},
-                         shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
-                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-@@ -145,13 +151,13 @@
-                     )
-                     OutlinedButton(
--                        onClick = { AppState.showImport = false; folderLauncher.launch(null) },
-+                        onClick = { AppState.showImport = false; pick { folderLauncher.launch(null) } },
-                         modifier = Modifier.fillMaxWidth(),
-                     ) { Text("Одна книга — папка") }
-                     Button(
--                        onClick = { AppState.showImport = false; libraryLauncher.launch(null) },
-+                        onClick = { AppState.showImport = false; pick { libraryLauncher.launch(null) } },
-                         modifier = Modifier.fillMaxWidth(),
-                     ) { Text("Папка со многими книгами") }
-                     OutlinedButton(
--                        onClick = { AppState.showImport = false; filesLauncher.launch(arrayOf("audio/*", "application/ogg")) },
-+                        onClick = { AppState.showImport = false; pick { filesLauncher.launch(arrayOf("audio/*", "application/ogg")) } },
-                         modifier = Modifier.fillMaxWidth(),
-                     ) { Text("Выбрать аудиофайлы") }

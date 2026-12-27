@@ -22,10 +22,11 @@ aar=nocturne/app/libs/ort-java.aar
 curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0.aar -o "$aar"
 echo "04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2  $aar" | sha256sum -c -
 python3 "$(dirname "$0")/isolate_ort.py" "$aar"
-rm "$out/profile.onnx" "$out/colour.ptl"
+rm "$out/colour.ptl"
 cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
 if [[ "${NOCTURNE_QA_FAMILY:-0}" == 1 ]]; then
-  python3 -u "$(dirname "$0")/../nocturne-qa/family.py" "$out"
+  test -s "$out/../family.nvoice"
+  rm -f "$out"/*.wav
 fi
 rm "$out/OPENVOICE.txt" "$out/profile.ptl"
 du -sh "$out"/*
