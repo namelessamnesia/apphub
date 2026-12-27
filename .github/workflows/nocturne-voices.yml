@@ -32,21 +32,33 @@ jobs:
           import torch,os,io,inspect
           pkg=torch.package.PackageImporter(os.environ['RUNNER_TEMP']+'/ru.pt')
           obj=pkg.load_pickle("tts_models","model").packages[0]
-          def describe(ob,name):
-              for k,v in vars(ob).items():
-                  if not k.startswith('_'):
-                      print("LANG",name,k,type(v).__name__,len(v) if isinstance(v,(dict,list,set,str)) else "-")
-                      if isinstance(v,torch.jit.ScriptModule):
-                          print('LANG',k,v.forward.schema)
-                      if 'hom' in k or 'accent' in k:
-                          if hasattr(v,'__dict__') and name.count('.')<3:describe(v,name+'.'+k)
-              for k in dir(ob):
-                  if any(token in k.lower() for token in ['homogr','stress','emphas','process','accent']):
-                      try:print('LANG',name,k,inspect.signature(getattr(ob,k)))
-                      except:pass
-          describe(obj,'silero')
-          for name in pkg.zip_reader.get_all_records():
-              if 'homo' in name or 'accent' in name: print('LANG',name)
+          h=obj.accentor.homosolver
+          torch.set_num_threads(3)
+          print("HOMO vocabulary",[(k,type(v).__name__,len(v) if isinstance(v,(dict,list)) else "-") for k,v in vars(h.tokenizer).items()])
+          print("HOMO window",h.window_size)
+          for obj2 in [h,h.tokenizer]:
+              for name in dir(obj2):
+                  if name.startswith('__') and name!='__call__': continue
+                  fn=getattr(obj2,name)
+                  if inspect.ismethod(fn):print('HOMO',name,inspect.signature(fn))
+          print("HOMO examples",[(key,h.homodict.get(key),h.yohomodict.get(key)) for key in ['города','воды','замок','села','все','края','плачу','реки','дороги','узнаю']])
+          print("HOMO ex",list(h.homodict.items())[:2],list(h.yohomodict.items())[:2])
+          print("HOMO ops",torch.jit.export_opnames(h.model))
+          try:
+              h.model._save_for_lite_interpreter('samples/homographs.ptl')
+              print('HOMO size',os.stat('samples/homographs.ptl').st_size)
+          except Exception as e:print('HOMO failed',str(e)[:320])
+          mod=h.model
+          class Capture:
+              def __call__(self,*args,**kw):
+                  out=mod(*args,**kw)
+                  print("HOMO nets",[(arg.shape,arg.tolist()) for arg in args][:3],[(k,v.tolist()) for k,v in kw.items()][:3],out.shape,out.tolist()[:3])
+                  return out
+          h.model=Capture()
+          for sentence in ["мы вышли из города.","эти города очень далеко.","замок на двери закрыт.","за окном виден старинный замок.","с берега реки были видны воды озера.","надо было закрыть замок. мы вошли в замок.","все на месте."]:
+              try:print('HOMO output',sentence,str(obj.accentor(sentence))[:240])
+              except Exception as e:print('HOMO error',str(e)[:260])
+          print('HOMO accent',[(w,obj.accentor.accentor.exceptions.get(w)) for w in ['я','нового','дороги','долгого','путешествия','сегодня']])
           PY
           python - <<'PY'
           import torch, json, wave
