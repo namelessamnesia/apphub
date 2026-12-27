@@ -52,23 +52,29 @@ object Speech {
     }
 
     /** Called by the Media3 loader or preview worker, never from the UI. */
-    @Synchronized fun render(c: Context, voice: Int, text: String): ByteArray {
+    @Synchronized fun render(c: Context, voice: Int, text: String,
+                             diction:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("diction",true)): ByteArray {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
         val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
-        val key = sid to "$revision/$familyVersion/$text"
+        val clear=sid in 0..9 && diction
+        val key = sid to "$clear/$revision/$familyVersion/$text"
         cache.get(key)?.let { return it }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
         val plan=SpeechPlan.make(text,aliases)
         val pack=if(sid in 15..22) FamilyProfiles.pack ?: throw IOException("Нет семейного профиля") else null
-        val speaker=Voices.get(sid).speaker
+        // Keep each Supertonic narrator distinct while obtaining Russian articulation
+        // from a native model. English always stays with the original actor.
+        val source=if(clear) intArrayOf(12,10,14,12,10,11,13,11,13,11)[sid] else sid
+        val speaker=Voices.get(source).speaker
         val piper=sid in 23..26
         val needsEnglish=plan.any { it.english }
-        if(pack==null) { family?.release(); family=null }
-        if(sid !in 10..22 || plan.none { !it.english }) { silero?.release(); silero=null }
-        if(sid in 10..22 && !needsEnglish) {
+        val mixed=needsEnglish && plan.any { !it.english && it.text.isNotBlank() }
+        if(pack==null && !clear) { family?.release(); family=null }
+        if(source !in 10..22 || plan.none { !it.english }) { silero?.release(); silero=null }
+        if(source in 10..22 && !needsEnglish) {
             engine?.release(); engine=null; engineId=-1
         }
         fun model(id:Int):OfflineTts {
@@ -80,9 +86,9 @@ object Speech {
             return engine ?: (if(id==0) load(c) else Piper.open(c,id)).also { engine=it }
         }
         val index=sid-15
-        val delivery=pack?.delivery?.get(index) ?: Delivery()
+        val delivery=pack?.delivery?.get(index) ?: Delivery(rate=if(source==13) .91f else .95f)
         val hz=when {
-            pack!=null -> ProfileAudio.RATE
+            pack!=null || clear -> ProfileAudio.RATE
             speaker!=null -> 24000
             piper && plan.any { !it.english } -> model(sid).sampleRate()
             else -> model(0).sampleRate()
@@ -95,7 +101,7 @@ object Speech {
                     val ru=silero ?: Silero(c.applicationContext).also { silero=it }
                     val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
                     val input=ru.generate(name,piece,delivery)
-                    if(pack!=null) ProfileAudio.resample(input) else input
+                    if(pack!=null || clear) ProfileAudio.resample(input) else input
                 }
                 !piece.english && piper -> model(sid).generate(piece.text.replace("+",""),sid=0,
                     speed=if(sid==25) .90f else .95f).samples
@@ -111,14 +117,17 @@ object Speech {
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }
             }
-            if(pack==null) pcm else {
+            val result=if(pack==null && (!clear || piece.english)) pcm else {
                 val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
-                renderer.colour(pack,index,pcm,piece.english)
+                if(pack!=null) renderer.colour(pack,index,pcm,piece.english)
+                else renderer.diction(pcm,source,sid)
             }
+            val trimmed=if(needsEnglish) NarratorPacing.edges(result,hz) else result
+            if(mixed) NarratorPacing.matchLevel(trimmed) else trimmed
         }
         if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
-        val bytes=if(pack!=null && signal.any { kotlin.math.abs(it)>.0001f })
-            ProfileAudio.normalize(signal,style==2,pack.room) else wave(signal,hz)
+        val bytes=if((pack!=null || clear) && signal.any { kotlin.math.abs(it)>.0001f })
+            ProfileAudio.normalize(signal,style==2,pack?.room==true) else wave(signal,hz)
         cache.put(key, bytes)
         return bytes
     }

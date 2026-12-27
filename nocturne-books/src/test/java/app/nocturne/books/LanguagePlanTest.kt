@@ -27,6 +27,17 @@ class LanguagePlanTest {
         assertEquals("один процент, два процента, одиннадцать процентов",SpokenRussian.clean("1%, 2%, 11%"))
         assertEquals("двадцать один километр",SpokenRussian.clean("21 км"))
     }
+    @Test fun keepQuietConsonantsAndHeadroom() {
+        val x=FloatArray(24000) { if(it in 6000..13000) .06f else 0f }
+        x[13800]=.001f
+        val y=NarratorPacing.edges(x,24000)
+        assertTrue(y.size<19000)
+        assertEquals(7001,y.count { it>.01f })
+        assertTrue(y.any { it==.001f })
+        assertTrue(NarratorPacing.matchLevel(y).maxOrNull()!!>.08f)
+        val loud=FloatArray(24000) { .2f }.apply { this[12000]=1.3f }
+        assertTrue(NarratorPacing.matchLevel(loud).maxOrNull()!!<.92f)
+    }
     @Test fun rateConversion() {
         val signal=FloatArray(44100) { .2f }
         val out=ProfileAudio.atRate(signal,44100,22050)

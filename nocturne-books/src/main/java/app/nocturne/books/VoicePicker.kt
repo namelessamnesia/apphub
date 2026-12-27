@@ -89,7 +89,7 @@ private class Preview(private val ctx: Context) {
         pausedId=null
         if (id!=null && AppState.currentBookId==id) PlaybackManager.open(id, AppState.book(id)?.positionSec)
     }
-    fun play(scope: CoroutineScope, voice: Int, sample: String) {
+    fun play(scope: CoroutineScope, voice: Int, sample: String, diction:Boolean) {
         if (busy==voice || sound==voice) { stop(); return }
         stop()
         if (AppState.playing || AppState.speechBusy) {
@@ -99,7 +99,7 @@ private class Preview(private val ctx: Context) {
         busy=voice
         task=scope.launch {
             try {
-                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample) }
+                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample,diction) }
                 ensureActive()
                 val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
                 file=tmp
@@ -162,6 +162,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
     val prefs=remember {ctx.getSharedPreferences("nocturne",0)}
     val scope=rememberCoroutineScope()
     val preview=remember { Preview(ctx) }
+    var diction by remember { mutableStateOf(prefs.getBoolean("diction",true)) }
     var chosen by remember { mutableIntStateOf(Voices.get(book?.voice ?: prefs.getInt("book_voice",0)).id) }
     var cast by remember {mutableStateOf(Speech.casting(ctx))}
     var role by remember {mutableIntStateOf(0)}
@@ -269,7 +270,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                         if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
                     }
                     }
-                    if(model==1 || model==2) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
+                    if(model==1 || model==2 || model==0 && diction) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
                         InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
                     }
                 }
@@ -302,6 +303,17 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                 }
                 key(role,model) {
                     Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
+                        if(model==0) {
+                            Row(Modifier.fillMaxWidth().clickable { preview.stop();diction=!diction }.padding(horizontal=8.dp),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Русская дикция",style=MaterialTheme.typography.titleSmall)
+                                    Text(if(diction)"Произношение Silero, тембр Supertonic. Требует больше времени."
+                                        else "Оригинальное звучание Supertonic",style=MaterialTheme.typography.bodySmall)
+                                }
+                                Switch(diction,{ preview.stop();diction=it })
+                            }
+                        }
                         val roster = if(model==3) Voices.all.sortedByDescending { it.id in 15..22 } else Voices.all
                         for ((i,v) in roster.withIndex()) {
                             if((model!=3 && Voices.group(v.id)!=model) || role==1 && !Voices.isFemale(v.id) || role==2 && !Voices.isMale(v.id)) continue
@@ -316,7 +328,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                     Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
                                 }
                                 if (selected && theatre) Text("✓",color=m.primary)
-                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE)}) {
+                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction)}) {
                                     if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
                                     else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                         "Образец · ${v.name}")
@@ -359,10 +371,10 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
             }
         },
         confirmButton={Button(enabled=!rescanning,onClick={
-            val refresh=Speech.casting(ctx)!=cast || familyVersion!=initialFamily
+            val refresh=Speech.casting(ctx)!=cast || familyVersion!=initialFamily || diction!=prefs.getBoolean("diction",true)
             val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
             preview.stop()
-            prefs.edit().putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
+            prefs.edit().putBoolean("diction",diction).putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
                 .apply { if(settings) putInt("book_voice",chosen) }.apply()
             if(book!=null) PlaybackManager.changeVoice(book.id,chosen,wasPlaying && AppState.currentBookId==book.id,refresh)
             val cur=AppState.currentBook

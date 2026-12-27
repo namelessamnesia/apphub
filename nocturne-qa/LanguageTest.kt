@@ -33,6 +33,16 @@ class LanguageTest {
                 }
                 println("Bilingual $id, $hz Hz, ${frames*1000L/hz} ms")
             }
+            val probe="Я открыл книгу и вдруг услышал знакомый голос. В конце долгого путешествия мы вернулись домой."
+            for(id in listOf(0,6,15,16,17)) {
+                val out=Speech.render(ctx,id,probe,true)
+                File(dir,"endings-$id.wav").writeBytes(out)
+                if(id<10) {
+                    val original=Speech.render(ctx,id,probe,false)
+                    File(dir,"original-$id.wav").writeBytes(original)
+                    check(!original.contentEquals(out))
+                }
+            }
         } finally { Speech.release() }
     }
 }

@@ -152,6 +152,15 @@ internal class FamilyRenderer(private val ctx: Context) {
             }
         }
     }
+    // Synthetic anchors in UI voice order, F1..M5 then the five Silero voices.
+    private val factory by lazy {
+        val anchors=JSONArray(ctx.assets.open("speech/diction.txt").bufferedReader().use { it.readText() })
+        List(15) { i ->
+            val row=anchors.getJSONArray(i)
+            FloatArray(256) { row.getDouble(it).toFloat() }
+        }
+    }
+    fun diction(pcm:FloatArray,source:Int,target:Int)=convert(pcm,factory[source],factory[target],Random(321))
     fun colour(pack:FamilyPack,index:Int,pcm:FloatArray,english:Boolean):FloatArray {
         val source=if(english)reference(pcm) else pack.bases[pack.defaults[index]]
         val result=convert(pcm,source,pack.vectors[index],Random(321))

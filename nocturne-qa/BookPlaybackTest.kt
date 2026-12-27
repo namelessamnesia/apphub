@@ -39,10 +39,19 @@ class BookPlaybackTest {
     }
     private fun click(label: String, desc: Boolean=false) {
         val selector=if(desc) By.desc(label) else By.text(label)
-        val obj=device.wait(Until.findObject(selector),7000)
+        var obj=device.wait(Until.findObject(selector),3000)
+        if(obj==null && label in listOf("На ночь","Рассказ","София","Семья","Silero 5.6")) {
+            if(label=="Семья" || label=="Silero 5.6") {
+                val tab=device.findObject(By.text("Supertonic 3"))?.visibleBounds
+                if(tab!=null)device.swipe(device.displayWidth*3/4,tab.centerY(),device.displayWidth/4,tab.centerY(),18)
+            } else {
+                val list=device.findObjects(By.scrollable(true)).maxByOrNull { it.visibleBounds.height() }
+                list?.scroll(androidx.test.uiautomator.Direction.DOWN,.55f)
+            }
+            obj=device.wait(Until.findObject(selector),4000)
+        }
         if(obj==null) shot("missing-control")
-        checkNotNull(obj) {"Cannot find $label"}
-        obj.click()
+        checkNotNull(obj) {"Cannot find $label"}.click()
         SystemClock.sleep(500)
     }
 

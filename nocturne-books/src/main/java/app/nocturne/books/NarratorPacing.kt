@@ -5,6 +5,34 @@ import kotlin.math.*
 /** Preserve the synthesized pitch and articulation. Lengthen only quiet gaps near a sentence
  * boundary. Existing pauses count toward the target so they never stack up between periods. */
 internal object NarratorPacing {
+    // Remove only excess outer padding. Keep a cushion for weak consonants,
+    // then let the existing punctuation logic assign the actual pause.
+    fun edges(pcm:FloatArray,rate:Int):FloatArray {
+        val gate=.0005f
+        val first=pcm.indexOfFirst { abs(it)>gate }
+        if(first<0)return pcm
+        val start=max(0,first-rate*65/1000)
+        val end=min(pcm.size,pcm.indexOfLast { abs(it)>gate }+1+rate*115/1000)
+        return if(start==0 && end==pcm.size)pcm else pcm.copyOfRange(start,end)
+    }
+
+    // Compare only voiced frames, so pauses do not trigger gain pumping.
+    // Use one gain per language run and leave enough headroom for transients.
+    fun matchLevel(x:FloatArray):FloatArray {
+        var peak=0f
+        var energy=0.0
+        var count=0
+        for(v in x) {
+            val level=abs(v)
+            peak=max(peak,level)
+            if(level>.008f) { energy+=v*v; count++ }
+        }
+        if(count<240 || peak<.02f)return x
+        val gain=min(.91f/peak,(.135/sqrt(energy/count)).toFloat().coerceIn(.55f,2.5f))
+        for(i in x.indices)x[i]*=gain
+        return x
+    }
+
     private const val block = 110
     private val stops = Regex("""(?:[.!?…:;]+|(?<=\s)[—–])(?=[»"”’)]*(?:\s|$))""")
     private data class Rest(val start:Int, val end:Int)
