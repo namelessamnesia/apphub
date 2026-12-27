@@ -18,7 +18,33 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Export offline voices and compare their output
-        run: bash nocturne-voices/build.sh samples
+        run: |
+          bash nocturne-voices/build.sh samples
+          python3 -m venv "$RUNNER_TEMP/review"
+          source "$RUNNER_TEMP/review/bin/activate"
+          pip install -q numpy==1.26.4
+          pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
+          python - <<'PY'
+          import torch, json, wave
+          from torch.jit.mobile import _load_for_lite_interpreter
+          torch.set_num_threads(3)
+          m=_load_for_lite_interpreter('samples/ru.ptl')
+          data=json.load(open('samples/ru.json'))
+          for speaker in ('eugene','aidar','kseniya'):
+              who=torch.tensor([data['speakers'][speaker]])
+              for j,onset in enumerate(['я ', '+я ', 'я, ', '… я ', '– +я ']):
+                  text=onset+'откр+ыл кн+игу и вдруг усл+ышал знак+омый г+олос. в конц+е д+олгого путеш+ествия мы верн+улись дом+ой.'
+                  ids=torch.tensor([[data['chars'][c] for c in '|'+text+'~']])
+                  rate=torch.full(ids.shape,.81 if speaker=='eugene' else .95)
+                  for i,c in enumerate(text):
+                      if i<len(onset) and c in 'я+':rate[0,i+1]=.70
+                      if c in '.,…–': rate[0,i+1]=1.0
+                  args=[ids,who,24000,None,rate,torch.ones_like(rate),None,None,'cpu',-1,False,torch.full_like(ids,data['types']['st']),None,None]
+                  x=(m(*args)[0].reshape(-1).clamp(-1,1)*32767).short().numpy()
+                  with wave.open('samples/%s-%d.wav'%(speaker,j),'wb') as w:
+                      w.setparams((1,2,24000,0,"NONE","NONE"))
+                      w.writeframes(x.tobytes())
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Nocturne-Silero
