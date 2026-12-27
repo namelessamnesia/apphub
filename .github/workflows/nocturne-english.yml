@@ -1,0 +1,32 @@
+name: Nocturne • English narration samples
+on:
+  push:
+    branches: [nocturne-books]
+    paths: ['.github/workflows/nocturne-english.yml', 'nocturne-listening/english.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  english:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nocturne-listening
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Compare source actors before timbre conversion
+        run: |
+          model=sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+          curl -fsSL --retry 4 --connect-timeout 20 --max-time 240 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$model.tar.bz2" -o model.tar.bz2
+          echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  model.tar.bz2" | sha256sum -c -
+          tar -xjf model.tar.bz2
+          pip install -q sherpa-onnx==1.13.8 numpy==1.26.4
+          python nocturne-listening/english.py "$model"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-English
+          path: samples/*.wav
+          retention-days: 3
