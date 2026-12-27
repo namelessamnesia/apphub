@@ -30,17 +30,30 @@ jobs:
           torch.set_num_threads(3)
           m=_load_for_lite_interpreter('samples/ru.ptl')
           data=json.load(open('samples/ru.json'))
+          import re
+          phrase='+я откр+ыл кн+игу и вдруг усл+ышал знак+омый г+олос. в конц+е д+олгого путеш+ествия мы верн+улись дом+ой.'
+          test='он+а ост+авила на подок+оннике посл+еднее письм+о. из д+альней к+омнаты донос+ились т+ихие шаг+и.'
           for speaker in ('eugene','aidar','kseniya'):
               who=torch.tensor([data['speakers'][speaker]])
-              for j,onset in enumerate(['я ', '+я ', 'я, ', '… я ', '– +я ']):
-                  text=onset+'откр+ыл кн+игу и вдруг усл+ышал знак+омый г+олос. в конц+е д+олгого путеш+ествия мы верн+улись дом+ой.'
+              for j,text in enumerate([phrase]*3+[test]*3):
                   ids=torch.tensor([[data['chars'][c] for c in '|'+text+'~']])
                   rate=torch.full(ids.shape,.81 if speaker=='eugene' else .95)
                   for i,c in enumerate(text):
-                      if i<len(onset) and c in 'я+':rate[0,i+1]=.70
+                      if text.startswith('+я') and i<=1: rate[0,i+1]=.70
                       if c in '.,…–': rate[0,i+1]=1.0
+                  for match in re.finditer('[а-яё+]+',text):
+                      word=match.group()
+                      vowels=[i for i,c in enumerate(word) if c in 'аеёиоуыэюя']
+                      if len(vowels)<2:continue
+                      last=match.end()==len(text) or text[match.end()] in '.,!?:;'
+                      for k in range(max(vowels[-2]+1,vowels[-1]-1),len(word)):
+                          if j%3==0:continue
+                          f=1.0-([.10,.18][j%3-1]+(.04 if last else 0))*([1,.72][int(k<vowels[-1])])
+                          pos=match.start()+k+1
+                          rate[0,pos]=max(.63,rate[0,pos]*f)
                   args=[ids,who,24000,None,rate,torch.ones_like(rate),None,None,'cpu',-1,False,torch.full_like(ids,data['types']['st']),None,None]
                   x=(m(*args)[0].reshape(-1).clamp(-1,1)*32767).short().numpy()
+                  print(speaker,j,round(len(x)/24000,2))
                   with wave.open('samples/%s-%d.wav'%(speaker,j),'wb') as w:
                       w.setparams((1,2,24000,0,"NONE","NONE"))
                       w.writeframes(x.tobytes())
