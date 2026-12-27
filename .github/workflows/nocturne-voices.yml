@@ -13,8 +13,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: nocturne-voices
+          sparse-checkout: |
+            /nocturne-voices/
+            /nocturne.zip
+            /nocturne-books/integration.patch
+          sparse-checkout-cone-mode: false
           persist-credentials: false
+      - name: Verify the base archive, chapter seeking and book models
+        run: |
+          test "$(git hash-object nocturne.zip)" = 37f15dc7f51c44b450a8cf1ef2e3ac87c6ebb5c0
+          unzip -q nocturne.zip
+          (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/integration.patch)
+          mkdir -p inspection
+          cp nocturne/app/src/main/java/app/nocturne/{playback/PlaybackManager.kt,data/Models.kt,data/AppState.kt} inspection/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-Reader-Review
+          path: inspection/*.kt
+          retention-days: 1
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Export offline voices and compare their output
@@ -34,31 +50,29 @@ jobs:
           obj=pkg.load_pickle("tts_models","model").packages[0]
           h=obj.accentor.homosolver
           torch.set_num_threads(3)
-          print("HOMO vocabulary",[(k,type(v).__name__,len(v) if isinstance(v,(dict,list)) else "-") for k,v in vars(h.tokenizer).items()])
-          print("HOMO window",h.window_size)
-          for obj2 in [h,h.tokenizer]:
-              for name in dir(obj2):
-                  if name.startswith('__') and name!='__call__': continue
-                  fn=getattr(obj2,name)
-                  if inspect.ismethod(fn):print('HOMO',name,inspect.signature(fn))
-          print("HOMO examples",[(key,h.homodict.get(key),h.yohomodict.get(key)) for key in ['города','воды','замок','села','все','края','плачу','реки','дороги','узнаю']])
-          print("HOMO ex",list(h.homodict.items())[:2],list(h.yohomodict.items())[:2])
-          print("HOMO ops",torch.jit.export_opnames(h.model))
-          try:
-              h.model._save_for_lite_interpreter('samples/homographs.ptl')
-              print('HOMO size',os.stat('samples/homographs.ptl').st_size)
-          except Exception as e:print('HOMO failed',str(e)[:320])
-          mod=h.model
-          class Capture:
+          h.compiled_phrases.clear()
+          net=h.model
+          print("HOMO sample",[(w,h.tokenizer.tokenize(w),h.tokenizer.encode(w)) for w in ['Окна, тёмный двор.','все – пришли!', 'подоконнике','Все знали, что он прав.']])
+          print("HOMO tk",[(k,v) for k,v in vars(h.tokenizer.basic_tokenizer).items() if isinstance(v,(bool,str))])
+          print("HOMO hist",len(h.homodict),len(set(map(len,h.homodict.values()))),list(h.homodict.items())[:5])
+          class Force:
+              def __init__(self,x): self.x=x
               def __call__(self,*args,**kw):
-                  out=mod(*args,**kw)
-                  print("HOMO nets",[(arg.shape,arg.tolist()) for arg in args][:3],[(k,v.tolist()) for k,v in kw.items()][:3],out.shape,out.tolist()[:3])
-                  return out
-          h.model=Capture()
-          for sentence in ["мы вышли из города.","эти города очень далеко.","замок на двери закрыт.","за окном виден старинный замок.","с берега реки были видны воды озера.","надо было закрыть замок. мы вошли в замок.","все на месте."]:
-              try:print('HOMO output',sentence,str(obj.accentor(sentence))[:240])
-              except Exception as e:print('HOMO error',str(e)[:260])
-          print('HOMO accent',[(w,obj.accentor.accentor.exceptions.get(w)) for w in ['я','нового','дороги','долгого','путешествия','сегодня']])
+                  result=net(*args,**kw)
+                  if self.x==0:
+                      for i,ids in enumerate(args[0].tolist()[:4]):
+                          print('HOMO pairs',h.tokenizer.convert_ids_to_tokens(ids),result.tolist()[i])
+                      return result
+                  return torch.full_like(result,self.x)
+          for f in (0,-10,10):
+              h.model=Force(f)
+              for t in ['этот замок и этот замок.', 'все дома, вода и воды, города, реки.','село, все, души, стоит, глаза, плачу, узнаю, дорога, дороже, растет, ноги.']:
+                  try: print('HOMO output',f,t,h(t))
+                  except Exception as e:print("HOMO error",str(e)[:160])
+          h.model=net
+          print("HOMO dict",[(word,h.homodict.get(word)) for word in ['замок','все','дома','воды','города','реки','село','души','стоит','глаза','плачу','узнаю','дорога','дороже','растет','ноги']])
+          print('HOMO special',h.tokenizer.homo_start_id,h.tokenizer.homo_end_id)
+          print("HOMO model_methods",[(n,str(inspect.signature(getattr(obj,n)))) for n in dir(obj) if inspect.ismethod(getattr(obj,n)) and ('question' in n or 'emph' in n or 'focus' in n or 'tts' in n)])
           PY
           python - <<'PY'
           import torch, json, wave
