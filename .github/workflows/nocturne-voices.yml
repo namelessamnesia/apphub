@@ -19,11 +19,35 @@ jobs:
         with: { python-version: '3.11' }
       - name: Export offline voices and compare their output
         run: |
-          bash nocturne-voices/build.sh samples
+          # Verify the serializer and inspect the language frontend included by upstream.
+          curl -fsSL --retry 3 --max-time 240 --connect-timeout 20 https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o "$RUNNER_TEMP/ru.pt"
+          echo "04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e  $RUNNER_TEMP/ru.pt" | sha256sum -c -
+          mkdir samples
           python3 -m venv "$RUNNER_TEMP/review"
           source "$RUNNER_TEMP/review/bin/activate"
           pip install -q numpy==1.26.4
           pip install -q torch==2.1.2 --index-url https://download.pytorch.org/whl/cpu
+          python3 nocturne-voices/export.py "$RUNNER_TEMP/ru.pt" samples
+          python - <<'PY'
+          import torch,os,io,inspect
+          pkg=torch.package.PackageImporter(os.environ['RUNNER_TEMP']+'/ru.pt')
+          obj=pkg.load_pickle("tts_models","model").packages[0]
+          def describe(ob,name):
+              for k,v in vars(ob).items():
+                  if not k.startswith('_'):
+                      print("LANG",name,k,type(v).__name__,len(v) if isinstance(v,(dict,list,set,str)) else "-")
+                      if isinstance(v,torch.jit.ScriptModule):
+                          print('LANG',k,v.forward.schema)
+                      if 'hom' in k or 'accent' in k:
+                          if hasattr(v,'__dict__') and name.count('.')<3:describe(v,name+'.'+k)
+              for k in dir(ob):
+                  if any(token in k.lower() for token in ['homogr','stress','emphas','process','accent']):
+                      try:print('LANG',name,k,inspect.signature(getattr(ob,k)))
+                      except:pass
+          describe(obj,'silero')
+          for name in pkg.zip_reader.get_all_records():
+              if 'homo' in name or 'accent' in name: print('LANG',name)
+          PY
           python - <<'PY'
           import torch, json, wave
           from torch.jit.mobile import _load_for_lite_interpreter
