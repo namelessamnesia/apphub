@@ -27,7 +27,10 @@ class LanguageTest {
                 val mark=resolver.mark("за окном виден старинный замок.",emptySet())
                 val home=resolver.mark("мы остались дома.",emptySet())
                 val houses=resolver.mark("на улице стояли высокие дома.",emptySet())
-                File(dir,"context.txt").writeText(listOf(mark,home,houses).joinToString("\n"))
+                val distant=ReadingContext.apply("стоит ли там завтра утром снова ждать?")
+                check('+' !in distant)
+                val predicted=resolver.mark(distant,emptySet())
+                File(dir,"context.txt").writeText(listOf(mark,home,houses,predicted).joinToString("\n"))
                 check("з+амок" in mark) { mark }
                 check("д+ома" in home && "дом+а" in houses) { "$home / $houses" }
                 check(resolver.mark("наш замок.",setOf("замок"))=="наш замок.")
@@ -81,5 +84,49 @@ class LanguageTest {
                 }
             }
         } finally { Speech.release() }
+        syntheticPairs(ctx,dir)
+    }
+
+    // Never read FamilyProfiles.pack for exported pairs. Exercise the same colour()
+    // slots with factory anchors in memory, without installing or serializing them.
+    private fun syntheticPairs(ctx:android.content.Context, dir:File) {
+        val anchors=org.json.JSONArray(ctx.assets.open("speech/diction.txt").bufferedReader().use { it.readText() })
+        fun anchor(id:Int)=FloatArray(256) { anchors.getJSONArray(id).getDouble(it).toFloat() }
+        val stock=FamilyPack(listOf("A","B","C"),listOf(7,8,6).map { anchor(it) },
+            listOf(anchor(11),anchor(13)),listOf(0,1,0))
+        val cases=listOf(
+            "В конце долгого путешествия мы вернулись домой.",
+            "Он поднял лист. В тишине послышался шорох. На стол лёг ключ.",
+            "Ты *слышишь* шум моря?",
+            "Ты слышишь шум *моря*?",
+            "— Стоит ли у двери охранник? — спросила Вера. — Стоит ли открывать дверь?",
+            "Когда в узком коридоре наконец погас последний фонарь, мы ещё долго прислушивались к шагам за стеной, пока сквозь равномерный стук дождя не различили едва слышный свист."
+        )
+        val ru=Silero(ctx)
+        try {
+            val renderer=FamilyRenderer(ctx)
+            try {
+                for((n,text) in cases.withIndex()) {
+                    val slot=listOf(0,1,0,0,2,1)[n]
+                    val name=if(stock.defaults[slot]==0) "aidar" else "eugene"
+                    val plan=RussianProsody.plan(text)
+                    check(plan.isNotEmpty() && plan.none { it.english })
+                    if(n==cases.lastIndex) check(plan.size>1 && plan.first().continues)
+                    val base=plan.map { ProfileAudio.resample(ru.generate(name,it,stock.delivery[slot])) }
+                    val colour=base.map { renderer.colour(stock,slot,it,false,false) }
+                    val restored=colour.mapIndexed { i,x ->
+                        x.copyOf().also { ProfileAudio.recoverConsonants(base[i],it) }
+                    }
+                    for((tag,pcm) in listOf("base" to base,"colour" to colour,"restored" to restored)) {
+                        var i=0
+                        val joined=NarratorPacing.compose(plan,ProfileAudio.RATE,stock.style,1f) {
+                            NarratorPacing.edges(pcm[i++].copyOf(),ProfileAudio.RATE)
+                        }
+                        check(i==plan.size && joined.all { it.isFinite() } && joined.any { kotlin.math.abs(it)>.001f })
+                        File(dir,"stock-ab-${15+slot}-$n-$tag.wav").writeBytes(ProfileAudio.normalize(joined))
+                    }
+                }
+            } finally { renderer.release() }
+        } finally { ru.release() }
     }
 }
