@@ -25,8 +25,12 @@ jobs:
       - name: Publish a versioned release, preserving the repository's latest release
         run: |
           set -euo pipefail
+          # Tag the branch tip. The release notes identify the exact build SHA.
+          gh api "repos/$GH_REPO/compare/7dbf0b07a40cf6aef95f6175e79abc15374f4127...$GITHUB_SHA" |
+            jq -e '.status=="ahead" and (.files | length < 300) and all(.files[]; (.filename | startswith("nocturne-books/") or startswith("nocturne-profiles/") or .=="nocturne.zip" or .=="nocturne-voices/export.py") | not)'
           gh release create nocturne-books-0.20.0 Nocturne-Books-0.20.0.apk \
-            --target 7dbf0b07a40cf6aef95f6175e79abc15374f4127 --latest=false --title "Nocturne Books 0.20.0 · Интонация и дикция" \
+            --target "$GITHUB_SHA" --latest=false --title "Nocturne Books 0.20.0 · Интонация и дикция" \
             --notes "Android ARM64 и ARMv7. Встроены три общедоступных профиля синтетической речи. Исходных записей в сборке нет. Добавлены локальная модель ударений по контексту, переключатель интонации, отдельный выбор английской основы для семейных голосов. Настройки → Голоса и роли → Семья. Сертификат совпадает с версией 0.19.2. Для личного некоммерческого использования. Это тестовая APK-сборка. Проверка синтеза на эмуляторе Android 14 пройдена. Возможны ошибки произношения и небольшой шум на переходах между языками.
 
+          Сборка 7dbf0b07a40cf6aef95f6175e79abc15374f4127 · https://github.com/namelessamnesia/apphub/actions/runs/52075010272
           SHA-256 · aeec0772e32e3e8acdd8c570fb3d649411f0588ca7fe1a3f5880aca403f8ee63"
