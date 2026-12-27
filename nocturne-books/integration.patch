@@ -4,7 +4,7 @@
  Живой файл. После каждой правки переноси пункты из «Планы» в «Сделано» и указывай версию.
  
 -Статус сборки: последние правки (подпись, версия, виджеты) написаны без запуска на устройстве, проверяются первой сборкой на GitHub.
-+**Версия 0.19.2** · 27.12.2026
++**Версия 0.20.0** · 27.12.2026
  
 -**Версия:** 0.12.1
 -
@@ -71,14 +71,14 @@
 -        versionCode = 3 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
 -        versionName = "0.12.1"
 +        versionCode = 120 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-+        versionName = "0.19.2"
++        versionName = "0.20.0"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
 +        ndk { abiFilters += if (project.hasProperty("bookEmulator")) setOf("x86_64") else setOf("arm64-v8a", "armeabi-v7a") }
 +        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
      }
  
-@@ -45,8 +46,19 @@
+@@ -45,8 +46,21 @@
      buildFeatures { compose = true }
      // Встроенные ролики читаются прямо из APK (нужно для превью и воспроизведения), поэтому не сжимаем их
 -    androidResources { noCompress += listOf("mp4", "webm", "mkv", "mov", "m4v", "3gp") }
@@ -97,9 +97,11 @@
 +    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 +    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 +    androidTestImplementation("androidx.test:rules:1.6.1")
++    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
++    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
      val bom = platform("androidx.compose:compose-bom:2024.10.01")
      implementation(bom)
-@@ -58,4 +70,5 @@
+@@ -58,4 +72,5 @@
      implementation("androidx.navigation:navigation-compose:2.8.4")
      implementation("androidx.core:core-ktx:1.15.0")
 +    implementation("androidx.browser:browser:1.8.0")

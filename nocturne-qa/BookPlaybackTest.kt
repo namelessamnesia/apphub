@@ -1,6 +1,14 @@
 package app.nocturne.books
 
 import android.Manifest
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import android.net.Uri
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -25,6 +33,12 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class BookPlaybackTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private fun expectText(value:String) {
+        compose.waitUntil(timeoutMillis=12000) {
+            compose.onAllNodesWithText(value,substring=true,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
     @get:Rule val permission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
@@ -127,6 +141,7 @@ class BookPlaybackTest {
 
     @Test fun readAndListen() {
         ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
+        ctx.getSharedPreferences("yandex-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true).apply()
         // Fixture preferences are isolated to the CI emulator.
         ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).apply()
@@ -147,6 +162,7 @@ class BookPlaybackTest {
         val extra=SampleData.books().take(5)
         LibraryStore.saveBooks(ctx,listOf(book)+extra)
         ctx.getSharedPreferences("yt-shelf",0).edit().clear().apply()
+        ctx.getSharedPreferences("yandex-shelf",0).edit().clear().apply()
         ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
@@ -235,7 +251,8 @@ class BookPlaybackTest {
             val link=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
             checkNotNull(link).text="https://youtu.be/Ab_-defgh12?t=3723"
             device.waitForIdle(2000)
-            click("На полку · 1:02:03")
+            expectText("На полку · 1:02:03")
+            compose.onNodeWithText("На полку · 1:02:03").performClick()
             check(device.wait(Until.hasObject(By.textContains("Закладки 0")),5000))
             shot("youtube")
             click("Закрыть полку",true)
@@ -244,19 +261,17 @@ class BookPlaybackTest {
             assertEquals("https://books.yandex.ru/audiobooks", yandexPage(YandexLink.catalogue(YandexLink.RU)).dataString)
             assertEquals(android.content.Intent.ACTION_VIEW,yandexPage("https://books.yandex.ru/audio/Hql1b1gd").action)
             check(runCatching { yandexPage("https://example.com/") }.isFailure)
-            val bookLink=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
-            checkNotNull(bookLink).text="https://books.yandex.ru/audio/Hql1b1gd?utm=example"
-            device.waitForIdle(2000)
-            click("Сохранить")
-            check(device.wait(Until.hasObject(By.text("Аудиокнига · Hql1b1gd")),5000))
-            click("Название и заметка",true)
-            val fields=device.wait(Until.findObjects(By.clazz("android.widget.EditText")),5000)
-            fields[0].text="Полка. О главных книгах русской литературы"
-            fields[1].text="Том 1 · 18:45"
-            click("Готово")
-            click("Закрыть Яндекс Книги",true)
+            compose.onNodeWithTag("yandex-url").performTextReplacement("https://books.yandex.ru/audio/Hql1b1gd?utm=example")
+            expectText("Сохранить")
+            compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+            expectText("Аудиокнига · Hql1b1gd")
+            compose.onNodeWithContentDescription("Название и заметка").performScrollTo().performClick()
+            compose.onNodeWithTag("yandex-name").performTextReplacement("Полка. О главных книгах русской литературы")
+            compose.onNodeWithTag("yandex-note").performTextReplacement("Том 1 · 18:45")
+            compose.onNodeWithText("Готово").performClick()
+            compose.onNodeWithContentDescription("Закрыть Яндекс Книги").performClick()
             click("Яндекс Книги")
-            check(device.wait(Until.hasObject(By.text("Том 1 · 18:45")),5000))
+            expectText("Том 1 · 18:45")
             shot("yandex")
             click("Закрыть Яндекс Книги",true)
             click("Статистика")
@@ -266,12 +281,14 @@ class BookPlaybackTest {
             a.onActivity { PlaybackManager.invalidate(book.id) }
             click("Голоса и роли")
             shot("settings-roles")
-            click("Семья")
+            compose.onNodeWithText("Семья").performScrollTo().performClick()
             click("Чонишвили")
             shot("family")
-            click("На ночь")
+            compose.onNodeWithText("На ночь").performScrollTo().performClick()
+            compose.waitForIdle()
             check(FamilyProfiles.pack?.style==2)
-            click("Рассказ")
+            compose.onNodeWithText("Рассказ").performScrollTo().performClick()
+            compose.waitForIdle()
             check(FamilyProfiles.pack?.style==1)
             click("Он")
             click("Терновский")

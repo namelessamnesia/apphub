@@ -20,6 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -219,7 +223,9 @@ object YandexShelf {
                         Text("Мои ссылки · ${books.size}", style = MaterialTheme.typography.titleLarge)
                         Text("В Яндекс Книгах нажмите «Поделиться» → Nocturne или вставьте ссылку. Эти карточки видны только в Nocturne.",
                             style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(url, { url = it.take(4096) }, modifier = Modifier.fillMaxWidth(),
+                        OutlinedTextField(url, { url = it.take(4096) }, modifier = Modifier.fillMaxWidth().testTag("yandex-url"),
+                            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                            keyboardActions=KeyboardActions(onDone={ focus.clearFocus() }),
                             label = { Text("Ссылка на книгу или полку") }, singleLine = true,
                             isError = url.isNotBlank() && parsed == null,
                             trailingIcon = { if (url.isNotBlank()) IconButton({ url = "" }) {
@@ -227,7 +233,9 @@ object YandexShelf {
                             } })
                         if (parsed != null) {
                             OutlinedTextField(title, { title = it.take(150) }, modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Название по желанию") }, singleLine = true)
+                                label = { Text("Название по желанию") }, singleLine = true,
+                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                                keyboardActions=KeyboardActions(onDone={ add(false) }))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { add(false) }, modifier = Modifier.weight(1f)) {
                                     Text(if (existing == null) "Сохранить" else "Обновить")
@@ -267,8 +275,8 @@ object YandexShelf {
             var note by rememberSaveable(item.link.key) { mutableStateOf(item.note) }
             AlertDialog(onDismissRequest = { edit = null }, title = { Text("Моя карточка") },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it.take(150) }, label = { Text("Название") }, singleLine = true)
-                    OutlinedTextField(note, { note = it.take(250) }, label = { Text("Заметка или время") }, maxLines = 4)
+                    OutlinedTextField(name, { name = it.take(150) }, modifier=Modifier.testTag("yandex-name"), label = { Text("Название") }, singleLine = true)
+                    OutlinedTextField(note, { note = it.take(250) }, modifier=Modifier.testTag("yandex-note"), label = { Text("Заметка или время") }, maxLines = 4)
                 } },
                 confirmButton = { TextButton({
                     save(books.map { if (it == item) it.copy(name = name.trim(), note = note.trim()) else it })

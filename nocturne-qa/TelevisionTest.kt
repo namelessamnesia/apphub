@@ -1,6 +1,14 @@
 package app.nocturne.books
 
 import android.Manifest
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -22,6 +30,12 @@ import org.junit.runner.RunWith
 /** A landscape Android fixture launched via the real leanback entry point. Only remote keys. */
 @RunWith(AndroidJUnit4::class)
 class TelevisionTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private fun expectText(value:String) {
+        compose.waitUntil(timeoutMillis=12000) {
+            compose.onAllNodesWithText(value,substring=true,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
     @get:Rule val permission:GrantPermissionRule=GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
     @Test fun dpad() {
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -64,13 +78,15 @@ class TelevisionTest {
                 if(d.hasObject(By.text("Озвучить").focused(true)))d.pressDPadRight()
                 d.pressDPadCenter()
                 shot("reader")
-                check(d.wait(Until.hasObject(By.textContains("У старого маяка")),7000))
+                expectText("У старого маяка")
                 d.pressDPadRight()
-                check(d.wait(Until.hasObject(By.textContains("Прибой коснулся")),7000))
+                shot("next")
+                scenario.onActivity { check(AppState.currentBook?.chapterIndexAt(AppState.currentBook!!.positionSec)==1) { "TV did not advance to the second chapter" } }
+                expectText("Прибой коснулся")
                 d.pressDPadLeft()
-                check(d.wait(Until.hasObject(By.textContains("У старого маяка")),7000))
+                expectText("У старого маяка")
                 d.pressDPadCenter()
-                check(d.wait(Until.hasObject(By.textContains("Пауза")),12000))
+                expectText("Пауза")
                 d.pressBack()
                 check(d.wait(Until.hasObject(By.text("Все разделы")),6000))
                 scenario.onActivity { PlaybackManager.pause(); PlaybackManager.invalidate(book.id) }
