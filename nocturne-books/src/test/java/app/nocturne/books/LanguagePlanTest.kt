@@ -74,6 +74,26 @@ class LanguagePlanTest {
         assertEquals("один процент, два процента, одиннадцать процентов",SpokenRussian.clean("1%, 2%, 11%"))
         assertEquals("двадцать один километр",SpokenRussian.clean("21 км"))
     }
+    @Test fun englishBoundariesFollowSourceNotDecoderHiss() {
+        val rate=22050
+        val source=FloatArray(rate*2)
+        for(i in 9000..30600)if(i !in 14500..19400)source[i]=.15f
+        for(i in 7200..8650)source[i]=.002f
+        for(i in 30900..32600)source[i]=.0015f
+        val noisy=FloatArray(ceilHops(source.size)) { source.getOrElse(it){0f}+.003f }
+        val trimmed=NarratorPacing.englishEdges(source,noisy,rate)
+        assertTrue(trimmed.size in 27000..34800)
+        assertEquals(0f,trimmed.first(),.000001f)
+        assertEquals(0f,trimmed.last(),.000001f)
+        val offset=9000-trimmed.indexOfFirst { it>.10f }
+        assertArrayEquals(noisy.copyOfRange(7200,32601),
+            trimmed.copyOfRange(7200-offset,32601-offset),0f)
+        val short=FloatArray(2400){.01f}
+        assertSame(short,NarratorPacing.englishEdges(short,short,rate))
+        assertTrue(NarratorPacing.englishEdges(FloatArray(rate),noisy,rate).isNotEmpty())
+    }
+    private fun ceilHops(size:Int)=((size+255)/256)*256
+
     @Test fun keepQuietConsonantsAndHeadroom() {
         val x=FloatArray(24000) { if(it in 6000..13000) .06f else 0f }
         x[13800]=.001f

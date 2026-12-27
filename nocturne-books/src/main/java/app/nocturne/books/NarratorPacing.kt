@@ -16,6 +16,61 @@ internal object NarratorPacing {
         return if(start==0 && end==pcm.size)pcm else pcm.copyOfRange(start,end)
     }
 
+    /** Supertonic pads English phrases with about 400 ms. OpenVoice colours this
+     * padding too. Locate the onset in the unconverted signal, where there is no
+     * converter hiss. Preserve weak consonants on both sides of the voiced core.
+     * Never gate a gap inside a sentence or touch an explicit break. */
+    fun englishEdges(source:FloatArray, converted:FloatArray, rate:Int):FloatArray {
+        val hop=rate/100
+        if(hop<1 || source.size<rate/3 || converted.size<source.size ||
+            converted.size-source.size>512)return edges(converted,rate)
+        val power=FloatArray(source.size/hop)
+        var peak=0f
+        for(i in power.indices) {
+            var sum=0f
+            for(j in i*hop until (i+1)*hop)sum+=source[j]*source[j]
+            power[i]=sum/hop
+            peak=max(peak,power[i])
+        }
+        if(peak<.0001f || !peak.isFinite())return edges(converted,rate)
+        // Find a voiced frame above -30 dB relative to the loudest frame, then
+        // extend to include neighbouring frication down to -46 dB.
+        val loud=peak*.001f
+        val soft=peak*.000025f
+        val first=power.indexOfFirst { it>=loud }
+        val last=power.indexOfLast { it>=loud }
+        if(first<0 || last-first<4)return edges(converted,rate)
+        var left=first
+        var right=last
+        for(i in first-1 downTo max(0,first-25)) {
+            if(left-i>6)break
+            if(power[i]>=soft)left=i
+        }
+        for(i in last+1..min(power.lastIndex,last+25)) {
+            if(i-right>6)break
+            if(power[i]>=soft)right=i
+        }
+        // A clean edge already cut correctly in the output should not gain
+        // another 140 ms of silence. Keep whichever edge has less padding.
+        val gate=(converted.maxOfOrNull { abs(it) } ?: 0f).times(.004f).coerceIn(.00065f,.0022f)
+        val directStart=converted.indexOfFirst { abs(it)>gate }
+        val directEnd=converted.indexOfLast { abs(it)>gate }
+        if(directStart<0)return converted
+        val begin=maxOf(0,min(first-14,left-7)*hop,directStart-rate*65/1000)
+        val end=minOf(converted.size,max(last+19,right+12)*hop,directEnd+1+rate*115/1000)
+        if(end<=begin)return edges(converted,rate)
+        val out=converted.copyOfRange(begin,end)
+        // Fade only confirmed outer padding, outside the protective margins.
+        val fade=min(6*hop,out.size/2)
+        for(i in 0 until fade) {
+            val f=i.toFloat()/fade
+            val g=f*f*(3f-2f*f)
+            if(begin>0)out[i]*=g
+            if(end<converted.size)out[out.lastIndex-i]*=g
+        }
+        return out
+    }
+
     // Compare only voiced frames, so pauses do not trigger gain pumping.
     // Use one gain per language run and leave enough headroom for transients.
     fun matchLevel(x:FloatArray):FloatArray {

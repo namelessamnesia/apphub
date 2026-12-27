@@ -130,7 +130,11 @@ object Speech {
                 if(pack!=null) renderer.colour(pack,index,pcm,piece.english)
                 else renderer.diction(pcm,source,sid)
             }
-            val trimmed=if(needsEnglish || piece.expressive) NarratorPacing.edges(result,hz) else result
+            val trimmed=when {
+                piece.english && pack!=null && expressive -> NarratorPacing.englishEdges(pcm,result,hz)
+                needsEnglish || piece.expressive -> NarratorPacing.edges(result,hz)
+                else -> result
+            }
             if(mixed) NarratorPacing.matchLevel(trimmed) else trimmed
         }
         if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()

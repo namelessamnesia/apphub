@@ -29,6 +29,7 @@ class LanguageTest {
                 val houses=resolver.mark("на улице стояли высокие дома.",emptySet())
                 File(dir,"context.txt").writeText(listOf(mark,home,houses).joinToString("\n"))
                 check("з+амок" in mark) { mark }
+                check("д+ома" in home && "дом+а" in houses) { "$home / $houses" }
                 check(resolver.mark("наш замок.",setOf("замок"))=="наш замок.")
             } finally { resolver.release() }
             val dialogue="Ты слышишь шум моря? Я думала, мы уже дома. Вдалеке показались первые дома."
@@ -53,6 +54,8 @@ class LanguageTest {
                 }
                 println("Bilingual $id, $hz Hz, ${frames*1000L/hz} ms")
             }
+            val quiet="She closed the book. The last words were almost a whisper."
+            File(dir,"soft-16.wav").writeBytes(Speech.render(ctx,16,quiet,true,true))
             val probe="Я открыл книгу и вдруг услышал знакомый голос. В конце долгого путешествия мы вернулись домой."
             for(id in listOf(0,6,15,16,17)) {
                 val out=Speech.render(ctx,id,probe,true)

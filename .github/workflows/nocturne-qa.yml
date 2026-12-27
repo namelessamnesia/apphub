@@ -12,7 +12,7 @@ concurrency:
 jobs:
   device:
     runs-on: ubuntu-latest
-    timeout-minutes: 32
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,7 +63,25 @@ jobs:
           heap-size: 512M
           cores: 2
           disable-animations: true
-          script: bash nocturne-qa/check.sh
+          script: bash nocturne-qa/check.sh language
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Nocturne-language
+          path: language/
+          if-no-files-found: ignore
+          retention-days: 5
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          cores: 2
+          disable-animations: true
+          script: bash nocturne-qa/check.sh playback
       - uses: actions/upload-artifact@v4
         if: always()
         with:
