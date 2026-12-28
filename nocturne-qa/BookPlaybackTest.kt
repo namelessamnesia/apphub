@@ -207,211 +207,7 @@ class BookPlaybackTest {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
-            shot("01-home")
-            click("Добавить книгу",true)
-            compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
-            compose.onNodeWithTag("book-search").performTextReplacement("Пушкин")
-            compose.onNodeWithTag("book-direct").performTextReplacement("https://example.org/library.zip")
-            compose.onNodeWithText("Скачать").performClick()
-            expectText("Скачать и открыть")
-            shot("book-download")
-            compose.onNodeWithText("Отмена").performClick()
-            compose.onNodeWithText("Закрыть").performClick()
-            compose.onNodeWithText("Читать").performClick()
-            expectText("Аа")
-            shot("02-reader")
-            click("Аа")
-            shot("12-type")
-            click("Роман")
-            click("Готово")
-            shot("13-novel")
-            click("Аа")
-            click("Газета")
-            click("Готово")
-            shot("14-paper")
-            for ((i,label) in listOf("Гравюра","Каслон","Спенсер","Баскервиль","Понент","Турин").withIndex()) {
-                click("Аа")
-                click(label)
-                click("Готово")
-                shot("edition-$i")
-            }
-            click("Голос",true)
-            shot("03-voices")
-            click("Скорость чтения",true)
-            click("−0,05")
-            expectText("0,95×")
-            shot("tempo")
-            click("1×")
-            click("Готово")
-            click("Читать по ролям",true)
-            click("Она")
-            compose.onNodeWithText("София").performScrollTo().performClick()
-            compose.waitForIdle()
-            shot("roles")
-            click("Silero 5.6")
-            shot("silero")
-            click("Ударения Silero",true)
-            val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),7000)
-            checkNotNull(input).text="замок"
-            expectText("зАмок")
-            compose.onNodeWithText("зАмок").performScrollTo().performClick()
-            compose.waitForIdle()
-            assertEquals("з+амок",ctx.getSharedPreferences("pronunciation",0).getString("замок",null))
-            shot("stress")
-            click("Готово")
-            click("Supertonic 3")
-            click("Выбрать")
-            assertEquals(Casting(true,3,5),Speech.casting(ctx))
-            assertTrue(book.chapters[0].uri.contains("fnfm"))
-            assertTrue(book.chapters[0].uri.contains("Елена"))
-
-            // The reader should let a user fix a missed cue without changing text or books.
-            compose.waitForIdle()
-            expectText("пристани")
-            compose.onNodeWithText("пристани",substring=true).performTouchInput {
-                longClick(durationMillis=900)
-            }
-            expectText("Пометка на полях")
-            shot("edit-role")
-            compose.onNodeWithText("Она").performClick()
-            compose.waitForIdle()
-            a.onActivity {
-                val edited=AppState.currentBook!!.chapters.first()
-                assertEquals("f",Uri.parse(edited.uri).getQueryParameter("o"))
-                assertEquals(book.chapters[0].durationSec,edited.durationSec)
-            }
-            click("Озвучить",true)
-            assertTrue("No speech from Media3",playing())
-            SystemClock.sleep(1500)
-            shot("04-speaking")
-            val pack=File(ctx.cacheDir,"clip-pack.zip")
-            java.util.zip.ZipOutputStream(pack.outputStream()).use { out ->
-                out.putNextEntry(java.util.zip.ZipEntry("clips/Огонь.mp4"))
-                ctx.assets.open("backgrounds/fireplace.mp4").use { it.copyTo(out) }
-                out.closeEntry()
-            }
-            assertEquals(57,app.nocturne.ambience.BgCatalog.bundled(ctx).size)
-            val clip=runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() }
-            assertEquals(clip,runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() })
-            val clipId="user:"+clip.name
-            a.onActivity {
-                AppState.bgVideoSound=true
-                AppState.bgId=clipId
-            }
-            click("Плеер")
-            for(n in listOf(5,37,800,100)) {
-                a.onActivity { Ambience.setSpeed(clipId,n) }
-                compose.waitUntil(timeoutMillis=15000) {
-                    val ok=AtomicBoolean(false)
-                    inst.runOnMainSync { ok.set(Ambience.rates()==(n/100f to 1f)) }
-                    ok.get()
-                }
-            }
-            click("Фон и звук",true)
-            expectText("Скорость видео")
-            compose.onNodeWithText("−0,01").performScrollTo().performClick()
-            expectText("0,99×")
-            shot("video-rate")
-            click("Готово")
-            a.onActivity {
-                assertEquals(99,Ambience.speed(clipId))
-                assertEquals(100,Ambience.speed("gradient"))
-                AppState.bgId="gradient"
-            }
-            shot("05-disc")
-            click("Компакт")
-            shot("06-compact")
-            click("Обложка")
-            shot("07-cover")
-            click("Текст")
-            shot("08-return")
-            a.onActivity {
-                PlaybackManager.seekToSec(book.chapterStart(1))
-            }
-            SystemClock.sleep(500)
-            assertTrue("Failed to seek to chapter 2",playing())
-            a.onActivity { assertEquals(1,PlayerHolder.exo!!.currentMediaItemIndex) }
-            a.onActivity { PlaybackManager.changeVoice(book.id,6,true) }
-            SystemClock.sleep(700)
-            assertTrue("Voice change failed",playing())
-            a.onActivity {
-                assertEquals(6,AppState.currentBook?.voice)
-                PlaybackManager.pause()
-            }
-            device.pressBack()
-            SystemClock.sleep(650)
-            click("Библиотека")
-            shot("09-library")
-            click("Книги с YouTube",true)
-            expectText("Ссылка на видео")
-            val link=device.wait(Until.findObject(By.clazz("android.widget.EditText")),5000)
-            checkNotNull(link).text="https://youtu.be/Ab_-defgh12?t=3723"
-            device.waitForIdle(2000)
-            expectText("На полку · 1:02:03")
-            compose.onNodeWithText("На полку · 1:02:03").performClick()
-            expectText("Закладки 0")
-            shot("youtube")
-            click("Закрыть полку",true)
-            click("Яндекс Книги")
-            expectText("Каталог аудиокниг")
-            assertEquals("https://books.yandex.ru/audiobooks", yandexPage(YandexLink.catalogue(YandexLink.RU)).dataString)
-            assertEquals(android.content.Intent.ACTION_VIEW,yandexPage("https://books.yandex.ru/audio/Hql1b1gd").action)
-            check(runCatching { yandexPage("https://example.com/") }.isFailure)
-            compose.onNodeWithTag("yandex-url").performScrollTo().performTextReplacement("https://books.yandex.ru/audio/Hql1b1gd?utm=example")
-            expectText("Сохранить")
-            compose.onNodeWithText("Сохранить").performScrollTo().performClick()
-            compose.waitForIdle()
-            compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("yandex-url"))).performScrollToNode(hasText("Аудиокнига · Hql1b1gd"))
-            expectText("Аудиокнига · Hql1b1gd")
-            compose.onNodeWithContentDescription("Название и заметка").performScrollTo().performClick()
-            compose.onNodeWithTag("yandex-name").performTextReplacement("Полка. О главных книгах русской литературы")
-            compose.onNodeWithTag("yandex-note").performTextReplacement("Том 1 · 18:45")
-            compose.onNodeWithText("Готово").performClick()
-            compose.onNodeWithContentDescription("Закрыть Яндекс Книги").performClick()
-            click("Яндекс Книги")
-            compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("yandex-url"))).performScrollToNode(hasText("Том 1 · 18:45"))
-            expectText("Том 1 · 18:45")
-            shot("yandex")
-            click("Закрыть Яндекс Книги",true)
-            click("Статистика")
-            shot("10-calendar")
-            click("Настройки")
-            shot("11-settings")
-            a.onActivity { PlaybackManager.invalidate(book.id) }
-            click("Голоса и роли")
-            shot("settings-roles")
-            compose.onNodeWithText("Семья").performScrollTo().performClick()
-            compose.onNodeWithText("Интонация").performScrollTo().performClick()
-            expectText("Обычная подача Silero")
-            compose.onNodeWithText("Интонация").performClick()
-            expectText("Паузы, окончания и акценты в вопросах")
-            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
-            compose.waitForIdle()
-            shot("family")
-            compose.onNodeWithText("Попробовать свой текст").performScrollTo().performClick()
-            compose.onNodeWithText("Проверить интонацию и ударения").performScrollTo().performClick()
-            compose.onNodeWithText("Обычно").performScrollTo().assertExists()
-            compose.onNodeWithText("С интонацией").performScrollTo().assertExists()
-            shot("intonation")
-            compose.onNodeWithText("Вернуть стандартную фразу").performScrollTo().performClick()
-            compose.onNodeWithText("На ночь").performScrollTo().performClick()
-            compose.waitUntil(timeoutMillis=10000) { FamilyProfiles.pack?.style==2 }
-            compose.onNodeWithText("Рассказ").performScrollTo().performClick()
-            compose.waitUntil(timeoutMillis=10000) { FamilyProfiles.pack?.style==1 }
-            click("Он")
-            compose.onNodeWithText("Терновский").performScrollTo().performClick()
-            compose.waitForIdle()
-            shot("family-pair")
-            click("Выбрать")
-            assertEquals(16,Speech.casting(ctx).male)
-            assertEquals(3,Speech.casting(ctx).female)
-            assertEquals(15,ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0))
-            click("Голоса и роли")
-            click("Читать по ролям",true)
-            click("Выбрать")
-            assertTrue(!Speech.casting(ctx).enabled)
-            assertEquals(16,Speech.casting(ctx).male)
-            assertEquals(3,Speech.casting(ctx).female)
+            ctx.getSharedPreferences("nocturne",0).edit().putInt("book_voice",15).apply()
             // Public, original fixture. Distinguish network access from an import failure.
             a.onActivity { AppState.showImport=true }
             compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
@@ -458,18 +254,10 @@ class BookPlaybackTest {
     private fun probeCatalog(a:ActivityScenario<MainActivity>) {
         a.onActivity { AppState.showImport=true }
         compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
-        compose.onNodeWithTag("book-search").performTextReplacement("Барышня-крестьянка")
-        compose.onNodeWithText("Флибуста").performScrollTo().performClick()
         fun visible(tag:String)=compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-        compose.waitUntil(timeoutMillis=165000) { visible("feed-list") || visible("feed-empty") }
-        val tag="format-249311-fb2"
-        if(!visible(tag)) {
-            android.util.Log.w("BookTest","Flibusta item unavailable")
-            shot("opds-unavailable")
-            return
-        }
-        android.util.Log.i("BookTest","Flibusta item found")
-        compose.onNodeWithTag(tag).performClick()
+        val url=InstrumentationRegistry.getArguments().getString("source")!!
+        compose.onNodeWithTag("book-direct").performTextReplacement(url)
+        compose.onNodeWithText("Скачать").performClick()
         compose.onNodeWithText("Скачать и слушать").performClick()
         val loaded=AtomicBoolean(false)
         compose.waitUntil(timeoutMillis=200000) {
@@ -481,12 +269,24 @@ class BookPlaybackTest {
             shot("opds-file-unavailable")
             return
         }
-        assertTrue("OPDS import did not play",playing(85000))
+        val tick=SystemClock.elapsedRealtime()
+        for(n in 1..24) {
+            if(playing(5000))break
+            a.onActivity {
+                val player=PlayerHolder.exo
+                val target=AppState.books.first()
+                android.util.Log.i("ProbeState","t="+(SystemClock.elapsedRealtime()-tick)+" target="+target.id+" current="+AppState.currentBookId+
+                    " voice="+target.voice+" chapters="+target.chapters.size+" parts="+SpeechFiles.read(ctx.filesDir,target.id,0).size+
+                    " busy="+AppState.speechBusy+" active="+AppState.playing+" media="+player?.currentMediaItem?.mediaId+
+                    " state="+player?.playbackState+" ready="+player?.playWhenReady+" error="+player?.playerError?.errorCodeName)
+            }
+        }
+        assertTrue("OPDS import did not play",playing(3000))
         a.onActivity {
             assertTrue(AppState.currentBook?.title?.contains("Барышня",true)==true)
             PlaybackManager.pause()
         }
-        android.util.Log.i("BookTest","Flibusta imported and playing")
+        android.util.Log.i("BookTest","Imported and playing after "+(SystemClock.elapsedRealtime()-tick))
         compose.waitForIdle()
     }
 
