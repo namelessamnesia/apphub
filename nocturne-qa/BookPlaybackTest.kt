@@ -490,6 +490,40 @@ class BookPlaybackTest {
         compose.waitForIdle()
     }
 
+    @Test fun secondBookPlayback() {
+        val first=loadFixture()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            ctx.getSharedPreferences("nocturne",0).edit().putInt("book_voice",15).apply()
+            a.onActivity { PlaybackManager.open(first.id,0) }
+            check(playing(85000))
+            a.onActivity { PlaybackManager.pause();AppState.showImport=true }
+            compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
+            val live=InstrumentationRegistry.getArguments().getString("source")=="live"
+            val url=if(live)"https://flibusta.is/b/249311/fb2/opds" else "https://example.org/replay.fb2"
+            compose.onNodeWithTag("book-direct").performTextReplacement(url)
+            compose.onNodeWithText("Скачать").performClick()
+            compose.onNodeWithText("Скачать и слушать").performClick()
+            val until=SystemClock.elapsedRealtime()+if(live)210000 else 95000
+            var loaded=false
+            var playingTarget=false
+            while(SystemClock.elapsedRealtime()<until && !playingTarget) {
+                a.onActivity {
+                    val target=AppState.books.first()
+                    loaded=target.title.contains("Барышня",true)
+                    val player=PlayerHolder.exo
+                    playingTarget=loaded && AppState.currentBookId==target.id && player?.isPlaying==true &&
+                        player.currentMediaItem?.mediaId?.substringBefore(':')==target.id.toString()
+                    android.util.Log.i("BookTest","Second live=$live loaded=$loaded target=$playingTarget active="+AppState.playing+" busy="+AppState.speechBusy+" same="+(AppState.currentBookId==target.id)+" err="+player?.playerError?.errorCodeName)
+                }
+                if(!playingTarget)SystemClock.sleep(2000)
+            }
+            if(!loaded && live)android.util.Log.w("BookTest","Live file unavailable")
+            else check(playingTarget) { "Second book did not play" }
+            a.onActivity { PlaybackManager.pause() }
+        }
+    }
+
     @Test fun rolePlayback() {
         loadFixture()
         FamilyProfiles.load(ctx)
@@ -529,6 +563,15 @@ class BookPlaybackTest {
             val local=pack.copy(room=true,style=2)
             val expanded=FamilyPack.parse(extra.encode()).extendFrom(local)
             check(expanded.names.size==5 && expanded.room && expanded.style==2)
+            FamilyProfiles.install(ctx,expanded)
+            FamilyProfiles.load(ctx)
+            check(FamilyProfiles.pack?.names==expanded.names)
+            for(id in 15..19) {
+                check(Voices.get(id).id==id)
+                val wav=Speech.render(ctx,id,"Тихо гаснет свет.",true,true)
+                check(wav.size>22050)
+            }
+            android.util.Log.i("BookTest","Five slots installed, reloaded and rendered")
             ActivityScenario.launch(MainActivity::class.java).use { a ->
                 expectText("Читать")
                 val blendKey="voice.blend.1"
@@ -575,6 +618,7 @@ class BookPlaybackTest {
                 android.util.Log.i("BookTest","Role change and seek passed")
             }
         } finally {
+            FamilyProfiles.remove(ctx)
             cast(previous.enabled,previous.female,previous.male)
             ChapterReserve.clear()
         }

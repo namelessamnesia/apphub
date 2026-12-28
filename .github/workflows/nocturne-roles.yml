@@ -1,7 +1,7 @@
 name: Nocturne • Role playback test
 on:
   push:
-    branches: [nocturne-books, research/role-playback]
+    branches: [nocturne-books, research/catalog-five]
     paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-roles.yml']
   workflow_dispatch:
 permissions:
@@ -47,6 +47,16 @@ jobs:
           NOCTURNE_QA_FAMILY=1 bash nocturne-books/prepare.sh
           mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
           cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          python3 - <<'PY'
+          from pathlib import Path
+          path=next(Path("nocturne/app/src/main").rglob("BookCatalog.kt"))
+          marker="val file=BookDownload.fetch"
+          data=path.read_text()
+          assert data.count(marker)==1
+          path.write_text(data.replace(marker,'val file=if(r.link=="https://example.org/replay.fb2") java.io.File(dir,"replay.fb2").apply { writeBytes(ctx.assets.open("replay.fb2").use { it.readBytes() }) } else BookDownload.fetch'))
+          PY
+          mkdir -p nocturne/app/src/main/assets
+          cp nocturne-qa/replay.fb2 nocturne/app/src/main/assets/
           cd nocturne
           gradle --no-daemon --console=plain -PbookEmulator assembleDebug assembleDebugAndroidTest
       - name: Allow runner to use hardware acceleration

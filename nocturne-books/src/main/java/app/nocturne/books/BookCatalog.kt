@@ -28,17 +28,6 @@ private data class Request(val link:String,val agent:String?=null)
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var playDownloaded by remember { mutableStateOf(false) }
-    var pendingBook by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(pendingBook) {
-        val id=pendingBook ?: return@LaunchedEffect
-        lifecycle.withResumed {
-            added(id)
-            if(playDownloaded)app.nocturne.playback.PlaybackManager.open(id,0)
-            playDownloaded=false
-            pendingBook=null
-        }
-    }
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var site by remember { mutableStateOf("") }
@@ -58,7 +47,6 @@ private data class Request(val link:String,val agent:String?=null)
     }
     fun close() { open=false;site="";request=null;error="";link="" }
     fun start(r:Request,listen:Boolean=false) {
-        playDownloaded=listen
         val cookie=if(r.agent!=null && Uri.parse(r.link).host?.let { it==site || it.endsWith(".$site") }==true)
             CookieManager.getInstance().getCookie(r.link) else null
         request=null
@@ -77,14 +65,20 @@ private data class Request(val link:String,val agent:String?=null)
                 val book=BookImport.load(ctx,Uri.fromFile(file),voice,picker::choose)
                 if(AppState.demoData)AppState.setDemo(false)
                 AppState.books.add(0,book)
-                if(!AppState.playing && !AppState.speechBusy)app.nocturne.playback.PlaybackManager.reading(book.id)
                 AppState.persistAll()
-                close()
-                pendingBook=book.id
+                // Capture this request's intent. Opening a playable item already replaces
+                // the previous queue. Don't clear it first via the read-only transition.
+                lifecycle.withResumed {
+                    if(listen)app.nocturne.playback.PlaybackManager.open(book.id,0)
+                    else if(!AppState.playing && !AppState.speechBusy)
+                        app.nocturne.playback.PlaybackManager.reading(book.id)
+                    close()
+                    added(book.id)
+                }
             } catch(e:CancellationException) { throw e }
             catch(_:java.net.SocketTimeoutException) { error="Сайт долго не отвечает. Повторите загрузку." }
             catch(e:ReadProblem) { error=e.message.orEmpty() }
-            catch(_:Exception) { error="Загрузка не удалась. Проверьте подключение, адрес и формат книги." }
+            catch(e:Exception) { android.util.Log.w("CatalogImport",e.javaClass.simpleName); error="Загрузка не удалась. Проверьте подключение, адрес и формат книги." }
             finally {
                 withContext(NonCancellable+Dispatchers.IO) { dir.deleteRecursively() }
                 job=null
