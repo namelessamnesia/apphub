@@ -6,6 +6,7 @@ test "$(git hash-object nocturne.zip)" = 37f15dc7f51c44b450a8cf1ef2e3ac87c6ebb5c
 unzip -q nocturne.zip
 if [ -f nocturne-books/integration.patch ]; then
   (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/integration.patch)
+  (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/playback.patch)
   cp -R nocturne-books/src/. nocturne/app/src/
 fi
 bash nocturne-books/voices.sh nocturne

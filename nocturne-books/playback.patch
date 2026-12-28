@@ -1,0 +1,70 @@
+--- a/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
+@@ -46,6 +46,7 @@
+ 
+     fun init(c: Context) {
+         ctx = c.applicationContext
++        SpeechTempo.init(ctx)
+         withController { }
+     }
+ 
+@@ -243,7 +244,7 @@
+                 val within = pos - book.chapterStart(idx)
+                 val start = if (book.isText) SpeechPosition.seek(null, book.chapters[idx].uri, idx, within) else within * 1000L
+                 mc.setMediaItems(items, idx, start)
+-                mc.playbackParameters = PlaybackParameters(book.speed, 1f)
++                mc.playbackParameters = PlaybackParameters(if(book.isText) SpeechTempo.value(book) else book.speed, 1f)
+                 mc.prepare()
+                 loadedBookId = bookId
+                 lastIdx = -1
+@@ -338,6 +339,11 @@
+         if (b.positionSec - start > 5 || i == 0) seekToSec(start) else seekToSec(b.chapterStart(i - 1))
+     }
+ 
++    fun applySpeechTempo() {
++        val b=loadedBookId?.let { AppState.book(it) } ?: return
++        if(b.isText)controller?.takeIf { it.isConnected }?.playbackParameters=PlaybackParameters(SpeechTempo.value(b),1f)
++    }
++
+     fun setSpeed(speed: Float) {
+         val b = AppState.currentBook ?: return
+         AppState.update(b.copy(speed = speed))
+--- a/app/src/main/java/app/nocturne/playback/PlaybackService.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackService.kt
+@@ -24,6 +24,7 @@
+             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+         val player = ExoPlayer.Builder(this, renderers)
+             .setMediaSourceFactory(app.nocturne.books.BookSources(this))
++            .setLoadControl(app.nocturne.books.SpeechLoadControl())
+             .setAudioAttributes(
+                 AudioAttributes.Builder()
+                     .setUsage(C.USAGE_MEDIA)
+--- a/app/src/main/java/app/nocturne/ui/player/PlayerScreen.kt
++++ b/app/src/main/java/app/nocturne/ui/player/PlayerScreen.kt
+@@ -103,7 +103,7 @@
+                 VoiceButton(book)
+                 TextButton(onClick={onRead(book.id)}){Text("К тексту")}
+             }
+-            if(AppState.speechBusy) Text("Готовлю голос…",style=MaterialTheme.typography.labelMedium)
++            if(AppState.speechBusy) TextButton(onClick={dialog=1}) { Text("Подготовка речи…  •  Подготовить главу") }
+         }
+         Spacer(Modifier.height(6.dp))
+         Text(
+@@ -175,7 +175,7 @@
+         Spacer(Modifier.height(22.dp))
+ 
+         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+-            Action(Icons.Outlined.Speed, "${book.speed}x") { dialog = 1 }
++            Action(Icons.Outlined.Speed, if(book.isText) SpeechTempo.label(SpeechTempo.value(book)) else "${book.speed}x") { dialog = 1 }
+             Action(Icons.Outlined.Bedtime, AppState.sleepText ?: "Таймер") { dialog = 2 }
+             Action(Icons.Outlined.BookmarkBorder, "Закладка") { dialog = 4 }
+             Action(Icons.Outlined.Bookmarks, "Список") { dialog = 5 }
+@@ -187,7 +187,7 @@
+     }
+ 
+     when (dialog) {
+-        1 -> SpeedDialog(book.speed, onDismiss = { dialog = 0 })
++        1 -> if(book.isText) TempoDialog(book,{dialog=0}) else SpeedDialog(book.speed, onDismiss = { dialog = 0 })
+         2 -> SleepDialog(onDismiss = { dialog = 0 })
+         3 -> ChaptersDialog(onDismiss = { dialog = 0 })
+         4 -> AddBookmarkDialog(book, onDismiss = { dialog = 0 })

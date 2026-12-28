@@ -356,6 +356,9 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
                         style=MaterialTheme.typography.labelMedium,color=t.fg,maxLines=1,overflow=TextOverflow.Ellipsis,
                         modifier=Modifier.weight(1f,fill=false).clickable {dialog=4})
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick={dialog=6},contentPadding=PaddingValues(horizontal=4.dp)) {
+                        Text(SpeechTempo.label(SpeechTempo.value(b)),color=t.accent,maxLines=1)
+                    }
                     TextButton(onClick={ if(!follow) follow=true else chrome=false }) {
                         Text(if(!follow) "К озвучке" else "Без панелей",color=t.accent)
                     }
@@ -436,5 +439,6 @@ fun ReaderScreen(onBack: () -> Unit, player: () -> Unit) {
         2,5 -> ReaderIndex(b,if(dialog==5)2 else 0,{dialog=0},{jump(it)})
         3 -> AddBookmarkDialog(b,{dialog=0})
         4 -> VoicePicker(b){dialog=0}
+        6 -> TempoDialog(b,{dialog=0})
     }
 }

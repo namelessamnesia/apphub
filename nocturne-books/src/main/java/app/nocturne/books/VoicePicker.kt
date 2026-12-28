@@ -114,7 +114,10 @@ private class Preview(private val ctx: Context) {
                 p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 p.setDataSource(tmp.absolutePath)
-                p.setOnPreparedListener { if (player==it) { busy=null; sound=voice; it.start() } }
+                p.setOnPreparedListener { if (player==it) { busy=null; sound=voice
+                    val rate=SpeechTempo.value(AppState.currentBook?.takeIf { b -> b.isText })
+                    if(rate!=1f)runCatching { it.playbackParams=android.media.PlaybackParams().setPitch(1f).setSpeed(rate) }
+                    it.start() } }
                 p.setOnCompletionListener { if(player===it)stop() }
                 p.setOnErrorListener { who,_,_ ->
                     if(player===who) {
@@ -234,6 +237,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
         text={
             Column {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    TempoButton(book){preview.stop()}
                     Text("По ролям",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
                     Switch(cast.enabled,{preview.stop();cast=cast.copy(enabled=it);role=0;model=Voices.group(chosen)},modifier=Modifier.semantics {contentDescription="Читать по ролям"})
                 }
