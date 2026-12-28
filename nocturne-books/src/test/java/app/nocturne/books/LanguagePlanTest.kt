@@ -36,6 +36,24 @@ class LanguagePlanTest {
         assertEquals(samples.size+11025,play(u.copy(breakMs=500)).size)
     }
 
+    @Test fun insertedLocationInQuestion() {
+        for(line in listOf("стоит ли там, у окна, ждать до утра?",
+            "стоит ли здесь, на вокзале, оставаться до утра?",
+            "стоит ли там, возле моста, искать ключи?")) {
+            assertEquals(line.replaceFirst("стоит","ст+оит"),ReadingContext.apply(line))
+            assertEquals(line,ReadingContext.apply(line,setOf("стоит")))
+        }
+        for(stop in listOf(".","!","?","…",";",":")) {
+            val line="стоит ли он рядом"+stop+" пора ждать."
+            assertEquals(line.replaceFirst("стоит","сто+ит"),ReadingContext.apply(line))
+        }
+        val ambiguous="стоит ли там, у окна, мать?"
+        assertEquals(ambiguous,ReadingContext.apply(ambiguous))
+        val later="стоит ли там, у окна, долго раздумывать?"
+        assertEquals(later,ReadingContext.apply(later))
+        assertEquals("сто+ит ли там, у окна, охранник?",ReadingContext.apply("стоит ли там, у окна, охранник?"))
+    }
+
     @Test fun priceOrPosition() {
         fun mark(raw:String)=ReadingContext.apply(RussianProsody.plan(raw).single().text)
         assertEquals("сто+ит ли у двери охранник?",mark("— Стоит ли у двери охранник?"))

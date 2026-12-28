@@ -71,6 +71,26 @@ class LanguageTest {
                 File(dir,"stock-$id-verb.wav").writeBytes(verb)
                 File(dir,"stock-$id-noun.wav").writeBytes(noun)
             }
+            // Inspect actual Silero inputs after dictionary, context and autostress.
+            val cases=listOf(
+                "Стоит ли там, у окна, ждать до утра?" to "ст+оит",
+                "Стоит ли здесь, на вокзале, оставаться до утра?" to "ст+оит",
+                "Стоит ли там, возле моста, искать ключи?" to "ст+оит",
+                "Стоит ли у двери охранник?" to "сто+ит",
+                "Стоит ли он рядом? Пора ждать." to "сто+ит",
+                "Стоит ли там завтра утром снова ждать?" to "ст+оит"
+            )
+            val evidence=File(dir,"context.txt")
+            for((line,expected) in cases) {
+                val labels=mutableListOf<String>()
+                val wav=Speech.render(ctx,11,line,true,true,onInput={ en,s ->
+                    check(!en)
+                    labels.add(s)
+                })
+                evidence.appendText("\n"+labels.joinToString(" | "))
+                check(wav.size>24000 && labels.first().startsWith("$expected ")) { labels }
+                if(line.endsWith("Пора ждать."))check(labels.size==2)
+            }
             // Same render entry as BookSources, preserving each period's join flag.
             val bridge="За два часа до рассвета мы с братом успели пройти по узкой тропинке мимо старой мельницы и вернуться к деревянному мосту через реку и остановиться у старого дуба."
             val periods=Phrases.divide(bridge).toList()
@@ -85,7 +105,16 @@ class LanguageTest {
                 "Он сказал: «Good morning!» — и тихо закрыл дверь.",
                 "Ты слышишь шум моря."
             ).forEachIndexed { i,text ->
-                val data=Speech.render(ctx,11,text,true,true)
+                val calls=mutableListOf<Pair<Boolean,String>>()
+                val data=Speech.render(ctx,11,text,true,true,onInput={ en,s -> calls.add(en to s) })
+                if(i==1) {
+                    val plan=RussianProsody.plan(text)
+                    evidence.appendText("\n"+calls.joinToString(" | ") { it.second })
+                    check(plan.count { it.english }==1)
+                    check(calls.map { it.first }==listOf(false,true,false)) { calls }
+                    check(calls[1].second==plan.single { it.english }.text)
+                    check(Regex("Good morning").findAll(calls[1].second).count()==1)
+                }
                 check(data.size>24000)
                 File(dir,"stock-context-$i.wav").writeBytes(data)
             }

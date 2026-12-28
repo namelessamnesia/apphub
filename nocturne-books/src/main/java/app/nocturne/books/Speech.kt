@@ -55,7 +55,9 @@ object Speech {
     @Synchronized fun render(c: Context, voice: Int, text: String,
                              diction:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("diction",true),
                              expressive:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("intonation",true),
-                             continues:Boolean=false): ByteArray {
+                             continues:Boolean=false,
+                             // Optional in-memory test probe, scoped to this one render.
+                             onInput:((english:Boolean,text:String)->Unit)?=null): ByteArray {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
@@ -63,7 +65,7 @@ object Speech {
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
         val key = sid to "$clear/$expressive/$continues/$revision/$familyVersion/$text"
-        cache.get(key)?.let { return it }
+        if(onInput==null)cache.get(key)?.let { return it }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
         val nativeRu=clear || sid in 10..22
         val plan=if(expressive && nativeRu) RussianProsody.plan(text,aliases,continues)
@@ -104,7 +106,7 @@ object Speech {
                 !piece.english && (pack!=null || speaker!=null) -> {
                     val ru=silero ?: Silero(c.applicationContext).also { silero=it }
                     val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
-                    val input=ru.generate(name,piece,delivery)
+                    val input=ru.generate(name,piece,delivery,onInput)
                     if(pack!=null || clear) ProfileAudio.resample(input) else input
                 }
                 !piece.english && piper -> model(sid).generate(piece.text.replace("+",""),sid=0,
@@ -118,10 +120,12 @@ object Speech {
                         Voices.isFemale(sid) -> sid%5
                         else -> 5+sid%5
                     }
-                    val audio=model(0).generateWithConfig(piece.text.replace("+",""),GenerationConfig(
+                    val input=piece.text.replace("+","")
+                    val audio=model(0).generateWithConfig(input,GenerationConfig(
                         sid=id,numSteps=if(piece.english && expressive) 8 else 6,
                         speed=if(!piece.english) delivery.rate else if(expressive) .93f else .95f,
                         extra=mapOf("lang" to if(piece.english) "en" else "ru")))
+                    if(piece.english)onInput?.invoke(true,input)
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }
             }
@@ -142,7 +146,7 @@ object Speech {
         if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
         val bytes=if((pack!=null || clear) && signal.any { kotlin.math.abs(it)>.0001f })
             ProfileAudio.normalize(signal,style==2,pack?.room==true) else wave(signal,hz)
-        cache.put(key, bytes)
+        if(onInput==null)cache.put(key, bytes)
         return bytes
     }
 

@@ -57,7 +57,7 @@ internal class Silero(private val ctx:Context) {
         return SpokenRussian.stressed(context.mark(fixed,locked),map)
     }
 
-    private fun samples(speaker:Int,piece:Utterance,voice:Delivery):FloatArray {
+    private fun samples(speaker:Int,piece:Utterance,voice:Delivery,onInput:((Boolean,String)->Unit)?):FloatArray {
         val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
         val s=stressed(piece.text).let { if(it.last().isLetter()) it + (if(piece.continues) "," else ".") else it }
         val controls=piece.controls(s,voice)
@@ -82,6 +82,7 @@ internal class Silero(private val ctx:Context) {
         val emphasis=if(controls.emphasis.any { it>0L })
             IValue.from(Tensor.fromBlob(controls.emphasis,shape)) else none
         val accentWord=focus?.let { IValue.from(Tensor.fromBlob(it,shape)) } ?: none
+        onInput?.invoke(false,s)
         val output=mod.forward(
             IValue.from(Tensor.fromBlob(ids,shape)),
             IValue.from(Tensor.fromBlob(longArrayOf(speaker.toLong()),longArrayOf(1L))),
@@ -89,10 +90,10 @@ internal class Silero(private val ctx:Context) {
             IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),accentWord,emphasis)
         return output.toTuple()[0].toTensor().dataAsFloatArray
     }
-    fun generate(speaker:String,piece:Utterance,voice:Delivery):FloatArray {
+    fun generate(speaker:String,piece:Utterance,voice:Delivery,onInput:((Boolean,String)->Unit)?=null):FloatArray {
         check(!piece.english)
         val id=data.getJSONObject("speakers").getInt(speaker)
-        val pcm=samples(id,piece,voice)
+        val pcm=samples(id,piece,voice,onInput)
         require(pcm.size in 1..90*24000 && pcm.all {it.isFinite()} && pcm.any {abs(it)>.0005f})
         return pcm
     }
