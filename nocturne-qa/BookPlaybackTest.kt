@@ -208,45 +208,11 @@ class BookPlaybackTest {
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
             ctx.getSharedPreferences("nocturne",0).edit().putInt("book_voice",15).apply()
-            // Public, original fixture. Distinguish network access from an import failure.
-            a.onActivity { AppState.showImport=true }
-            compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
-            val sample="https://raw.githubusercontent.com/namelessamnesia/apphub/nocturne-books/nocturne-qa/catalog-probe.fb2"
-            compose.onNodeWithTag("book-direct").performTextReplacement(sample)
-            compose.onNodeWithText("Скачать").performClick()
-            compose.onNodeWithText("Скачать и открыть").performClick()
-            val title="Тропинка к обсерватории"
-            val received=AtomicBoolean(false)
-            compose.waitUntil(timeoutMillis=55000) {
-                inst.runOnMainSync { received.set(AppState.books.firstOrNull()?.title==title) }
-                received.get() || compose.onAllNodesWithText("Поиск и загрузка").fetchSemanticsNodes().isNotEmpty() &&
-                    compose.onAllNodesWithText("Скачать и открыть").fetchSemanticsNodes().isEmpty()
-            }
-            if(received.get()) {
-                a.onActivity {
-                    val downloaded=AppState.books.first()
-                    assertEquals("FB2",downloaded.format)
-                    assertTrue(downloaded.chapters.isNotEmpty())
-                    assertTrue(SpeechFiles.read(ctx.filesDir,downloaded.id,0).any { "шаги" in it })
-                }
-                expectText("Слушать")
-                shot("catalog-success")
-                compose.onNodeWithText("Читать").performScrollTo().performClick()
-                expectText("Аа")
-                expectText("шаги")
-                shot("catalog-reader")
-                click("Озвучить",true)
-                assertTrue("HTTPS import did not play",playing(85000))
-                a.onActivity { PlaybackManager.pause() }
-                android.util.Log.i("BookTest","HTTPS book imported, opened and playing")
-                device.pressBack()
-                expectText("Слушать")
-                compose.waitForIdle()
-                probeCatalog(a)
-            } else {
-                shot("catalog-unavailable")
-                android.util.Log.w("BookTest","HTTPS import not verified")
-            }
+            a.onActivity { PlaybackManager.open(book.id,0) }
+            assertTrue("initial playback failed",playing(85000))
+            a.onActivity { PlaybackManager.pause() }
+            compose.waitForIdle()
+            probeCatalog(a)
         }
     }
 

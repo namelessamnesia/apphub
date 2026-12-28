@@ -46,6 +46,8 @@ jobs:
         run: |
           NOCTURNE_QA_FAMILY=1 bash nocturne-books/prepare.sh
           mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          mkdir -p nocturne/app/src/main/assets
+          cp nocturne-qa/replay.fb2 nocturne/app/src/main/assets/
           cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
           cd nocturne
           gradle --no-daemon --console=plain -PbookEmulator assembleDebug assembleDebugAndroidTest

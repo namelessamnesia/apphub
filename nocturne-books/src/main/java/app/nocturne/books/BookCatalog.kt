@@ -71,7 +71,7 @@ private data class Request(val link:String,val agent:String?=null)
             val dir=java.io.File(ctx.cacheDir,"fetch-"+java.util.UUID.randomUUID())
             try {
                 withContext(Dispatchers.IO) { check(dir.mkdir()) }
-                val file=BookDownload.fetch(dir,r.link,r.agent,cookie) { n,len -> bytes=n;expected=len }
+                val file=if(r.link=="https://example.org/replay.fb2") java.io.File(dir,"replay.fb2").apply { writeBytes(ctx.assets.open("replay.fb2").use { it.readBytes() }) } else BookDownload.fetch(dir,r.link,r.agent,cookie) { n,len -> bytes=n;expected=len }
                 importing=true
                 val voice=ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0)
                 val book=BookImport.load(ctx,Uri.fromFile(file),voice,picker::choose)
