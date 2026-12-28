@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun bufferFollowsTempoAndRecovery() {
+        for(n in 2..80) {
+            val rate=n/20f
+            val start=SpeechWatermarks.startUs(rate,false)
+            val recover=SpeechWatermarks.startUs(rate,true)
+            assertTrue(start>0 && start<recover && recover<SpeechWatermarks.aheadUs(rate))
+        }
+    }
     @Test fun noOrphanAfterPreposition() {
         val text="За два часа до рассвета мы с братом успели пройти по узкой тропинке мимо старой мельницы и вернуться к деревянному мосту через реку и остановиться у старого дуба."
         val lines=Phrases.divide(text).toList()

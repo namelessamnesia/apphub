@@ -57,7 +57,8 @@ object Speech {
                              expressive:Boolean=c.getSharedPreferences("nocturne",0).getBoolean("intonation",true),
                              continues:Boolean=false,
                              // Optional in-memory test probe, scoped to this one render.
-                             onInput:((english:Boolean,text:String)->Unit)?=null): ByteArray {
+                             onInput:((english:Boolean,text:String)->Unit)?=null,
+                             save:((Pair<Int,String>,ByteArray)->Unit)?=null): ByteArray {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
         val sid = Voices.get(voice).id
@@ -65,7 +66,10 @@ object Speech {
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
         val key = sid to "$clear/$expressive/$continues/$revision/$familyVersion/$text"
-        if(onInput==null)cache.get(key)?.let { return it }
+        if(onInput==null) {
+            val existing=ChapterReserve.read(key) ?: cache.get(key)
+            if(existing!=null) { save?.invoke(key,existing); return existing }
+        }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
         val nativeRu=clear || sid in 10..22
         val plan=if(expressive && nativeRu) RussianProsody.plan(text,aliases,continues)
@@ -146,7 +150,10 @@ object Speech {
         if(familyVersion!=0L && familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
         val bytes=if((pack!=null || clear) && signal.any { kotlin.math.abs(it)>.0001f })
             ProfileAudio.normalize(signal,style==2,pack?.room==true) else wave(signal,hz)
-        if(onInput==null)cache.put(key, bytes)
+        if(onInput==null) {
+            cache.put(key, bytes)
+            save?.invoke(key,bytes)
+        }
         return bytes
     }
 
@@ -172,9 +179,7 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                 val parts = uri.pathSegments
                 val book = requireNotNull(uri.host).toLong()
                 val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
-                val paragraph=uri.getQueryParameter("p")=="1"
-                Speech.render(app, parts[2].removeSuffix(".wav").toInt(), if(paragraph) line+"\u2029" else line,
-                    continues=uri.getQueryParameter("join")=="1")
+                SpokenChapter.render(app,uri,line)
             } catch (e: InterruptedIOException) { throw e }
             catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
             catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }
@@ -185,17 +190,10 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
         val uri = mediaItem.localConfiguration?.uri
         if (uri == null || uri.scheme != "nocturne") return audio.createMediaSource(mediaItem)
         val clock = ReadingClock.read(uri.toString())
-        val narrator = Voices.get(uri.getQueryParameter("v")?.toIntOrNull() ?: 0).id
-        val cast=Speech.casting(app)
-        val joins=uri.getQueryParameter("j").orEmpty()
-        val roles=uri.getQueryParameter("r").orEmpty()
-        val edits=uri.getQueryParameter("o").orEmpty()
-        val actors=uri.getQueryParameter("c").orEmpty()
+        val route=SpokenChapter(app,uri)
         val builder = ConcatenatingMediaSource2.Builder().setMediaItem(mediaItem)
         clock.lengths.forEachIndexed { part, sec ->
-            val voice=cast.voice(RoleEdits.resolve(RoleEdits.resolve(roles.getOrNull(part),actors.getOrNull(part)),edits.getOrNull(part)),narrator)
-            val tail=when(joins.getOrNull(part+1)) { '0' -> "?p=1"; '1' -> "?join=1"; else -> "" }
-            val segment = Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav$tail")
+            val segment=route.segment(part)
             builder.add(speech.createMediaSource(MediaItem.fromUri(segment)), sec * 1000L)
         }
         return builder.build()

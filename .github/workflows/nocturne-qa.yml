@@ -1,7 +1,7 @@
 name: Nocturne • Android reading test
 on:
   push:
-    branches: [nocturne-books]
+    branches: [nocturne-books, research/speech-buffer-rate]
     paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-qa.yml']
   workflow_dispatch:
 permissions:

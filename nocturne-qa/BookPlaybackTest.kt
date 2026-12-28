@@ -204,6 +204,12 @@ class BookPlaybackTest {
             }
             click("Голос",true)
             shot("03-voices")
+            click("Скорость чтения",true)
+            click("−0,05")
+            expectText("0,95×")
+            shot("tempo")
+            click("1×")
+            click("Готово")
             click("Читать по ролям",true)
             click("Она")
             compose.onNodeWithText("София").performScrollTo().performClick()
@@ -413,7 +419,48 @@ class BookPlaybackTest {
                 PlaybackManager.open(book.id,0)
             }
             continuous(book,240000)
-            a.onActivity { PlaybackManager.pause() }
+            a.onActivity { PlaybackManager.invalidate(book.id) }
+            // Long playback with a small known vocabulary. Rendering before playback
+            // separates queue/seek regressions from emulator CPU throughput.
+            val id=System.currentTimeMillis()
+            val phrases=List(64){ if(it%2==0) "Вечер медленно опускался на город. Над крышами светилась луна."
+                else "Зажглись фонари, и мы пошли домой вдоль тихого берега." }
+            val clock=ReadingClock(IntArray(phrases.size){5})
+            val fixture=book.copy(id=id,positionSec=0,voice=11,speed=1f,
+                chapters=listOf(Chapter("Запас",clock.duration,clock.uri(id,0))))
+            SpeechFiles.save(ctx.filesDir,id,Publication("Запас","",listOf(Section("Запас",phrases))))
+            runBlocking { ChapterReserve.prepare(ctx,fixture,0) { _,_-> } }
+            Speech.release()
+            a.onActivity {
+                AppState.books.add(fixture)
+                PlaybackManager.open(id,0)
+            }
+            assertTrue(playing(45000))
+            for(n in listOf(2,18,19,80,20)) {
+                a.onActivity { SpeechTempo.save(ctx,n); PlaybackManager.applySpeechTempo() }
+                compose.waitUntil(timeoutMillis=8000) {
+                    val ok=AtomicBoolean(false)
+                    inst.runOnMainSync { ok.set(PlayerHolder.exo!!.playbackParameters.speed==n/20f) }
+                    ok.get()
+                }
+            }
+            val stalls=java.util.concurrent.atomic.AtomicInteger()
+            val listener=object:androidx.media3.common.Player.Listener {
+                override fun onPlaybackStateChanged(playbackState:Int) {
+                    if(playbackState==androidx.media3.common.Player.STATE_BUFFERING)stalls.incrementAndGet()
+                }
+            }
+            a.onActivity { PlayerHolder.exo!!.addListener(listener) }
+            SystemClock.sleep(126000)
+            a.onActivity {
+                val player=PlayerHolder.exo!!
+                player.removeListener(listener)
+                android.util.Log.i("BookTest","Prepared 126s periods=${player.currentPeriodIndex} hits=${ChapterReserve.hits} stalls=${stalls.get()} speed=0.10/0.90/0.95/4.00/1.00")
+                assertTrue(player.isPlaying && player.currentPeriodIndex>10 && ChapterReserve.hits>10)
+                assertEquals(0,stalls.get())
+                PlaybackManager.pause()
+                ChapterReserve.clear()
+            }
         }
     }
 }
