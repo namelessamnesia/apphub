@@ -397,8 +397,16 @@ class BookPlaybackTest {
                     assertTrue(downloaded.chapters.isNotEmpty())
                     assertTrue(SpeechFiles.read(ctx.filesDir,downloaded.id,0).any { "шаги" in it })
                 }
-                android.util.Log.i("BookTest","HTTPS book imported")
+                expectText("Слушать")
                 shot("catalog-success")
+                compose.onNodeWithText("Читать").performScrollTo().performClick()
+                expectText("Аа")
+                expectText("шаги")
+                shot("catalog-reader")
+                android.util.Log.i("BookTest","HTTPS book imported and opened in reader")
+                device.pressBack()
+                expectText("Слушать")
+                compose.waitForIdle()
             } else {
                 shot("catalog-unavailable")
                 android.util.Log.w("BookTest","HTTPS import not verified")

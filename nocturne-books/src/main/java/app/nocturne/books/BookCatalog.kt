@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.nocturne.data.AppState
@@ -23,6 +25,15 @@ private data class Request(val link:String,val agent:String?=null)
 @Composable internal fun BookCatalog(picker:ArchivePicker,added:(Long)->Unit):()->Unit {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var pendingBook by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pendingBook) {
+        val id=pendingBook ?: return@LaunchedEffect
+        lifecycle.withResumed {
+            added(id)
+            pendingBook=null
+        }
+    }
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var site by remember { mutableStateOf("") }
@@ -54,7 +65,7 @@ private data class Request(val link:String,val agent:String?=null)
                 if(!AppState.playing && !AppState.speechBusy)app.nocturne.playback.PlaybackManager.reading(book.id)
                 AppState.persistAll()
                 close()
-                added(book.id)
+                pendingBook=book.id
             } catch(e:CancellationException) { throw e }
             catch(e:ReadProblem) { error=e.message.orEmpty() }
             catch(_:Exception) { error="Загрузка не удалась. Проверьте подключение, адрес и формат книги." }
