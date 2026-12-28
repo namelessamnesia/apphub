@@ -80,17 +80,18 @@ import kotlinx.coroutines.withContext
                 fun save(value:Delivery) {
                     if(current!=value)install(pack.copy(delivery=pack.delivery.toMutableList().apply { set(i,value) }))
                 }
-                if(i==1 && pack.names[i]=="Терновский" && pack.defaults[i]==0) {
+                val preset=RegisterTrial.forSlot(pack,i)
+                if(preset!=null) {
                     val prefs=c.getSharedPreferences("nocturne",0)
-                    var trial by remember { mutableStateOf(prefs.getBoolean("lowerNarrator",false)) }
-                    Text("Низкий регистр · проба для русской речи")
+                    var trial by remember(preset.key) { mutableStateOf(prefs.getBoolean(preset.key,false)) }
+                    Text("Другой регистр · проба для русской речи")
                     Switch(trial,{ enabled ->
                         stop()
-                        prefs.edit().putBoolean("lowerNarrator",enabled).apply()
+                        prefs.edit().putBoolean(preset.key,enabled).apply()
                         trial=enabled
                         changed()
                     },enabled=!importing)
-                    if(trial) Text("Высота 89 %, мелодика 67 %. Выключите пробу для возврата к своим значениям.")
+                    if(trial) Text("Высота ${(preset.pitch*100).roundToInt()} %, мелодика ${(preset.expression*100/.12f).roundToInt()} %. Выключите пробу для возврата к своим значениям.")
                 }
                 VoiceSlider("Темп",current.rate,.80f..1.15f,!importing) { save(current.copy(rate=it)) }
                 VoiceSlider("Высота",current.pitch,.85f..1.15f,!importing) { save(current.copy(pitch=it)) }

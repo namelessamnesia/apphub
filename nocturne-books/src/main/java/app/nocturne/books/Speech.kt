@@ -65,8 +65,10 @@ object Speech {
         val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
-        val trial=sid==16 && c.getSharedPreferences("nocturne",0).getBoolean("lowerNarrator",false)
-        val key = sid to "${if(trial) "low/" else ""}$clear/$expressive/$continues/$revision/$familyVersion/$text"
+        val trial=RegisterTrial.forSlot(FamilyProfiles.pack,sid-15)?.takeIf {
+            c.getSharedPreferences("nocturne",0).getBoolean(it.key,false)
+        }
+        val key = sid to "${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
             if(existing!=null) { save?.invoke(key,existing); return existing }
@@ -111,8 +113,7 @@ object Speech {
                 !piece.english && (pack!=null || speaker!=null) -> {
                     val ru=silero ?: Silero(c.applicationContext).also { silero=it }
                     val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
-                    val russian=if(trial && pack?.names?.getOrNull(index)=="Терновский" && name=="aidar")
-                        delivery.copy(pitch=.89f,expression=.08f) else delivery
+                    val russian=trial?.applyTo(delivery) ?: delivery
                     val input=ru.generate(name,piece,russian,onInput)
                     if(pack!=null || clear) ProfileAudio.resample(input) else input
                 }
