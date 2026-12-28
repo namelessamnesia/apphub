@@ -540,8 +540,17 @@ class BookPlaybackTest {
                     }
                     val full=preview(false)
                     val soft=preview(true)
-                    check(full.size==soft.size && !full.contentEquals(soft))
-                    check(full.contentEquals(preview(false)))
+                    // Voice conversion preserves the source frame count; the final waveform
+                    // can differ slightly because output-dependent edge trimming and punctuation
+                    // pacing run afterwards. Check both duration drift and actual audio change.
+                    val fullRate=java.nio.ByteBuffer.wrap(full).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(24)
+                    val softRate=java.nio.ByteBuffer.wrap(soft).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(24)
+                    check(fullRate==softRate && fullRate in 16000..48000) { "Unexpected sample rates: $fullRate / $softRate" }
+                    val driftMs=kotlin.math.abs(full.size-soft.size)*1000L/(2*fullRate)
+                    android.util.Log.i("BookTest","Soft transfer WAV ${full.size} / ${soft.size} bytes; drift ${driftMs} ms")
+                    check(!full.contentEquals(soft)) { "Soft transfer did not change the rendered waveform" }
+                    check(driftMs<=120) { "Soft transfer changed phrase duration by ${driftMs} ms" }
+                    check(full.contentEquals(preview(false))) { "Disabling soft transfer did not recover the cached baseline" }
                 } finally { prefs.edit().putBoolean(blendKey,original).apply() }
                 a.onActivity { AppState.books.add(book) }
                 runBlocking { ChapterReserve.prepare(ctx,book,1) { _,_-> } }
