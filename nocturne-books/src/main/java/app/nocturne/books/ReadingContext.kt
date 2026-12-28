@@ -8,6 +8,22 @@ internal object ReadingContext {
     private val location=setOf("возле","рядом","посреди","около","неподвижно","здесь","там","напротив","у")
     private val pronouns=setOf("он","она","оно","кто")
     private val infinitive=Regex("""[а-яё]+(?:ть|ти|чь)(?:ся|сь)?""")
+    // A comma can enclose a location inside the same question. Never carry
+    // the search into the next sentence or treat every -ть noun as a verb.
+    private val near=setOf("там","здесь","рядом")
+    private val placeVerbs=setOf("ждать","искать","сидеть","стоять","ночевать","оставаться","останавливаться")
+    private val parentheticalPlace=setOf("у","в","во","на","около","возле","за","под","перед","между")
+    private fun afterLocation(cue:String,tail:List<String>,original:String):String {
+        val close=tail.indexOfLast { it=="," }
+        if(cue in near && tail.firstOrNull()=="," &&
+            tail.getOrNull(1) in parentheticalPlace && close in 3..7 && tail.count { it=="," }==2) {
+            val verb=tail.getOrNull(close+1).orEmpty()
+            if(verb in placeVerbs)
+                return "ст+оит"
+        }
+        return if(tail.any { infinitive.matches(it) })original else "сто+ит"
+    }
+
     fun apply(text:String,overrides:Set<String> = emptySet()):String {
         val words=tokens.findAll(text).toList()
         var i=0
@@ -54,10 +70,10 @@ internal object ReadingContext {
                         val cue=following(at).orEmpty()
                         when {
                             cue in setOf("денег","дорого","дёшево") || infinitive.matches(cue) -> "ст+оит"
-                            cue in location && words.asSequence().drop(i+at+1)
+                            cue in location -> afterLocation(cue,words.asSequence().drop(i+at+1)
                                 .map { it.value.replace("+","") }
-                                .takeWhile { it.firstOrNull()?.isLetter()==true }
-                                .none { infinitive.matches(it) } -> "сто+ит"
+                                .takeWhile { it=="," || it.firstOrNull()?.isLetter()==true }
+                                .toList(),w)
                             else -> w
                         }
                     }

@@ -1,0 +1,14 @@
+candidate fbfe74b604105e790f2856149517095689ecbf1f72c406ecc76ba559576ae1f4 93501
+Speech spans at -37 dBFS with gaps >90 ms [(0.0166, 0.8121), (1.2397, 1.9992), (2.1889, 3.5442)]
+whole [(0.0, 2.0, 'Good morning.')]
+before [(0.0, 0.8, 'он сказал.')]
+middle [(0.0, 1.0, 'Good morning.')]
+after [(0.0, 2.0, 'И тихо закрыл дверь.')]
+merged 19c5f1d5f811beb6a674a19eac2c87a821f6f711ffe1f2b2372e69c254a533f8 95169
+Speech spans at -37 dBFS with gaps >90 ms [(0.0166, 0.8121), (1.243, 1.9918), (2.2584, 3.6138)]
+whole [(0.0, 2.0, 'Good morning.'), (2.0, 4.0, 'Good morning.')]
+before [(0.0, 0.8, 'он сказал.')]
+middle [(0.0, 1.0, 'Good morning.')]
+after [(0.0, 1.4, 'И тихо закрыл дверь.')]
+prefix exact matching samples 28190
+suffix exact matching samples 41860
