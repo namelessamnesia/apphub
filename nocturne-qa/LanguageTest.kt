@@ -25,7 +25,10 @@ class LanguageTest {
             val settings=ctx.getSharedPreferences("nocturne",0)
             for(slot in 0..2) {
             val preset=requireNotNull(RegisterTrial.forSlot(pack,slot))
+            val phraseKey=preset.key+".phrasing"
+            val prior=settings.getBoolean(phraseKey,false)
             val old=settings.getBoolean(preset.key,false)
+            settings.edit().putBoolean(phraseKey,false).apply()
             try {
                 val line="За окном медленно гаснет свет. Ты слышишь шорох у двери?"
                 fun sample(enabled:Boolean):ByteArray {
@@ -33,10 +36,22 @@ class LanguageTest {
                     return Speech.render(ctx,15+slot,line,true,true).also { check(it.size>44100) }
                 }
                 val normal=sample(false)
-                check(!normal.contentEquals(sample(true)))
+                val register=sample(true)
+                check(!normal.contentEquals(register))
+                settings.edit().putBoolean(phraseKey,true).apply()
+                check(!register.contentEquals(sample(true)))
+                settings.edit().putBoolean(phraseKey,false).apply()
+                val s="за окн+ом, г+аснет св+ет."
+                val c=Controls(FloatArray(s.length+2){1f},FloatArray(s.length+2){1f},LongArray(s.length+2))
+                PhraseTrial.shape(s,c,slot)
+                check(c.rate.any { it<1f } && c.rate.first()==1f && c.rate.last()==1f)
+                check(c.pitch.any { it>1f } && c.pitch.any { it<1f })
+                val silence=FloatArray(22050)
+                PhraseTrial.tail(FloatArray(22050){if(it%2==0).1f else -.1f},silence,slot)
+                check(silence.all { it==0f })
                 check(normal.contentEquals(sample(false)))
                 check(FamilyProfiles.pack===pack)
-            } finally { settings.edit().putBoolean(preset.key,old).apply() }
+            } finally { settings.edit().putBoolean(preset.key,old).putBoolean(phraseKey,prior).apply() }
             }
             val resolver=Homographs(ctx)
             try {

@@ -91,6 +91,16 @@ import kotlinx.coroutines.withContext
                         trial=enabled
                         changed()
                     },enabled=!importing)
+                    val phraseKey=preset.key+".phrasing"
+                    var phrasing by remember(phraseKey) { mutableStateOf(prefs.getBoolean(phraseKey,false)) }
+                    Text("Фразовая интонация и окончания")
+                    Switch(phrasing,{ enabled ->
+                        stop()
+                        prefs.edit().putBoolean(phraseKey,enabled).apply()
+                        phrasing=enabled
+                        changed()
+                    },enabled=!importing)
+                    Text("Работает при включённой интонации. Можно сочетать с другим регистром.",style=MaterialTheme.typography.bodySmall)
                     if(trial) Text("Высота ${(preset.pitch*100).roundToInt()} %, мелодика ${(preset.expression*100/.12f).roundToInt()} %. Выключите пробу для возврата к своим значениям.")
                 }
                 VoiceSlider("Темп",current.rate,.80f..1.15f,!importing) { save(current.copy(rate=it)) }

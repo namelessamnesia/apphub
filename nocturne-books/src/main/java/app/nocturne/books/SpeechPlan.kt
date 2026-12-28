@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Per-narrator parameters. All ratios operate in the model, before timbre conversion. */
 internal data class Delivery(
     val rate:Float=.95f, val pitch:Float=1f, val expression:Float=.04f,
-    val pause:Float=1f, val treble:Float=0f, val englishActor:Int=-1
+    val pause:Float=1f, val treble:Float=0f, val englishActor:Int=-1, val phraseSlot:Int=-1
 )
 
 internal data class Inflection(val rate:Float=1f, val pitch:Float=1f, val emphasis:Int=0)

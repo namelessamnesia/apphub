@@ -65,10 +65,13 @@ object Speech {
         val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
-        val trial=RegisterTrial.forSlot(FamilyProfiles.pack,sid-15)?.takeIf {
+        val preset=RegisterTrial.forSlot(FamilyProfiles.pack,sid-15)
+        val phrasing=expressive && preset!=null &&
+            c.getSharedPreferences("nocturne",0).getBoolean(preset.key+".phrasing",false)
+        val trial=preset?.takeIf {
             c.getSharedPreferences("nocturne",0).getBoolean(it.key,false)
         }
-        val key = sid to "${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
+        val key = sid to "${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
             if(existing!=null) { save?.invoke(key,existing); return existing }
@@ -113,7 +116,8 @@ object Speech {
                 !piece.english && (pack!=null || speaker!=null) -> {
                     val ru=silero ?: Silero(c.applicationContext).also { silero=it }
                     val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
-                    val russian=trial?.applyTo(delivery) ?: delivery
+                    val selected=trial?.applyTo(delivery) ?: delivery
+                    val russian=if(phrasing && piece.expressive)selected.copy(phraseSlot=index) else selected
                     val input=ru.generate(name,piece,russian,onInput)
                     if(pack!=null || clear) ProfileAudio.resample(input) else input
                 }
@@ -139,7 +143,7 @@ object Speech {
             }
             val result=if(pack==null && (!clear || piece.english)) pcm else {
                 val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
-                if(pack!=null) renderer.colour(pack,index,pcm,piece.english,piece.expressive)
+                if(pack!=null) renderer.colour(pack,index,pcm,piece.english,piece.expressive,phrasing)
                 else renderer.diction(pcm,source,sid).also {
                     if(piece.expressive && !piece.english) ProfileAudio.recoverConsonants(pcm,it)
                 }

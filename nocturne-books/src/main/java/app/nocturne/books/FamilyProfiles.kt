@@ -162,10 +162,11 @@ internal class FamilyRenderer(private val ctx: Context) {
         }
     }
     fun diction(pcm:FloatArray,source:Int,target:Int)=convert(pcm,factory[source],factory[target],Random(321))
-    fun colour(pack:FamilyPack,index:Int,pcm:FloatArray,english:Boolean,expressive:Boolean=false):FloatArray {
+    fun colour(pack:FamilyPack,index:Int,pcm:FloatArray,english:Boolean,expressive:Boolean=false,phrasing:Boolean=false):FloatArray {
         val source=if(english)reference(pcm) else pack.bases[pack.defaults[index]]
         val result=convert(pcm,source,pack.vectors[index],Random(321))
         if(expressive && !english) ProfileAudio.recoverConsonants(pcm,result)
+        if(phrasing && expressive && !english)PhraseTrial.tail(pcm,result,index)
         ProfileAudio.balance(result,pack.delivery[index].treble)
         return result
     }

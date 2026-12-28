@@ -76,6 +76,7 @@ internal class Silero(private val ctx:Context) {
             }
         }
         val shape=longArrayOf(1L,ids.size.toLong())
+        if(piece.expressive) PhraseTrial.shape(s,controls,voice.phraseSlot)
         val rate=IValue.from(Tensor.fromBlob(controls.rate,shape))
         val pitch=IValue.from(Tensor.fromBlob(controls.pitch,shape))
         val none=IValue.optionalNull()

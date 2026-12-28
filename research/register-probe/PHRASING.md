@@ -1,0 +1,9 @@
+# Optional phrasing on top of 6152c6b
+
+Use Настроить звучание → Фразовая интонация и окончания with expressive reading. Independent of the existing register switch. Defaults off. To reproduce desktop A/B turn on both in the app, compare against register alone. For desktop run the scripts in README.md then phrase_trial.py and phrase_summary.py, no recordings required. CPU desktop approximations differ from Android accents, segmentation, joins and RNG. No public speaker samples.
+
+Three clause envelopes use different bounded excursions and phrase-final lengthening around the last accent. No global rate multiplier. Per-speaker recovery scales existing noisy output only within the last 600 ms, never mixes the source. Upper bounds on extra gain 30%, 50%, 55%. No boost on silent output. Android checks Speech.render off/register/register+phrasing/off, silence and the direction of contours.
+
+All 27 desktop comparisons changed symbol durations, vs 0 previously. For five comparable utterances per voice, median P10–90 pitch span (semitones) before → after vs reference excerpts: 15 6.50 → 7.39 vs 9.53, 16 7.64 → 8.18 vs 11.49, 17 7.00 → 7.67 vs 8.12. Wider on 14/15 individual lines, narrower on the long line for 17. Overall length about 1–2% greater. Final т on three lines gained 0.26–1.51 dB relative to the same new signal with extra recovery disabled. Final к barely changed (0–0.21 dB). Remaining attenuation is unresolved. Manual stress and timing proxies do not verify pronunciation or vowel reduction. No listening test. Reference excerpts differ in text, 16 not a blind holdout.
+
+Separate local offline comparator piper-tts 1.3.0, rhasspy/piper-voices ru_RU-ruslan-medium 63221984 bytes ONNX, five same unmarked lines. Warm desktop generation 0.36–1.33 s for 1.76–7.63 s audio. Median pitch span 8.05 semitones. No proof of improvement or mobile speed. Separate license review needed before any redistribution. No change to the APK engine.
