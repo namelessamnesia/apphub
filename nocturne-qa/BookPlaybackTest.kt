@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.net.Uri
@@ -289,6 +290,7 @@ class BookPlaybackTest {
                 ctx.assets.open("backgrounds/fireplace.mp4").use { it.copyTo(out) }
                 out.closeEntry()
             }
+            assertEquals(57,app.nocturne.ambience.BgCatalog.bundled(ctx).size)
             val clip=runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() }
             assertEquals(clip,runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() })
             val clipId="user:"+clip.name
@@ -437,15 +439,55 @@ class BookPlaybackTest {
                 expectText("Аа")
                 expectText("шаги")
                 shot("catalog-reader")
-                android.util.Log.i("BookTest","HTTPS book imported and opened in reader")
+                click("Озвучить",true)
+                assertTrue("HTTPS import did not play",playing(85000))
+                a.onActivity { PlaybackManager.pause() }
+                android.util.Log.i("BookTest","HTTPS book imported, opened and playing")
                 device.pressBack()
                 expectText("Слушать")
                 compose.waitForIdle()
+                probeCatalog(a)
             } else {
                 shot("catalog-unavailable")
                 android.util.Log.w("BookTest","HTTPS import not verified")
             }
         }
+    }
+
+    // Live service status is separate from the deterministic tests.
+    private fun probeCatalog(a:ActivityScenario<MainActivity>) {
+        a.onActivity { AppState.showImport=true }
+        compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
+        compose.onNodeWithTag("book-search").performTextReplacement("Барышня-крестьянка")
+        compose.onNodeWithText("Флибуста").performScrollTo().performClick()
+        fun visible(tag:String)=compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(timeoutMillis=165000) { visible("feed-list") || visible("feed-empty") }
+        val tag="format-249311-fb2"
+        if(!visible(tag)) {
+            android.util.Log.w("BookTest","Flibusta item unavailable")
+            shot("opds-unavailable")
+            return
+        }
+        android.util.Log.i("BookTest","Flibusta item found")
+        compose.onNodeWithTag(tag).performClick()
+        compose.onNodeWithText("Скачать и слушать").performClick()
+        val loaded=AtomicBoolean(false)
+        compose.waitUntil(timeoutMillis=200000) {
+            inst.runOnMainSync { loaded.set(AppState.books.firstOrNull()?.title?.contains("Барышня",true)==true) }
+            loaded.get() || visible("feed-error")
+        }
+        if(!loaded.get()) {
+            android.util.Log.w("BookTest","Flibusta file unavailable")
+            shot("opds-file-unavailable")
+            return
+        }
+        assertTrue("OPDS import did not play",playing(85000))
+        a.onActivity {
+            assertTrue(AppState.currentBook?.title?.contains("Барышня",true)==true)
+            PlaybackManager.pause()
+        }
+        android.util.Log.i("BookTest","Flibusta imported and playing")
+        compose.waitForIdle()
     }
 
     @Test fun voicesAndChapters() {

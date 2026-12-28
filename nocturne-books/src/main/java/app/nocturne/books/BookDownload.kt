@@ -41,7 +41,7 @@ internal object BookDownload {
         if(type=="text/plain")return "txt"
         throw ReadProblem("Не удалось определить формат книги. Выберите FB2, EPUB, ZIP, PDF или TXT.")
     }
-    suspend fun fetch(dir:File,link:String,agent:String?,cookie:String?):File=withContext(Dispatchers.IO) {
+    suspend fun fetch(dir:File,link:String,agent:String?,cookie:String?,progress:(Long,Long)->Unit={_,_->}):File=withContext(Dispatchers.IO) {
         val origin=url(link)
         var target=origin
         repeat(6) {
@@ -49,11 +49,14 @@ internal object BookDownload {
                 !it.isSiteLocalAddress && !it.isLinkLocalAddress && !it.isMulticastAddress &&
                 !(it is Inet6Address && (it.address[0].toInt() and 254)==252) },"Нужна публичная ссылка.")
             val c=target.openConnection() as javax.net.ssl.HttpsURLConnection
+            val stop=launch(Dispatchers.IO,start=CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { runCatching { c.disconnect() } }
+            }
             try {
                 c.instanceFollowRedirects=false
                 c.useCaches=false
-                c.connectTimeout=15000
-                c.readTimeout=20000
+                c.connectTimeout=30000
+                c.readTimeout=150000
                 c.setRequestProperty("Accept-Encoding","identity")
                 if(agent!=null)c.setRequestProperty("User-Agent",agent)
                 if(cookie!=null && it==0)c.setRequestProperty("Cookie",cookie)
@@ -64,6 +67,7 @@ internal object BookDownload {
                     return@repeat
                 }
                 ensure(status==200,"Сайт ответил HTTP $status. Проверьте доступ или откройте каталог.")
+                progress(0L,c.contentLengthLong)
                 ensure(c.contentLengthLong<=limit,TOO_BIG)
                 c.inputStream.buffered().use { input ->
                     input.mark(4096)
@@ -96,13 +100,14 @@ internal object BookDownload {
                                 total+=n
                                 ensure(total<=limit,TOO_BIG)
                                 out.write(buf,0,n)
+                                if(total/131072!=(total-n)/131072L || total==n.toLong() || total==c.contentLengthLong)progress(total,c.contentLengthLong)
                             }
                         }
                         ensure(c.contentLengthLong<0 || total==c.contentLengthLong,"Загрузка прервалась.")
                         return@withContext file
                     } catch(e:Throwable) {file.delete();throw e}
                 }
-            } finally {c.disconnect()}
+            } finally {stop.cancel()}
         }
         throw ReadProblem("Слишком много перенаправлений.")
     }
