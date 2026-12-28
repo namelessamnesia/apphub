@@ -11,6 +11,7 @@ import kotlinx.coroutines.*
 
 internal class ArchivePicker {
     private var choices by mutableStateOf(emptyList<String>())
+    val visible get()=choices.isNotEmpty()
     private var result:CompletableDeferred<String>?=null
 
     suspend fun choose(names:List<String>):String=withContext(Dispatchers.Main) {

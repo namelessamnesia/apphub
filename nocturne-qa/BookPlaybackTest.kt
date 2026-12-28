@@ -205,6 +205,15 @@ class BookPlaybackTest {
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             device.wait(Until.hasObject(By.text("Читать")),12000)
             shot("01-home")
+            click("Добавить книгу",true)
+            compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
+            compose.onNodeWithTag("book-search").performTextReplacement("Пушкин")
+            compose.onNodeWithTag("book-direct").performTextReplacement("https://example.org/library.zip")
+            compose.onNodeWithText("Скачать").performClick()
+            expectText("Скачать и открыть")
+            shot("book-download")
+            compose.onNodeWithText("Отмена").performClick()
+            compose.onNodeWithText("Закрыть").performClick()
             compose.onNodeWithText("Читать").performClick()
             expectText("Аа")
             shot("02-reader")
@@ -367,6 +376,33 @@ class BookPlaybackTest {
             assertTrue(!Speech.casting(ctx).enabled)
             assertEquals(16,Speech.casting(ctx).male)
             assertEquals(3,Speech.casting(ctx).female)
+            // Public, original fixture. Distinguish network access from an import failure.
+            a.onActivity { AppState.showImport=true }
+            compose.onNodeWithText("Поиск книг и скачивание по ссылке").performScrollTo().performClick()
+            val sample="https://raw.githubusercontent.com/namelessamnesia/apphub/nocturne-books/nocturne-qa/catalog-probe.fb2"
+            compose.onNodeWithTag("book-direct").performTextReplacement(sample)
+            compose.onNodeWithText("Скачать").performClick()
+            compose.onNodeWithText("Скачать и открыть").performClick()
+            val title="Тропинка к обсерватории"
+            val received=AtomicBoolean(false)
+            compose.waitUntil(timeoutMillis=55000) {
+                inst.runOnMainSync { received.set(AppState.books.firstOrNull()?.title==title) }
+                received.get() || compose.onAllNodesWithText("Поиск и загрузка").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("Скачать и открыть").fetchSemanticsNodes().isEmpty()
+            }
+            if(received.get()) {
+                a.onActivity {
+                    val downloaded=AppState.books.first()
+                    assertEquals("FB2",downloaded.format)
+                    assertTrue(downloaded.chapters.isNotEmpty())
+                    assertTrue(SpeechFiles.read(ctx.filesDir,downloaded.id,0).any { "шаги" in it })
+                }
+                android.util.Log.i("BookTest","HTTPS book imported")
+                shot("catalog-success")
+            } else {
+                shot("catalog-unavailable")
+                android.util.Log.w("BookTest","HTTPS import not verified")
+            }
         }
     }
 

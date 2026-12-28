@@ -473,12 +473,13 @@
 +    }
  
      suspend fun doImport(block: suspend () -> ImportManager.Result?) {
-@@ -51,4 +62,29 @@
+@@ -51,4 +62,30 @@
      }
  
 +    var problem by remember { mutableStateOf<String?>(null) }
 +    val archivePicker=remember { app.nocturne.books.ArchivePicker() }
 +    archivePicker.Dialog()
++    val openCatalog=BookCatalog(archivePicker,imported)
 +    val textLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
 +        if(uri!=null) scope.launch {
 +            AppState.importBusy="Разбираю книгу и главы…"
@@ -503,7 +504,7 @@
 +    }
      val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
          if (uris.isNotEmpty()) scope.launch { doImport { ImportManager.importFiles(ctx, uris) } }
-@@ -91,23 +125,41 @@
+@@ -91,23 +126,42 @@
          AlertDialog(
              onDismissRequest = { AppState.showImport = false },
 -            title = { Text("Добавить аудиокнигу") },
@@ -522,6 +523,7 @@
 +                        }
 +                    }
 +                    Spacer(Modifier.height(2.dp))
++                    OutlinedButton(onClick=openCatalog,modifier=Modifier.fillMaxWidth()) { Text("Поиск книг и скачивание по ссылке") }
 +                    OutlinedButton(onClick={AppState.showImport=false;VideoShelf.show()},modifier=Modifier.fillMaxWidth()) {
 +                        Text("Книги с YouTube")
 +                    }
