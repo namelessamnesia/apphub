@@ -473,15 +473,17 @@
 +    }
  
      suspend fun doImport(block: suspend () -> ImportManager.Result?) {
-@@ -51,4 +62,27 @@
+@@ -51,4 +62,29 @@
      }
  
 +    var problem by remember { mutableStateOf<String?>(null) }
++    val archivePicker=remember { app.nocturne.books.ArchivePicker() }
++    archivePicker.Dialog()
 +    val textLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
 +        if(uri!=null) scope.launch {
 +            AppState.importBusy="Разбираю книгу и главы…"
 +            try {
-+                val book=BookImport.load(ctx,uri,ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0))
++                val book=BookImport.load(ctx,uri,ctx.getSharedPreferences("nocturne",0).getInt("book_voice",0),archivePicker::choose)
 +                if(AppState.demoData) AppState.setDemo(false)
 +                AppState.books.add(0,book)
 +                if(!AppState.playing && !AppState.speechBusy) app.nocturne.playback.PlaybackManager.reading(book.id)
@@ -516,7 +518,7 @@
 +                            Text("Электронная книга",style=MaterialTheme.typography.titleLarge)
 +                            Text("Читать или слушать голосом",style=MaterialTheme.typography.bodyMedium)
 +                            Spacer(Modifier.height(6.dp))
-+                            Text("FB2 · FB2.ZIP · EPUB · TXT · PDF и PDF.ZIP с текстом · DOCX · ODT · HTML · MD",style=MaterialTheme.typography.bodySmall)
++                            Text("FB2 · EPUB · TXT · PDF с текстом · DOCX · ODT · HTML · MD · ZIP с книгами",style=MaterialTheme.typography.bodySmall)
 +                        }
 +                    }
 +                    Spacer(Modifier.height(2.dp))

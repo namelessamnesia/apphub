@@ -23,15 +23,19 @@ object BookReader {
     private val link = Regex("""!?\[([^]]*)]\([^)]*\)""")
     private val encoding = Regex("""(?i)(?:encoding|charset)\s*=\s*["']?\s*([\w-]+)""")
 
-    internal fun singlePdf(zip: ZipFile): java.util.zip.ZipEntry? {
-        if (zip.getEntry("META-INF/container.xml") != null || zip.getEntry("word/document.xml") != null ||
-            zip.getEntry("content.xml") != null) return null
-        val books=zip.entries().asSequence().filter {
-            !it.isDirectory && !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._") &&
-                (it.name.endsWith(".fb2",true) || it.name.endsWith(".pdf",true))
-        }.take(2).toList()
-        ensure(books.size<=1,"В ZIP должна быть одна книга FB2 или PDF.")
-        return books.singleOrNull()?.takeIf { it.name.endsWith(".pdf",true) }
+    internal fun booksIn(zip:ZipFile):List<String> {
+        ensure(zip.size()<=12000,TOO_BIG)
+        if(zip.getEntry("META-INF/container.xml")!=null || zip.getEntry("word/document.xml")!=null ||
+            zip.getEntry("content.xml")!=null)return emptyList()
+        val types=setOf("txt","md","markdown","html","htm","xhtml","fb2","pdf","epub","docx","odt","fbz")
+        val books=zip.entries().asSequence().filter { !it.isDirectory }.map { it.name }.filter { name ->
+            name.length<=1024 && !name.startsWith('/') && name.split('/').none {
+                it==".." || it=="__MACOSX" || it.startsWith("._")
+            } && name.substringAfterLast('.', "").lowercase() in types
+        }.sorted().toList()
+        ensure(books.isNotEmpty(),"В ZIP нет поддерживаемых электронных книг.")
+        ensure(books.distinct().size==books.size,"В ZIP совпадают пути книг.")
+        return books
     }
 
     fun read(file: File, filename: String): Publication {

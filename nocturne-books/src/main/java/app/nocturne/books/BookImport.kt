@@ -45,27 +45,33 @@ object BookImport {
         }
     }
 
-    private fun zippedPdf(ctx: Context, file: File): Publication? = ZipFile(file).use { zip ->
-        ensure(zip.size() <= 12000, TOO_BIG)
-        val entry = BookReader.singlePdf(zip) ?: return@use null
-        val temp = File.createTempFile("pdf-", ".pdf",ctx.cacheDir)
-        try {
+    // Use a random private path. Never materialise archive paths or sibling entries.
+    private suspend fun fromZip(file:File,temp:File,choose:suspend (List<String>)->String):String? =
+        ZipFile(file).use { zip ->
+            val names=BookReader.booksIn(zip)
+            if(names.isEmpty())return@use null
+            val path=names.singleOrNull() ?: choose(names)
+            ensure(path in names,"Книга не найдена в ZIP.")
+            val entry=requireNotNull(zip.getEntry(path))
+            ensure(entry.size in 1..(64L shl 20),TOO_BIG)
+            val crc=java.util.zip.CRC32()
             zip.getInputStream(entry).use { src ->
-                temp.outputStream().use { out ->
-                    val buf = ByteArray(32768)
-                    var total = 0L
-                    while (true) {
-                        val n = src.read(buf)
-                        if (n < 0) break
-                        total += n
-                        ensure(total <= (64L shl 20), TOO_BIG)
+                temp.outputStream().buffered().use { out ->
+                    val buf=ByteArray(32768)
+                    var total=0L
+                    while(true) {
+                        val n=src.read(buf)
+                        if(n<0)break
+                        total+=n
+                        ensure(total<=entry.size,TOO_BIG)
+                        crc.update(buf,0,n)
                         out.write(buf,0,n)
                     }
+                    ensure(total==entry.size && crc.value==entry.crc,"Книга в ZIP повреждена.")
                 }
             }
-            pdf(ctx,temp,entry.name.substringAfterLast('/'))
-        } finally { temp.delete() }
-    }
+            path.substringAfterLast('/')
+        }
 
     private fun cover(ctx: Context, file: File, ext: String, id: Long): String? = runCatching {
         val data = when (ext) {
@@ -107,13 +113,15 @@ object BookImport {
         out.absolutePath
     }.getOrNull()
 
-    suspend fun load(ctx: Context, uri: Uri, voice: Int): Book = withContext(Dispatchers.IO) {
+    suspend fun load(ctx: Context, uri: Uri, voice: Int,
+        choose:suspend (List<String>)->String={ throw ReadProblem("Выберите одну книгу в ZIP.") }): Book = withContext(Dispatchers.IO) {
         val cr = ctx.contentResolver
         val name = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: uri.lastPathSegment.orEmpty()
         val ext = name.substringAfterLast('.').lowercase()
         val input = File.createTempFile("book-", ".part", ctx.cacheDir)
+        var nested:File?=null
         try {
             cr.openInputStream(uri)?.buffered()?.use { src ->
                 input.outputStream().buffered().use { dest ->
@@ -128,12 +136,16 @@ object BookImport {
                     }
                 }
             } ?: throw ReadProblem("Нет доступа к файлу")
-            var loadedFormat=ext.uppercase()
-            val parsed = when (ext) {
-                "pdf" -> pdf(ctx, input, name)
-                "zip" -> zippedPdf(ctx, input)?.also {loadedFormat="PDF"} ?: BookReader.read(input, name)
-                else -> BookReader.read(input, name)
-            }
+            val selected=if(ext=="zip") {
+                val temp=File.createTempFile("entry-", ".part",ctx.cacheDir)
+                nested=temp
+                fromZip(input,temp,choose)
+            } else null
+            val source=if(selected==null)input else requireNotNull(nested)
+            val filename=selected ?: name
+            val type=filename.substringAfterLast('.').lowercase()
+            val loadedFormat=type.uppercase()
+            val parsed=if(type=="pdf")pdf(ctx,source,filename) else BookReader.read(source,filename)
             var id = System.currentTimeMillis()
             while (SpeechFiles.folder(ctx.filesDir, id).exists()) id++
             val chapters = parsed.sections.mapIndexed { i, section ->
@@ -143,8 +155,8 @@ object BookImport {
             SpeechFiles.save(ctx.filesDir, id, parsed)
             Book(id, parsed.title, parsed.author, hue = Math.floorMod(parsed.title.hashCode(), 360).toFloat(),
                 chapters = chapters, positionSec = 0, addedDaysAgo = 0, addedAt = id,
-                coverPath = if(loadedFormat=="PDF") null else cover(ctx, input, ext, id), voice = voice,
+                coverPath = if(loadedFormat=="PDF") null else cover(ctx, source, type, id), voice = voice,
                 format = if (loadedFormat in setOf("ZIP","FBZ")) "FB2" else loadedFormat)
-        } finally { input.delete() }
+        } finally { nested?.delete(); input.delete() }
     }
 }

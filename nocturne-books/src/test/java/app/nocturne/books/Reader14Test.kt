@@ -98,11 +98,11 @@ class Reader14Test {
         val f=java.io.File.createTempFile("reader",".zip")
         try {
             ZipOutputStream(f.outputStream()).use {
-                for(path in listOf("__MACOSX/._doc.pdf","book/doc.pdf")) {
+                for(path in listOf("__MACOSX/._doc.pdf","book/doc.pdf","book/Глава.TXT","novel.epub","cover.jpg","nested.zip")) {
                     it.putNextEntry(ZipEntry(path)); it.write(123);it.closeEntry()
                 }
             }
-            ZipFile(f).use {assertEquals("book/doc.pdf",BookReader.singlePdf(it)?.name)}
+            ZipFile(f).use {assertEquals(listOf("book/doc.pdf","book/Глава.TXT","novel.epub"),BookReader.booksIn(it))}
         } finally {f.delete()}
     }
 }

@@ -169,7 +169,28 @@ class BookPlaybackTest {
         <p>— Как красиво! — ответил я.</p>
         <p>Я был уверен, что знаю город наизусть. Но этой улицы никогда не видел.</p></section>
         <section><title><p>Фонари</p></title><p>К полуночи мы подошли к саду и увидели первые огни. Я зажёг фонарь и тихо открыл дверь.</p></section></body></FictionBook>""")
-        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(demo),0) }
+        val archive=File(ctx.cacheDir,"Полка.ZIP")
+        java.util.zip.ZipOutputStream(archive.outputStream()).use { z ->
+            for(path in listOf("Книги/Лунный сад.fb2","Заметка.txt")) {
+                z.putNextEntry(java.util.zip.ZipEntry(path))
+                z.write(if(path.endsWith(".txt")) "Вечером мы вышли на берег реки.".toByteArray() else demo.readBytes())
+                z.closeEntry()
+            }
+        }
+        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(archive),0) { names ->
+            assertEquals(2,names.size)
+            names.single { it.endsWith(".fb2") }
+        } }
+        java.util.zip.ZipOutputStream(archive.outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("Вечер/Берег.TXT"))
+            z.write("Вечером мы вышли на берег реки. Волны тихо шумели у причала.".toByteArray())
+            z.closeEntry()
+        }
+        val solo=runBlocking { BookImport.load(ctx,Uri.fromFile(archive),11) }
+        assertEquals("TXT",solo.format)
+        assertTrue(SpeechFiles.read(ctx.filesDir,solo.id,0).first().contains("Вечером"))
+        archive.delete()
+        demo.delete()
         assertEquals(2,book.chapters.size)
         val extra=SampleData.books().take(5)
         LibraryStore.saveBooks(ctx,listOf(book)+extra)
