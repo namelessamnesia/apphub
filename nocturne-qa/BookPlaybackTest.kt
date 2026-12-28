@@ -473,15 +473,21 @@ class BookPlaybackTest {
                     if(playbackState==androidx.media3.common.Player.STATE_BUFFERING)stalls.incrementAndGet()
                 }
             }
-            a.onActivity { PlayerHolder.exo!!.addListener(listener) }
+            a.onActivity {
+                PlayerHolder.exo!!.addListener(listener)
+                AppState.sfxId="window"
+            }
             SystemClock.sleep(25000)
             a.onActivity {
                 assertEquals(0,PlayerHolder.exo!!.currentMediaItemIndex)
+                android.util.Log.i("BookTest","Ahead parts="+ChapterReserve.preparedParts)
                 assertTrue(ChapterReserve.preparedParts>0)
+                AppState.sfxId="bin_alpha"
             }
             SystemClock.sleep(101000)
             a.onActivity {
                 val player=PlayerHolder.exo!!
+                AppState.sfxId="off"
                 player.removeListener(listener)
                 assertEquals(1,player.currentMediaItemIndex)
                 android.util.Log.i("BookTest","Prepared 126s periods=${player.currentPeriodIndex} hits=${ChapterReserve.hits} stalls=${stalls.get()} speed=0.10/0.90/0.95/4.00/1.00")

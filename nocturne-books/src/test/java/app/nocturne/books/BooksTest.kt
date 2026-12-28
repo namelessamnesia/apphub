@@ -33,6 +33,18 @@ class BooksTest {
         <p>Тихий <strong>вечер</strong>.<a type="note">[1]</a></p></section>
         <section><title><p>Ночь</p></title><p>Луна.</p></section></body>
         <body name="notes"><section><p>Сноска.</p></section></body><binary>ZZZ</binary></FictionBook>"""
+    @Test fun illustratedBook() {
+        val f=File.createTempFile("pictures",".fb2")
+        try {
+            f.outputStream().use { out ->
+                out.write(fb.substringBefore("ZZZ").toByteArray())
+                val block=ByteArray(65536){65}
+                repeat(260){out.write(block)}
+                out.write("</binary></FictionBook>".toByteArray())
+            }
+            assertEquals(2,BookReader.read(f,"pictures.fb2").sections.size)
+        } finally { f.delete() }
+    }
     @Test fun fb2() {
         listOf(text(fb, "a.fb2"), archive("a.fb2.zip", "b/c.fb2" to fb), text(fb, "a.fb2", "windows-1251")).forEach {
             assertEquals("Маяк", it.title)

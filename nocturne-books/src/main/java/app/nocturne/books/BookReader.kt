@@ -38,6 +38,27 @@ object BookReader {
         return books
     }
 
+    // Large illustrated FB2s store base64 images after all text bodies.
+    // Stop at a trailing binary element, never at the first body or a chapter break.
+    private fun fbText(src:java.io.InputStream):String {
+        val out=java.io.ByteArrayOutputStream()
+        val buf=ByteArray(32768)
+        var tail=""
+        val end=Regex("""</body>\s*<binary[\s>]""",RegexOption.IGNORE_CASE)
+        while(true) {
+            val n=src.read(buf)
+            if(n<0)break
+            val sample=tail+String(buf,0,n,Charsets.ISO_8859_1)
+            val at=end.find(sample)?.let { it.range.first+7-tail.length }
+            val take=at?.coerceAtLeast(0) ?: n
+            ensure(out.size()+take<=16*MB,TOO_BIG)
+            out.write(buf,0,take)
+            if(at!=null)break
+            tail=sample.takeLast(512)
+        }
+        return decode(out.toByteArray())
+    }
+
     fun read(file: File, filename: String): Publication {
         ensure(file.length() in 1..(64L * MB), if (file.length() == 0L) BAD else TOO_BIG)
         val kind = filename.substringAfterLast('.', "").lowercase()
@@ -45,7 +66,7 @@ object BookReader {
         fun raw(max: Int) = file.inputStream().use { decode(it.limited(max * MB)) }
         return when (kind) {
             "txt", "md", "markdown" -> plain(raw(8), fallback, kind != "txt")
-            "fb2" -> fb2(raw(16), fallback)
+            "fb2" -> fb2(file.inputStream().use { fbText(it) }, fallback)
             "html", "htm", "xhtml" -> {
                 val doc = Jsoup.parse(raw(6))
                 val chapters = Chapters()
@@ -65,7 +86,7 @@ object BookReader {
                                 !it.name.startsWith("__MACOSX/") && !it.name.substringAfterLast('/').startsWith("._")
                         }.toList()
                         ensure(found.size == 1, "В ZIP должна быть одна книга FB2.")
-                        fb2(archive.get(found.first().name, 16), fallback)
+                        fb2(zip.getInputStream(found.first()).use { fbText(it) }, fallback)
                     }
                 }
             }
@@ -126,7 +147,7 @@ object BookReader {
             listOf("first-name", "middle-name", "last-name").mapNotNull { a.firstNamed(it)?.text() }
                 .joinToString(" ").ifBlank { a.firstNamed("nickname")?.text().orEmpty() }
         }.orEmpty()
-        val out = Chapters()
+        val out = Chapters(4_500_000,60000)
         doc.named("body").filter { it.attr("name").lowercase() !in setOf("notes", "comments", "footnotes") }
             .forEach { body ->
                 body.select("a[type=note], a[type=notes], binary, image").remove()

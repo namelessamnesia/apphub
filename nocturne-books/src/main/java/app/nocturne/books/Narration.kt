@@ -137,7 +137,7 @@ class ReadingClock(val lengths: IntArray) {
 }
 
 /** Bound the size of every generated timeline, even for a novel in a single TXT file. */
-internal class Chapters {
+internal class Chapters(private val maxChars:Int=MAX_CHARS,private val maxParts:Int=32000) {
     private val result = ArrayList<Section>()
     private val lines = ArrayList<String>()
     private val roles=StringBuilder()
@@ -164,7 +164,7 @@ internal class Chapters {
         val s = Phrases.clean(value)
         if (!s.any { it.isLetterOrDigit() }) return
         total += s.length
-        ensure(total <= MAX_CHARS, TOO_BIG)
+        ensure(total <= maxChars, TOO_BIG)
         emit(s)
         buffered=s
     }
@@ -196,7 +196,7 @@ internal class Chapters {
         var join=continuation
         Phrases.divide(pending.toString()).forEach { phrase ->
             if (lines.size == 120) { finish(); part++ }
-            ensure(++count <= 32000, TOO_BIG)
+            ensure(++count <= maxParts, TOO_BIG)
             joins.append(if(join && lines.isNotEmpty()) '1' else '0')
             join=true
             lines.add(phrase)

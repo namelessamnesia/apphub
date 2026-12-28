@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun dialogueAccents() {
+        assertEquals("её спрос+ила она",ReadingContext.apply("ее спросила она"))
+        assertEquals("всё изменилось и все ушли",ReadingContext.apply("все изменилось и все ушли"))
+        assertEquals("спросила её",ReadingContext.apply("спросила ее",setOf("спросила")))
+        assertEquals("вор+оны и в+ороны",ReadingContext.apply(SpokenRussian.clean("Воро́ны и во́роны")))
+        val line="ты бы подожд+ал?"
+        val ask=RussianProsody.plan("Ты бы подождал?").single()
+        val mask=requireNotNull(RussianProsody.tune(line,ask.controls(line,Delivery())))
+        assertEquals("подожд+ал",line.filterIndexed { i,_ -> mask[i+1]==3L })
+    }
     @Test fun bookAccents() {
         assertEquals("она начал+а читать с нач+ала",ReadingContext.apply("она начала читать с начала"))
         assertEquals("пшеничная мук+а и душевная м+ука",ReadingContext.apply("пшеничная мука и душевная мука"))

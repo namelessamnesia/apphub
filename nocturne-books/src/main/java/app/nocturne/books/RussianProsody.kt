@@ -7,7 +7,7 @@ internal object RussianProsody {
     private val shortTitle=Regex("""(?i)(?:\b(?:mr|ms|mrs|dr|prof|st|jr|sr|rev|etc)|\b[a-z]|\b[a-z]\.[a-z])\.$""")
     private val token=Regex("""[а-яё+]+""")
     private val subjects=setOf("я","ты","мы","вы","он","она","они","это")
-    private val weak=setOf("а","и","но","ну","в","на","к","с","по","из","же","ведь","не","уже","ещё","еще","бы","ли","что","как")
+    private val weak=setOf("а","и","но","ну","в","на","к","с","по","из","же","ведь","не","ни","бы","б","ж","лишь","уже","ещё","еще","ли","что","как")
     private val vowels="аоуэиыеёяю"
     private val connected=Regex("""(?:ия|ию|ии|ие|ая|яя|ую|юю|ое|ее|ые|ея|ья|ье|ью)$""")
     private val reflexive=Regex("""(?:лись|лась|лся|лось|тся|ться|ешься|емся)$""")

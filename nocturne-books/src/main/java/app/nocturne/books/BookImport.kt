@@ -84,6 +84,7 @@ object BookImport {
                 z.getInputStream(pick).use { it.limited(6 shl 20) }
             }
             "fb2", "zip", "fbz" -> {
+                if(ext=="fb2" && file.length()>(16L shl 20))return null
                 val bytes = if (ext == "fb2") file.inputStream().use { it.limited(16 shl 20) }
                     else ZipFile(file).use { z ->
                         val entry = z.entries().asSequence().first { it.name.endsWith(".fb2", true) }
