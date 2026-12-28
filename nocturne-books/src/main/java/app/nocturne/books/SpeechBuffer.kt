@@ -50,17 +50,33 @@ internal class SpokenChapter(context:Context,private val uri:Uri) {
     private val roles=uri.getQueryParameter("r").orEmpty()
     private val edits=uri.getQueryParameter("o").orEmpty()
     private val actors=uri.getQueryParameter("c").orEmpty()
-    fun segment(part:Int):Uri {
+    private fun voiceAt(part:Int):Int {
         val role=RoleEdits.resolve(RoleEdits.resolve(roles.getOrNull(part),actors.getOrNull(part)),edits.getOrNull(part))
-        val voice=cast.voice(role,narrator)
+        return cast.voice(role,narrator)
+    }
+    fun segment(part:Int):Uri {
+        val voice=voiceAt(part)
         val tail=when(joins.getOrNull(part+1)) { '0' -> "?p=1"; '1' -> "?join=1"; else -> "" }
-        return Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav$tail")
+        val next=cast.enabled && part+1<joins.length && voiceAt(part+1)!=voice
+        val prev=cast.enabled && part>0 && voiceAt(part-1)!=voice
+        val mix=when {
+            next && joins[part+1]=='1' -> "aside"
+            next -> "reply"
+            prev -> "entry"
+            else -> ""
+        }
+        val extra=if(mix.isEmpty())"" else (if(tail.isEmpty())"?" else "&")+"mix="+mix
+        return Uri.parse("spoken://${uri.host}/${uri.lastPathSegment}/$part/$voice.wav$tail$extra")
     }
     companion object {
         fun render(c:Context,uri:Uri,line:String,save:((Pair<Int,String>,ByteArray)->Unit)?=null):ByteArray =
             Speech.render(c,uri.pathSegments[2].removeSuffix(".wav").toInt(),
                 if(uri.getQueryParameter("p")=="1") line+"\u2029" else line,
-                continues=uri.getQueryParameter("join")=="1",save=save)
+                continues=uri.getQueryParameter("join")=="1",save=save).let { raw ->
+                    val mix=uri.getQueryParameter("mix")
+                    if(save!=null || mix==null || '<' in line)raw
+                    else DialogueLevel.apply(raw,if(mix=="aside" && line.any { it in "?!…" })"reply" else mix,FamilyProfiles.pack?.style==2)
+                }
     }
 }
 

@@ -54,6 +54,15 @@ internal data class FamilyPack(val names: List<String>, val vectors: List<FloatA
                 obj.optInt("style",1).coerceIn(0,2),settings,obj.optBoolean("room",false))
         }
     }
+    // Preserve local settings and role IDs when the import just extends the same pack.
+    fun extendFrom(previous:FamilyPack?):FamilyPack {
+        if(previous==null || names.size<=previous.names.size ||
+           names.take(previous.names.size)!=previous.names ||
+           bases.indices.any { !bases[it].contentEquals(previous.bases[it]) } ||
+           previous.vectors.indices.any { !vectors[it].contentEquals(previous.vectors[it]) })return this
+        return copy(defaults=previous.defaults+defaults.drop(previous.names.size),
+            delivery=previous.delivery+delivery.drop(previous.names.size),style=previous.style,room=previous.room)
+    }
     fun encode(): ByteArray {
         fun array(values: List<FloatArray>) = JSONArray(values.map { v -> JSONArray(v.map { it.toDouble() }) })
         return JSONObject().put("format","nocturne.openvoice.v2.1").put("names",JSONArray(names))
@@ -166,7 +175,7 @@ internal class FamilyRenderer(private val ctx: Context) {
         val source=if(english)reference(pcm) else pack.bases[pack.defaults[index]]
         val result=convert(pcm,source,pack.vectors[index],Random(321))
         if(expressive && !english) ProfileAudio.recoverConsonants(pcm,result)
-        if(phrasing && expressive && !english)PhraseTrial.tail(pcm,result,index)
+        if(phrasing && expressive && !english)PhraseTrial.tail(pcm,result,PhraseTrial.contour(index))
         ProfileAudio.balance(result,pack.delivery[index].treble)
         return result
     }

@@ -4,6 +4,7 @@ import kotlin.math.*
 
 /** Optional contours on accented Russian clauses. No automatic speaker inference. */
 internal object PhraseTrial {
+    fun contour(slot:Int)=if(slot in 3..7) 1+(slot-3)%2 else slot
     private val clauses=Regex("[^,;:.?!…]+[,;:.?!…]?")
     private val lift=floatArrayOf(.12f,.105f,.09f)
     private val hold=floatArrayOf(.14f,.145f,.115f)

@@ -66,8 +66,9 @@ object Speech {
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
         val preset=RegisterTrial.forSlot(FamilyProfiles.pack,sid-15)
-        val phrasing=expressive && preset!=null &&
-            c.getSharedPreferences("nocturne",0).getBoolean(preset.key+".phrasing",false)
+        val phraseKey=preset?.let { it.key+".phrasing" } ?: if(sid in 18..22)"phrasing.extra.${sid-15}" else null
+        val phrasing=expressive && phraseKey!=null &&
+            c.getSharedPreferences("nocturne",0).getBoolean(phraseKey,false)
         val trial=preset?.takeIf {
             c.getSharedPreferences("nocturne",0).getBoolean(it.key,false)
         }
@@ -117,7 +118,7 @@ object Speech {
                     val ru=silero ?: Silero(c.applicationContext).also { silero=it }
                     val name=speaker ?: if(requireNotNull(pack).defaults[index]==0) "aidar" else "eugene"
                     val selected=trial?.applyTo(delivery) ?: delivery
-                    val russian=if(phrasing && piece.expressive)selected.copy(phraseSlot=index) else selected
+                    val russian=if(phrasing && piece.expressive)selected.copy(phraseSlot=PhraseTrial.contour(index)) else selected
                     val input=ru.generate(name,piece,russian,onInput)
                     if(pack!=null || clear) ProfileAudio.resample(input) else input
                 }

@@ -490,6 +490,73 @@ class BookPlaybackTest {
         compose.waitForIdle()
     }
 
+    @Test fun rolePlayback() {
+        loadFixture()
+        val file=File(ctx.cacheDir,"two-speakers.fb2")
+        file.writeText("""<?xml version="1.0" encoding="UTF-8"?>
+        <FictionBook><description><title-info><book-title>Два фонаря</book-title></title-info></description>
+        <body><section><title><p>Первый путь</p></title>
+        <p>— Ты слышишь шаги? — спросила она. — Уже поздно.</p>
+        <p>— Подожди, — ответил он. — Свет ещё горит.</p>
+        <p>Вера спросила его о поездке.</p></section>
+        <section><title><p>Переход</p></title><p>Город затих.</p>
+        <p>— Я вернулась, — сказала она.</p><p>— Я рад, — сказал он.</p></section></body></FictionBook>""")
+        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(file),11) }
+        val prefs=ctx.getSharedPreferences("nocturne",0)
+        val previous=Speech.casting(ctx)
+        fun cast(on:Boolean,f:Int=10,m:Int=13) {
+            prefs.edit().putBoolean("roles",on).putInt("female",f).putInt("male",m).apply()
+        }
+        fun routed(ch:Int):List<Int> {
+            val uri=Uri.parse(book.chapters[ch].uri+"&v=11")
+            val route=SpokenChapter(ctx,uri)
+            return SpeechFiles.read(ctx.filesDir,book.id,ch).indices.map {
+                route.segment(it).pathSegments[2].removeSuffix(".wav").toInt()
+            }
+        }
+        try {
+            cast(true)
+            val first=routed(0)
+            android.util.Log.i("BookTest","Roles $first / ${routed(1)}")
+            check(first.windowed(3).contains(listOf(10,11,10)) && first.windowed(3).contains(listOf(13,11,13)))
+            check(first.last()==11 && routed(1).first()==11)
+            val pack=requireNotNull(FamilyProfiles.pack)
+            val extra=pack.copy(names=pack.names+listOf("Probe A","Probe B"),
+                vectors=pack.vectors+pack.vectors.take(2),delivery=pack.delivery+listOf(Delivery(),Delivery()),
+                defaults=pack.defaults+listOf(0,0))
+            val local=pack.copy(room=true,style=2)
+            val expanded=FamilyPack.parse(extra.encode()).extendFrom(local)
+            check(expanded.names.size==5 && expanded.room && expanded.style==2)
+            ActivityScenario.launch(MainActivity::class.java).use { a ->
+                expectText("Читать")
+                a.onActivity { AppState.books.add(book) }
+                runBlocking { ChapterReserve.prepare(ctx,book,1) { _,_-> } }
+                a.onActivity { PlaybackManager.open(book.id,0) }
+                assertTrue(playing(90000))
+                continuous(book,170000)
+                check(ChapterReserve.hits>0)
+                a.onActivity {
+                    cast(false)
+                    PlaybackManager.changeVoice(book.id,11,true,true)
+                }
+                assertTrue(playing(90000))
+                check(routed(0).all { it==11 })
+                a.onActivity {
+                    cast(true,12,16)
+                    PlaybackManager.changeVoice(book.id,11,true,true)
+                    PlaybackManager.seekToSec(0)
+                }
+                check(12 in routed(0) && 16 in routed(0))
+                assertTrue(playing(90000))
+                a.onActivity { PlaybackManager.pause() }
+                android.util.Log.i("BookTest","Role change and seek passed")
+            }
+        } finally {
+            cast(previous.enabled,previous.female,previous.male)
+            ChapterReserve.clear()
+        }
+    }
+
     @Test fun voicesAndChapters() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->

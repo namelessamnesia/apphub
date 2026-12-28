@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
                 if(data==null) {
                     importing=false
                     report("Выберите файл профилей Nocturne с расширением .nvoice")
-                } else install(data)
+                } else install(data.extendFrom(pack))
             }
         }
     }
@@ -81,6 +81,18 @@ import kotlinx.coroutines.withContext
                     if(current!=value)install(pack.copy(delivery=pack.delivery.toMutableList().apply { set(i,value) }))
                 }
                 val preset=RegisterTrial.forSlot(pack,i)
+                if(i>=3) {
+                    val key="phrasing.extra.$i"
+                    val settings=c.getSharedPreferences("nocturne",0)
+                    var enabled by remember(key) { mutableStateOf(settings.getBoolean(key,false)) }
+                    Text("Фразовая интонация и окончания")
+                    Switch(enabled,{ value ->
+                        stop()
+                        settings.edit().putBoolean(key,value).apply()
+                        enabled=value
+                        changed()
+                    },enabled=!importing)
+                }
                 if(preset!=null) {
                     val prefs=c.getSharedPreferences("nocturne",0)
                     var trial by remember(preset.key) { mutableStateOf(prefs.getBoolean(preset.key,false)) }
