@@ -3,6 +3,19 @@ package app.nocturne.books
 /** Narrow grammatical cues only. Unknown contexts are left to the model.
  * Resolve each occurrence independently, never cache a context-dependent accent. */
 internal object ReadingContext {
+    // Full forms only. Keep ambiguous forms out of the unconditional dictionary.
+    private val accents="""звон+ит звон+ишь звон+ят позвон+ит позвон+ишь позвон+ят перезвон+ит
+        включ+ит включ+ишь включ+ат выключ+ит отключ+ит повтор+ит повтор+ишь повтор+ят
+        начал+ась началс+я принял+а понял+а занял+а взял+а дал+а отдал+а сдал+а
+        ждал+а спал+а жил+а был+а взял+ась принял+ась верн+улась
+        крас+ивее крас+ивейший б+анты т+орты т+ортов ш+арфы ср+едства ср+едствами
+        килом+етр килом+етра килом+етров сантим+етр сантим+етра сантим+етров
+        докум+ент докум+енты догов+ор догов+оры катал+ог катал+ога кварт+ал
+        кварт+ала алфав+ит алфав+ита портф+ель портф+еля жалюз+и щав+ель
+        облегч+ить углуб+ить балов+ать избалов+ать обесп+ечение ход+атайство
+        нам+ерение зав+идно д+осуха д+онизу издалек+а вдалек+е
+        впотьм+ах навстр+ечу наиз+усть по+одаль""".trim().split(Regex("""\s+"""))
+        .associateBy { it.replace("+","") }
     private val tokens=Regex("""[а-яё+]+|[.,!?:;…]""")
     // «ли» alone signals a question, not the meaning of the verb.
     private val location=setOf("возле","рядом","посреди","около","неподвижно","здесь","там","напротив","у")
@@ -32,7 +45,28 @@ internal object ReadingContext {
             val next=words.getOrNull(++i)?.value?.replace("+","")
             val w=m.value
             if(w in overrides || '+' in w) return@replace w
+            accents[w]?.let { return@replace it }
             when(w) {
+                "начала" -> when(previous) {
+                    "она","девушка","мать","сестра","женщина" -> "начал+а"
+                    "с","до","от","после","для","самого" -> "нач+ала"
+                    else -> w
+                }
+                "мука" -> when(previous) {
+                    "пшеничная","ржаная","овсяная","рисовая","кукурузная" -> "мук+а"
+                    "невыносимая","душевная","страшная","настоящая" -> "м+ука"
+                    else -> w
+                }
+                "атлас" -> when {
+                    previous in listOf("географический","дорожный","школьный","анатомический") || next in listOf("мира","дорог","звёздного") -> "+атлас"
+                    previous in listOf("шёлковый","шелковый","гладкий") -> "атл+ас"
+                    else -> w
+                }
+                "замка","замке","замком","замку" -> when {
+                    previous in listOf("старинного","средневекового","королевского","средневековом","королевском","башни","башня","стены","ворота","стен","руины","хозяин","средневековым","средневековому") -> w.replaceFirst("а","+а")
+                    previous in listOf("дверного","навесного","кодового","дверном","навесном","дверным","кодовым","дверному","скважина","личинка") -> w.replace("к","к+")
+                    else -> w
+                }
                 // Isolated initial «я» often collapses into the next vowel in Silero.
                 "я" -> if(previous==null || previous in listOf(".","!","?","…",":")) "+я" else w
                 "города" -> when(previous) {

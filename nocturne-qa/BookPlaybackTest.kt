@@ -425,10 +425,12 @@ class BookPlaybackTest {
             val id=System.currentTimeMillis()
             val phrases=List(64){ if(it%2==0) "Вечер медленно опускался на город. Над крышами светилась луна."
                 else "Зажглись фонари, и мы пошли домой вдоль тихого берега." }
-            val clock=ReadingClock(IntArray(phrases.size){5})
+            val clock=ReadingClock(IntArray(16){5})
+            val following=listOf("За рекой уже светились окна маленького дома.")+phrases.drop(16)
+            val second=ReadingClock(IntArray(following.size){5})
             val fixture=book.copy(id=id,positionSec=0,voice=11,speed=1f,
-                chapters=listOf(Chapter("Запас",clock.duration,clock.uri(id,0))))
-            SpeechFiles.save(ctx.filesDir,id,Publication("Запас","",listOf(Section("Запас",phrases))))
+                chapters=listOf(Chapter("Запас",clock.duration,clock.uri(id,0)),Chapter("Дальше",second.duration,second.uri(id,1))))
+            SpeechFiles.save(ctx.filesDir,id,Publication("Запас","",listOf(Section("Запас",phrases.take(16)),Section("Дальше",following))))
             runBlocking { ChapterReserve.prepare(ctx,fixture,0) { _,_-> } }
             Speech.release()
             a.onActivity {
@@ -451,10 +453,16 @@ class BookPlaybackTest {
                 }
             }
             a.onActivity { PlayerHolder.exo!!.addListener(listener) }
-            SystemClock.sleep(126000)
+            SystemClock.sleep(25000)
+            a.onActivity {
+                assertEquals(0,PlayerHolder.exo!!.currentMediaItemIndex)
+                assertTrue(ChapterReserve.preparedParts>0)
+            }
+            SystemClock.sleep(101000)
             a.onActivity {
                 val player=PlayerHolder.exo!!
                 player.removeListener(listener)
+                assertEquals(1,player.currentMediaItemIndex)
                 android.util.Log.i("BookTest","Prepared 126s periods=${player.currentPeriodIndex} hits=${ChapterReserve.hits} stalls=${stalls.get()} speed=0.10/0.90/0.95/4.00/1.00")
                 assertTrue(player.isPlaying && player.currentPeriodIndex>10 && ChapterReserve.hits>10)
                 assertEquals(0,stalls.get())

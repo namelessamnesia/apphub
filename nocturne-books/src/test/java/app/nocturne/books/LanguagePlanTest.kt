@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun bookAccents() {
+        assertEquals("она начал+а читать с нач+ала",ReadingContext.apply("она начала читать с начала"))
+        assertEquals("пшеничная мук+а и душевная м+ука",ReadingContext.apply("пшеничная мука и душевная мука"))
+        assertEquals("стены з+амка и скважина замк+а",ReadingContext.apply("стены замка и скважина замка"))
+        assertEquals("+атлас мира и шёлковый атл+ас",ReadingContext.apply("атлас мира и шёлковый атлас"))
+        assertEquals("звонит зв+онит мука",ReadingContext.apply("звонит зв+онит мука",setOf("звонит")))
+        val line="л+ена, ты сл+ышишь шаг+и?"
+        val ask=RussianProsody.plan("Лена, ты слышишь шаги?").single()
+        val mask=requireNotNull(RussianProsody.tune(line,ask.controls(line,Delivery())))
+        assertEquals("сл+ышишь",line.filterIndexed { i,_ -> mask[i+1]==3L })
+    }
     @Test fun bufferFollowsTempoAndRecovery() {
         for(n in 2..80) {
             val rate=n/20f

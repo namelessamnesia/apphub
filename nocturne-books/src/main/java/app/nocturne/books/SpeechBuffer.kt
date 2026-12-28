@@ -68,7 +68,7 @@ internal class SpokenChapter(context:Context,private val uri:Uri) {
  * Index by the full synthesis key, never just a chapter number or a voice ID. */
 internal object ChapterReserve {
     private const val limit=192L*1024*1024
-    private class Store(dir:File):java.io.Closeable {
+    private class Store(dir:File,val capacity:Long=limit):java.io.Closeable {
         val file=File.createTempFile("chapter-",".pcm",dir).let { path ->
             val fd=RandomAccessFile(path,"rw")
             if(!path.delete()){fd.close();throw IOException("Не удалось создать временный буфер")}
@@ -78,7 +78,7 @@ internal object ChapterReserve {
         fun append(key:Pair<Int,String>,bytes:ByteArray) {
             if(key in index)return
             val position=file.length()
-            if(position+bytes.size>limit)throw IOException("Глава превышает 192 МБ")
+            if(position+bytes.size>capacity)throw IOException("Глава превышает 192 МБ")
             file.seek(position)
             file.write(bytes)
             index[key]=position to bytes.size
@@ -94,7 +94,7 @@ internal object ChapterReserve {
     @Volatile var hits=0
         private set
     @Synchronized fun read(key:Pair<Int,String>):ByteArray?=try {
-        store?.read(key)?.also { hits++ }
+        (store?.read(key) ?: active?.read(key) ?: pending?.read(key))?.also { hits++ }
     } catch(_:IOException) { clear(); null }
     @Synchronized fun clear() {
         val old=store
@@ -110,7 +110,7 @@ internal object ChapterReserve {
         require(book.isText && Speech.permitted(c))
         val uri=Uri.parse(book.chapters[chapter].uri+"&v="+book.voice)
         val route=SpokenChapter(c,uri)
-        val lines=withContext(Dispatchers.IO) { SpeechFiles.read(c.filesDir,book.id,chapter) }
+        val lines=withContext(Dispatchers.IO) { SpeechFiles.read(c.filesDir,book.id,requireNotNull(uri.lastPathSegment).toInt()) }
         require(lines.size==ReadingClock.read(uri.toString()).lengths.size)
         val next=Store(c.cacheDir)
         var complete=false
@@ -127,5 +127,79 @@ internal object ChapterReserve {
             publish(next)
             complete=true
         } finally { if(!complete)next.close() }
+    }
+
+    private var active:Store?=null
+    private var pending:Store?=null
+    @Volatile var preparedParts=0
+        private set
+
+    // A single service worker owns both slots. Publish each complete WAV immediately.
+    // Never hold this lock during synthesis, which itself consults read().
+    @Synchronized private fun rotate(promote:Boolean) {
+        runCatching { active?.close() }
+        active=if(promote) pending else null
+        if(!promote)runCatching { pending?.close() }
+        pending=null
+        preparedParts=0
+    }
+    @Synchronized private fun appendAhead(key:Pair<Int,String>,bytes:ByteArray) {
+        requireNotNull(pending).append(key,bytes)
+        preparedParts++
+    }
+    private var owner:Job?=null
+    fun follow(context:Context,player:androidx.media3.exoplayer.ExoPlayer):Job {
+        val app=context.applicationContext
+        val prior=owner
+        prior?.cancel()
+        return CoroutineScope(Dispatchers.Main).launch {
+            prior?.join()
+            var current:Uri?=null
+            var target:Uri?=null
+            var lines=emptyList<String>()
+            var route:SpokenChapter?=null
+            var cursor=0
+            try {
+                while(isActive) {
+                    delay(400)
+                    val now=player.currentMediaItem?.localConfiguration?.uri?.takeIf { it.scheme=="nocturne" }
+                    val index=player.nextMediaItemIndex
+                    val next=if(now==null || index==C.INDEX_UNSET || index==player.currentMediaItemIndex) null
+                        else player.getMediaItemAt(index).localConfiguration?.uri?.takeIf { it.scheme=="nocturne" }
+                    if(now!=current || next!=target) {
+                        withContext(Dispatchers.IO) { rotate(now!=null && now==target) }
+                        current=now
+                        target=next
+                        lines=emptyList()
+                        route=null
+                        cursor=0
+                        continue
+                    }
+                    if(next==null || !player.isPlaying || cursor<0 ||
+                        player.totalBufferedDuration<20000L*player.playbackParameters.speed.coerceAtLeast(.5f))continue
+                    try {
+                        withContext(Dispatchers.IO) {
+                            if(route==null) {
+                                lines=SpeechFiles.read(app.filesDir,requireNotNull(next.host).toLong(),
+                                    requireNotNull(next.lastPathSegment).toInt())
+                                route=SpokenChapter(app,next)
+                                val dir=app.cacheDir
+                                if(dir.usableSpace<96L*1024*1024)throw IOException("Мало места")
+                                val slot=Store(dir,64L*1024*1024)
+                                synchronized(ChapterReserve) { pending=slot }
+                            }
+                            if(cursor<lines.size) {
+                                ensureActive()
+                                SpokenChapter.render(app,requireNotNull(route).segment(cursor),lines[cursor],::appendAhead)
+                                cursor++
+                            }
+                            if(cursor>=lines.size)cursor=-1
+                        }
+                    } catch(e:CancellationException) { throw e }
+                    catch(_:Exception) { cursor=-1 }
+                    catch(_:LinkageError) { cursor=-1 }
+                }
+            } finally { withContext(NonCancellable+Dispatchers.IO) { rotate(false) } }
+        }.also { owner=it }
     }
 }

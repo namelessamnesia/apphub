@@ -94,6 +94,11 @@ internal object RussianProsody {
         }
         val candidate=manual ?: when {
             li>0 -> words[li-1]
+            // In a direct address the name before the comma is not the question.
+            first+1<words.size && s.getOrNull(words[first].range.last+1)==',' &&
+                plain(words[first+1]) in subjects -> words.drop(first+2).firstOrNull { lexical(it) }
+            first+1<words.size && s.getOrNull(words[first].range.last+1)==',' &&
+                plain(words[first+1]) in starts -> words[first+1]
             words.size==1 -> words.first()
             plain(words[first]) in subjects -> words.drop(first+1).firstOrNull { lexical(it) }
             plain(words[first]) in starts -> words[first]

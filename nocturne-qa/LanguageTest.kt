@@ -73,6 +73,8 @@ class LanguageTest {
             }
             // Inspect actual Silero inputs after dictionary, context and autostress.
             val cases=listOf(
+                "Звонит старый телефон." to "звон+ит",
+                "Атлас мира лежит на столе." to "+атлас",
                 "Стоит ли там, у окна, ждать до утра?" to "ст+оит",
                 "Стоит ли здесь, на вокзале, оставаться до утра?" to "ст+оит",
                 "Стоит ли там, возле моста, искать ключи?" to "ст+оит",
