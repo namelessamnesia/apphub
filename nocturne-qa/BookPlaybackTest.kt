@@ -563,15 +563,23 @@ class BookPlaybackTest {
             val local=pack.copy(room=true,style=2)
             val expanded=FamilyPack.parse(extra.encode()).extendFrom(local)
             check(expanded.names.size==5 && expanded.room && expanded.style==2)
+            // A strict extension may not silently reset the existing cast or delivery.
             FamilyProfiles.install(ctx,expanded)
             FamilyProfiles.load(ctx)
             check(FamilyProfiles.pack?.names==expanded.names)
-            for(id in 15..19) {
+            val six=expanded.copy(names=expanded.names+"Probe C",vectors=expanded.vectors+listOf(expanded.bases[0]),
+                defaults=expanded.defaults+0,delivery=expanded.delivery+Delivery(),room=false,style=1)
+            val imported=FamilyPack.parse(six.encode()).extendFrom(FamilyProfiles.pack)
+            check(imported.room && imported.style==2 && imported.names.take(5)==expanded.names)
+            FamilyProfiles.install(ctx,imported)
+            FamilyProfiles.load(ctx)
+            check(FamilyProfiles.pack?.names==six.names)
+            for(id in 15..20) {
                 check(Voices.get(id).id==id)
                 val wav=Speech.render(ctx,id,"Тихо гаснет свет.",true,true)
                 check(wav.size>22050)
             }
-            android.util.Log.i("BookTest","Five slots installed, reloaded and rendered")
+            android.util.Log.i("BookTest","Six slots installed, reloaded and rendered")
             ActivityScenario.launch(MainActivity::class.java).use { a ->
                 expectText("Читать")
                 val blendKey="voice.blend.1"
@@ -608,14 +616,15 @@ class BookPlaybackTest {
                 assertTrue(playing(90000))
                 check(routed(0).all { it==11 })
                 a.onActivity {
-                    cast(true,12,16)
+                    cast(true,12,20)
                     PlaybackManager.changeVoice(book.id,11,true,true)
                     PlaybackManager.seekToSec(0)
                 }
-                check(12 in routed(0) && 16 in routed(0))
+                check(12 in routed(0) && 20 in routed(0))
                 assertTrue(playing(90000))
+                continuous(book,170000)
                 a.onActivity { PlaybackManager.pause() }
-                android.util.Log.i("BookTest","Role change and seek passed")
+                android.util.Log.i("BookTest","Role change and seek passed including slot 20")
             }
         } finally {
             FamilyProfiles.remove(ctx)

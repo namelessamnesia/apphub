@@ -1,7 +1,7 @@
 name: Nocturne • Role playback test
 on:
   push:
-    branches: [nocturne-books, research/catalog-five]
+    branches: [nocturne-books, research/six-voices]
     paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-roles.yml']
   workflow_dispatch:
 permissions:
