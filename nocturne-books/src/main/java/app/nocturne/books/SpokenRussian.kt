@@ -131,8 +131,11 @@ internal object SpokenRussian {
         """ул\.(?=\s*[а-яё])""" to "улица ", """им\.(?=\s*[а-яё])""" to "имени "
     ).map { Regex("(?<![а-яё])"+it.first) to it.second }
 
+    // Preserve a shared abbreviation/full stop before lowercasing loses the cue.
+    private val finalAbbreviation=Regex("""(?i)(?<![а-яё0-9])(?:[12]\d{3}\s*г|т\.\s*[дп])\.(?=\s+(?-i:[А-ЯЁ][а-яё]))""")
     fun clean(text:String,aliases:Map<String,String> = emptyMap()):String {
-        var expanded=english.replace(text){ foreign(it.value,aliases) }.lowercase()
+        val punctuated=finalAbbreviation.replace(text) { it.value+"." }
+        var expanded=english.replace(punctuated){ foreign(it.value,aliases) }.lowercase()
             .replace('\u00a0',' ').replace('\u202f',' ')
             .replace(Regex("([аеёиоуыэюя])\u0301"),"+$1")
         expanded=yearSuffix.replace(expanded) {

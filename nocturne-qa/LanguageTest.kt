@@ -71,6 +71,24 @@ class LanguageTest {
                 File(dir,"stock-$id-verb.wav").writeBytes(verb)
                 File(dir,"stock-$id-noun.wav").writeBytes(noun)
             }
+            // Same render entry as BookSources, preserving each period's join flag.
+            val bridge="За два часа до рассвета мы с братом успели пройти по узкой тропинке мимо старой мельницы и вернуться к деревянному мосту через реку и остановиться у старого дуба."
+            val periods=Phrases.divide(bridge).toList()
+            check(periods.size==2 && periods.last().startsWith("и вернуться"))
+            for((i,part) in periods.withIndex()) {
+                val data=Speech.render(ctx,11,part,true,true,continues=i<periods.lastIndex)
+                check(data.size>48000)
+                File(dir,"stock-bridge-$i.wav").writeBytes(data)
+            }
+            listOf(
+                "Это случилось в 2024 г. Мы прошли 12 км. За рекой виднелся старинный замок, а на двери висел замок.",
+                "Он сказал: «Good morning!» — и тихо закрыл дверь.",
+                "Ты слышишь шум моря."
+            ).forEachIndexed { i,text ->
+                val data=Speech.render(ctx,11,text,true,true)
+                check(data.size>24000)
+                File(dir,"stock-context-$i.wav").writeBytes(data)
+            }
             val probe="Я открыл книгу и вдруг услышал знакомый голос. В конце долгого путешествия мы вернулись домой."
             for(id in listOf(0,6,11,13,15,16,17)) {
                 val out=Speech.render(ctx,id,probe,true)

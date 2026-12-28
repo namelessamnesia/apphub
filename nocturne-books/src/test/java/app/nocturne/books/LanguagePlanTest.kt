@@ -4,6 +4,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LanguagePlanTest {
+    @Test fun noOrphanAfterPreposition() {
+        val text="За два часа до рассвета мы с братом успели пройти по узкой тропинке мимо старой мельницы и вернуться к деревянному мосту через реку и остановиться у старого дуба."
+        val lines=Phrases.divide(text).toList()
+        assertEquals(text,lines.joinToString(" "))
+        assertEquals(2,lines.size)
+        assertTrue(lines.last().startsWith("и вернуться"))
+        assertTrue(lines.all { it.length in 32..148 })
+        assertTrue(RussianProsody.plan(lines.first(),continues=true).single().continues)
+    }
+
+    @Test fun sharedFullStop() {
+        val plan=RussianProsody.plan("Это случилось в 2024 г. Мы прошли 12 км.")
+        assertEquals(listOf("это случилось в две тысячи двадцать четвёртом году.","мы прошли двенадцать километров."),plan.map { it.text })
+        assertEquals("в две тысячи двадцать четвёртом году мы ушли.",SpokenRussian.clean("В 2024 г. мы ушли."))
+        assertEquals("книги и так далее. потом ушёл.",SpokenRussian.clean("Книги и т. д. Потом ушёл."))
+    }
+
+    @Test fun carryWithoutForcedPause() {
+        val u=RussianProsody.plan("Мы дошли до моста",continues=true).single()
+        val voice=Delivery(expression=.10f)
+        val c=u.controls(u.text+",",voice)
+        val stop=u.copy(continues=false).controls(u.text+".",voice)
+        assertEquals(1f,c.pitch[u.text.length],.0001f)
+        assertTrue(stop.pitch[u.text.length]<.97f)
+        assertArrayEquals(c.rate,stop.rate,.0001f)
+        val samples=FloatArray(22050) { .25f }
+        fun play(line:Utterance)=NarratorPacing.compose(listOf(line),22050,1,1f) { samples.copyOf() }
+        assertArrayEquals(samples,play(u),0f)
+        assertTrue(play(u.copy(text=u.text+",")).size>samples.size)
+        assertEquals(samples.size+11025,play(u.copy(breakMs=500)).size)
+    }
+
     @Test fun priceOrPosition() {
         fun mark(raw:String)=ReadingContext.apply(RussianProsody.plan(raw).single().text)
         assertEquals("сто+ит ли у двери охранник?",mark("— Стоит ли у двери охранник?"))
