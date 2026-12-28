@@ -1,6 +1,8 @@
 package app.nocturne.books
 
 import android.Manifest
+import app.nocturne.ambience.Ambience
+import app.nocturne.ambience.BackgroundPack
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -281,7 +283,39 @@ class BookPlaybackTest {
             assertTrue("No speech from Media3",playing())
             SystemClock.sleep(1500)
             shot("04-speaking")
+            val pack=File(ctx.cacheDir,"clip-pack.zip")
+            java.util.zip.ZipOutputStream(pack.outputStream()).use { out ->
+                out.putNextEntry(java.util.zip.ZipEntry("clips/Огонь.mp4"))
+                ctx.assets.open("backgrounds/fireplace.mp4").use { it.copyTo(out) }
+                out.closeEntry()
+            }
+            val clip=runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() }
+            assertEquals(clip,runBlocking { BackgroundPack.load(ctx,Uri.fromFile(pack)).single() })
+            val clipId="user:"+clip.name
+            a.onActivity {
+                AppState.bgVideoSound=true
+                AppState.bgId=clipId
+            }
             click("Плеер")
+            for(n in listOf(5,37,800,100)) {
+                a.onActivity { Ambience.setSpeed(clipId,n) }
+                compose.waitUntil(timeoutMillis=15000) {
+                    val ok=AtomicBoolean(false)
+                    inst.runOnMainSync { ok.set(Ambience.rates()==(n/100f to 1f)) }
+                    ok.get()
+                }
+            }
+            click("Фон и звук",true)
+            expectText("Скорость видео")
+            compose.onNodeWithText("−0,01").performScrollTo().performClick()
+            expectText("0,99×")
+            shot("video-rate")
+            click("Готово")
+            a.onActivity {
+                assertEquals(99,Ambience.speed(clipId))
+                assertEquals(100,Ambience.speed("gradient"))
+                AppState.bgId="gradient"
+            }
             shot("05-disc")
             click("Компакт")
             shot("06-compact")
