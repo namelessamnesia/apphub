@@ -68,6 +68,15 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Nocturne-Books.apk
           unzip -p Nocturne-Books.apk assets/family.nvoice | cmp - nocturne-books/src/main/assets/family.nvoice
           unzip -tq Nocturne-Books.apk assets/silero/profile.onnx assets/silero/colour.onnx assets/silero/homographs.ptl assets/silero/pieces.tsv assets/silero/alternatives.tsv
+          python3 - <<'PY'
+          import zipfile,json
+          with zipfile.ZipFile("Nocturne-Books.apk") as apk:
+              bg=[i for i in apk.infolist() if i.filename.startswith("assets/backgrounds/") and i.file_size]
+              assert len(bg)==57,len(bg)
+              assert len(json.loads(apk.read("assets/family.nvoice"))["names"])==3
+              print("Verified backgrounds",len(bg),"and 3 bundled profiles")
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Nocturne-Books.apk | head -1 || true
           stat -c "%s bytes" Nocturne-Books.apk
           sha256sum Nocturne-Books.apk
       - uses: actions/upload-artifact@v4

@@ -492,6 +492,7 @@ class BookPlaybackTest {
 
     @Test fun rolePlayback() {
         loadFixture()
+        FamilyProfiles.load(ctx)
         val file=File(ctx.cacheDir,"two-speakers.fb2")
         file.writeText("""<?xml version="1.0" encoding="UTF-8"?>
         <FictionBook><description><title-info><book-title>Два фонаря</book-title></title-info></description>
@@ -520,6 +521,7 @@ class BookPlaybackTest {
             android.util.Log.i("BookTest","Roles $first / ${routed(1)}")
             check(first.windowed(3).contains(listOf(10,11,10)) && first.windowed(3).contains(listOf(13,11,13)))
             check(first.last()==11 && routed(1).first()==11)
+            assertEquals(57,app.nocturne.ambience.BgCatalog.bundled(ctx).size)
             val pack=requireNotNull(FamilyProfiles.pack)
             val extra=pack.copy(names=pack.names+listOf("Probe A","Probe B"),
                 vectors=pack.vectors+pack.vectors.take(2),delivery=pack.delivery+listOf(Delivery(),Delivery()),
@@ -529,6 +531,18 @@ class BookPlaybackTest {
             check(expanded.names.size==5 && expanded.room && expanded.style==2)
             ActivityScenario.launch(MainActivity::class.java).use { a ->
                 expectText("Читать")
+                val blendKey="voice.blend.1"
+                val original=prefs.getBoolean(blendKey,false)
+                try {
+                    fun preview(mode:Boolean):ByteArray {
+                        prefs.edit().putBoolean(blendKey,mode).apply()
+                        return Speech.render(ctx,16,"Вдали погас свет.",true,true)
+                    }
+                    val full=preview(false)
+                    val soft=preview(true)
+                    check(full.size==soft.size && !full.contentEquals(soft))
+                    check(full.contentEquals(preview(false)))
+                } finally { prefs.edit().putBoolean(blendKey,original).apply() }
                 a.onActivity { AppState.books.add(book) }
                 runBlocking { ChapterReserve.prepare(ctx,book,1) { _,_-> } }
                 a.onActivity { PlaybackManager.open(book.id,0) }

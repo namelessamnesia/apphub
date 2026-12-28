@@ -1,0 +1,66 @@
+name: Nocturne • Role playback test
+on:
+  push:
+    branches: [nocturne-books, research/role-playback]
+    paths: ['nocturne-qa/**', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-roles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nocturne-roles-test-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+            /nocturne-voices/
+            /nocturne-profiles/
+            /nocturne-qa/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ru-v56.pt
+          key: silero-04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-fonts
+          key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Prepare offline test app (x86_64)
+        run: |
+          NOCTURNE_QA_FAMILY=1 bash nocturne-books/prepare.sh
+          mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          cd nocturne
+          gradle --no-daemon --console=plain -PbookEmulator assembleDebug assembleDebugAndroidTest
+      - name: Allow runner to use hardware acceleration
+        run: |
+          if ! command -v setfacl; then sudo apt-get install -y acl; fi
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          cores: 2
+          disable-animations: true
+          script: bash nocturne-qa/roles.sh

@@ -1,0 +1,11 @@
+# Reversible colour trial and role playback
+
+Previous delivery 6152c6b remains selectable with register on and phrase and soft switches off. Test branch only. Use the role workflow for the cast player, not as a replacement for the full reading test. No personal samples or additional profiles in CI.
+
+Run transfer.py after measure.py and register_trial.py. All five paths use the same source per sentence. Order: original Silero, OpenVoice, 74% target conditioning, experimental source transients, spectral envelope transfer retaining source excitation. Equal RMS. CPU desktop whole-utterance approximation. Final column in the reproducible script uses the bundled target instead of private reference data. Only the 74% option is implemented on Android, in one decoder pass. Never mix two unaligned voiced signals.
+
+Three phrases for slot 16, median absolute F0 discrepancy on mutually voiced frames (semitones) 1.41 full vs 1.03 soft. Voicing disagreement median 6.6% vs 4.9%. Level envelope correlations ~0.96–0.98. Median cosine to local comparison reference 0.826 vs 0.760. Source excitation transfer retained pitch within 0.01 semitones but cosine dropped to 0.626. Transient substitution had little pitch effect and was not adopted. All output lengths unchanged. No proof of listener preference. Earlier 27 timing comparisons are separate.
+
+Vosk small ru 0.22 exploratory, five original lines (51 words), register vs register + phrase word edits 6/6, 3/4, 4/5 across slots 15–17. Long sentence errors involved short function words. Repeated decoding varied. The word check script also accepts comparator/{0..4}.wav from local Piper Ruslan (0 edits, different speaker). Model card identifies CC BY-NC-SA 4.0 dataset. Do not assume redistribution rights. No engine added.
+
+Speaker changes use a bounded playback-only level adjustment and a 3 ms edge ramp. Only near-digital trailing silence can be shortened at handoffs. Original cached WAV and explicit markup left intact. Test rolePlayback checks two chapters, narration and direct dialogue, changing cast, seek, cache hit and reversible conversion. Private extended packs retain earlier settings only when all existing names, vectors and anchor arrays match exactly.

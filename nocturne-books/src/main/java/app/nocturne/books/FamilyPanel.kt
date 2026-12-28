@@ -80,6 +80,17 @@ import kotlinx.coroutines.withContext
                 fun save(value:Delivery) {
                     if(current!=value)install(pack.copy(delivery=pack.delivery.toMutableList().apply { set(i,value) }))
                 }
+                val blendKey="voice.blend.$i"
+                val blendPrefs=c.getSharedPreferences("nocturne",0)
+                var softTransfer by remember(blendKey) { mutableStateOf(blendPrefs.getBoolean(blendKey,false)) }
+                Text("Мягкий перенос тембра")
+                Switch(softTransfer,{ enabled ->
+                    stop()
+                    blendPrefs.edit().putBoolean(blendKey,enabled).apply()
+                    softTransfer=enabled
+                    changed()
+                },enabled=!importing)
+                Text("Больше исходной интонации, меньше окраски диктора. Только русская речь.",style=MaterialTheme.typography.bodySmall)
                 val preset=RegisterTrial.forSlot(pack,i)
                 if(i>=3) {
                     val key="phrasing.extra.$i"
