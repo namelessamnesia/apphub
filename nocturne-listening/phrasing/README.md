@@ -13,6 +13,12 @@
 | [05A](blind/05A.flac) · [B](blind/05B.flac) | Один и тот же голос, предыдущая и новая обработка длинной фразы. Если различий нет, так и отметьте. |
 | [06A](blind/06A.flac) | «Мельница» целиком, два соседних фрагмента Speech.render без вставленной тишины между файлами |
 
+## Проверка после интеграции
+
+[Основная ветка 465702f](https://github.com/namelessamnesia/apphub/commit/465702f2930f27162a7a3bd224f97061344d731c) · [сборка](https://github.com/namelessamnesia/apphub/actions/runs/52199311243) · [APK в ZIP](https://github.com/namelessamnesia/apphub/actions/runs/52199311243/artifacts/18012675076) · [Android](https://github.com/namelessamnesia/apphub/actions/runs/52199311125) · [WAV](https://github.com/namelessamnesia/apphub/actions/runs/52199311125/artifacts/18012707511).
+
+Обе проверки прошли. SHA-256 распакованного APK f1e0da7b44588509c4ec01e3c82b4d1c4665e759f6eae0313db954d852b0f89a. Размер и сертификат совпали с кандидатом. Версия осталась 0.21.0, для выбора проверенной сборки сверяйте хеш. Из 23 диагностических WAV с кандидатом совпали 22, включая все 18 stock-ab. Различается stock-context-1.wav (3,896 и 3,965 с). Распознавание всей смешанной фразы с language=en вернуло «Good morning» однократно у кандидата и дважды после интеграции. Проверить на слух отдельно. Автораспознавание с принудительным языком не устанавливает факт повтора.
+
 ## Результаты Android
 
 Контроль [403eee1](https://github.com/namelessamnesia/apphub/actions/runs/52178256963/artifacts/18003208825). Проверка кандидата [5edce1e](https://github.com/namelessamnesia/apphub/actions/runs/52195922347) · [WAV](https://github.com/namelessamnesia/apphub/actions/runs/52195922347/artifacts/18010828700) · [сборка](https://github.com/namelessamnesia/apphub/actions/runs/52195922337) · [архив APK](https://github.com/namelessamnesia/apphub/actions/runs/52195922337/artifacts/18009978728). Временные ссылки Actions требуют входа на GitHub. Для долговременного сравнения выбраны пробы FLAC выше. APK кандидата 508 146 556 байт, SHA-256 3d4663805bc0e9e13564cac07cd5e0de276a228f5c828056fee960b904e62f60. Проверенный сертификат e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25. Стабильный выпуск не заменялся.
