@@ -1,7 +1,7 @@
 name: Nocturne Books • Android
 on:
   push:
-    branches: [nocturne-books]
+    branches: [nocturne-books, research/ternovsky-delivery]
     paths: ['nocturne.zip', 'nocturne-books/**', 'nocturne-voices/**', 'nocturne-profiles/export.py', 'nocturne-profiles/fetch.sh', '.github/workflows/nocturne-books.yml']
   workflow_dispatch:
 permissions:

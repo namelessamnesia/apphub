@@ -22,6 +22,19 @@ class LanguageTest {
             val pack=requireNotNull(FamilyProfiles.pack)
             val actors=pack.delivery.mapIndexed { i,v -> v.copy(englishActor=listOf(6,9,7)[i]) }
             check(FamilyPack.parse(pack.copy(delivery=actors).encode()).delivery==actors)
+            val settings=ctx.getSharedPreferences("nocturne",0)
+            val old=settings.getBoolean("lowerNarrator",false)
+            try {
+                val line="За окном медленно гаснет свет. Ты слышишь шорох у двери?"
+                fun sample(enabled:Boolean):ByteArray {
+                    settings.edit().putBoolean("lowerNarrator",enabled).apply()
+                    return Speech.render(ctx,16,line,true,true).also { check(it.size>44100) }
+                }
+                val normal=sample(false)
+                check(!normal.contentEquals(sample(true)))
+                check(normal.contentEquals(sample(false)))
+                check(FamilyProfiles.pack===pack)
+            } finally { settings.edit().putBoolean("lowerNarrator",old).apply() }
             val resolver=Homographs(ctx)
             try {
                 val mark=resolver.mark("за окном виден старинный замок.",emptySet())
