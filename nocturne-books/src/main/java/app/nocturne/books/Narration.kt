@@ -62,6 +62,26 @@ object Phrases {
     private val abbreviations = Regex("""(?:\b[А-ЯЁA-Z]|(?:^|\s)(?:г|ул|стр|т|им|др|см|рис|гл|д|н|п|вв))\.$""")
     const val LIMIT = 148
     fun clean(s: String) = s.replace("\u00ad", "").replace("\uFEFF", "").replace(spaces, " ").trim()
+    private val bindRight=setOf("в","во","с","со","на","у","к","ко","за","под","над","из","для","от","до",
+        "по","при","без","об","о","через","перед","не","ни","и","а","но","что","чтобы","как","или")
+    private val conjunction=setOf("и","а","но","или","пока","когда","чтобы","потому","который","которая")
+    // Only the fallback for unpunctuated Russian. Keep the preposition with its
+    // complement and leave enough right context for a separate model call.
+    private fun breath(window:String,remaining:Int):Int? {
+        if(window.none { it in 'а'..'я' || it in 'А'..'Я' } || '<' in window || '>' in window)return null
+        val limit=minOf(LIMIT,remaining-32)
+        var fallback:Int?=null
+        for(i in limit downTo maxOf(72,limit-48)) {
+            if(window[i]!=' ')continue
+            val left=window.substring(0,i).substringAfterLast(' ').lowercase().replace("+","")
+            val right=window.substring(i+1).substringBefore(' ').lowercase().replace("+","")
+            if(left in bindRight || left.lastOrNull()?.isDigit()==true ||
+                right in setOf("ли","же","бы","б","ж"))continue
+            if(right in conjunction)return i
+            if(fallback==null)fallback=i
+        }
+        return fallback
+    }
     fun divide(raw: String): Sequence<String> = sequence {
         val text = raw.split('\u2029').joinToString("\u2029") { clean(it) }
         var offset = 0
@@ -72,6 +92,7 @@ object Phrases {
                     .lastOrNull { it in 25..LIMIT && !abbreviations.containsMatchIn(window.take(it)) }
                 val soft = weak.findAll(window).lastOrNull { it.range.last in 60 until LIMIT }
                 strong ?: soft?.let { it.range.last + 1 }
+                    ?: breath(window,text.length-offset)
                     ?: window.lastIndexOf(' ', LIMIT).takeIf { it > 0 }
                     ?: if (window[LIMIT].isLowSurrogate()) LIMIT - 1 else LIMIT
             }

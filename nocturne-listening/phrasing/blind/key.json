@@ -1,0 +1,62 @@
+{
+  "01A": [
+    "stock-ab-16-5-restored.wav",
+    0.5891
+  ],
+  "01B": [
+    "stock-ab-16-5-base.wav",
+    0.976
+  ],
+  "01C": [
+    "piper-5.wav",
+    0.8431
+  ],
+  "01D": [
+    "sampled-5.wav",
+    1.0467
+  ],
+  "02A": [
+    "stock-ab-15-2-restored.wav",
+    0.4905
+  ],
+  "02B": [
+    "stock-ab-15-3-restored.wav",
+    0.4836
+  ],
+  "03A": [
+    "stock-ab-16-1-base.wav",
+    0.7114
+  ],
+  "03B": [
+    "stock-ab-16-1-restored.wav",
+    0.5952
+  ],
+  "03C": [
+    "stock-ab-16-1-colour.wav",
+    0.4901
+  ],
+  "04A": [
+    "stock-ab-17-4-base.wav",
+    0.5894
+  ],
+  "04B": [
+    "stock-ab-17-4-restored.wav",
+    0.5018
+  ],
+  "04C": [
+    "piper-4.wav",
+    0.6597
+  ],
+  "05A": [
+    "control/stock-ab-16-5-restored.wav",
+    0.587
+  ],
+  "05B": [
+    "candidate/stock-ab-16-5-restored.wav",
+    0.5891
+  ],
+  "06A": [
+    "stock-bridge-0.wav",
+    0.952
+  ]
+}

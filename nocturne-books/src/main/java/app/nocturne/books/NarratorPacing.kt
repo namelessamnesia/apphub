@@ -198,7 +198,11 @@ internal object NarratorPacing {
                     if(start>0)cut[i]*=k
                     if(end<x.size)cut[cut.lastIndex-i]*=k
                 }
-                append(apply(cut,line.text,style,rate,scale,line.paragraph,exact==null))
+                // Never pad a mid-clause transport boundary like a written comma.
+                // Leave all real PCM (including weak final consonants) intact.
+                val unmarked=line.expressive && line.continues && !line.english &&
+                    !line.paragraph && line.text.lastOrNull()?.isLetter()==true
+                append(apply(cut,line.text,style,rate,scale,line.paragraph,exact==null && !unmarked))
             }
             if(exact!=null) append(FloatArray((exact*rate/1000.0).roundToInt()))
         }
