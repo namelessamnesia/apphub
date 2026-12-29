@@ -1,0 +1,12 @@
+# Nocturne 176 installation verification
+
+User reported the system installer saying the package was invalid. Do not tell the user to uninstall or lose book state. The single existing [release APK](https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-176-all/Nocturne-Books-176.apk) is 905456385 bytes, SHA-256 `5e24f0f9ce4fa888b8e5d534db09cad5497ee4cb3cad0ae0da60860b2baa8ec7`. It contains six E+D profiles and 57 backgrounds. Package app.nocturne.debug, versionCode 176, minSdk 26, targetSdk 35, same signing certificate as the previous versionCode 151 release.
+
+## Results as of 2026-12-29 06:06 UTC
+- [Run 52459872670](https://github.com/namelessamnesia/apphub/actions/runs/52459872670): exact downloaded APK verified and installed clean and as an update on APIs 34 and 35; test sentinel survived. The implicit am-start command did not resolve the activity.
+- [Run 52460511637](https://github.com/namelessamnesia/apphub/actions/runs/52460511637): pushed file install and streamed update both succeeded. Actual launcher intent dispatched and process ran; notification permission dialog prevented foreground assertion.
+- [Run 52461128832](https://github.com/namelessamnesia/apphub/actions/runs/52461128832): both emulator jobs passed. On 34 and 35, clean push install, actual launcher, foreground MainActivity and package PID, streamed update from 151 to 176, sentinel retained and post-update activity launch. Runtime permissions were granted solely on test emulators. SHA-256 and signature verified separately. APK bytes unchanged.
+
+Workflow: delivery/nocturne-176-all, commit 77febfccd66f2bece083afabbd1baea7237e373a. Environments were x86_64 emulators with ARM64 translation, 4096-byte pages and ample disk. No physical device verification or direct reproduction of user's install rejection. The APK install itself is verified under these conditions; do not claim the device issue is fixed.
+
+A static ELF audit found 4096-byte PT_LOAD alignment in arm64 libc++_shared, fbjni and pytorch_jni_lite, 16384-byte alignment in ORT and sherpa. Investigate 16 KiB device support only if the actual device indicates this is relevant. This is not evidence that page alignment caused this error. Obtain actual phone model, Android version, free storage, downloaded file size and source, and preferably exact PackageInstaller/ADB error on that device. Preserve the existing package/signing certificate; avoid another large download until the diagnosis changes.
