@@ -215,7 +215,7 @@ class BookPlaybackTest {
                 compose.onNodeWithText(name).performScrollTo().performClick()
                 compose.onNodeWithText("Проба на тексте книги").performScrollTo()
                 shot("picker-$id")
-                val button=device.wait(Until.findObject(By.text("Выбрать")),5000)
+                val button=requireNotNull(device.wait(Until.findObject(By.text("Выбрать")),5000))
                 assertTrue(button.visibleCenter.y in 1 until device.displayHeight/2)
                 device.click(button.visibleCenter.x,button.visibleCenter.y)
                 compose.waitForIdle()
