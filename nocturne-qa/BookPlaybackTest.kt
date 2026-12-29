@@ -206,11 +206,13 @@ class BookPlaybackTest {
 
     // Regression: choose the actual family narrator and play text from a cold process.
     // Do not pre-render a sample or prime the cache first.
-    @Test fun coldChonishvili() {
+    @Test fun coldChonishvili() = coldFamilyRead(true)
+    @Test fun coldChonishviliOld() = coldFamilyRead(false)
+    private fun coldFamilyRead(ed:Boolean) {
         val b=loadFixture()
         val prefs=ctx.getSharedPreferences("nocturne",0)
         // Stock family mode, no role overrides or accelerated tempo.
-        prefs.edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+        prefs.edit().putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
@@ -259,15 +261,17 @@ class BookPlaybackTest {
             }
             android.util.Log.i("FamilyTrace","end first="+first+" periods="+heard+" calls="+(EdVoices.calls-before)+" error="+failure)
             assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=2)
-            assertTrue("No actual ED calls",EdVoices.calls>before)
+            assertTrue("Unexpected ED path",if(ed) EdVoices.calls>before else EdVoices.calls==before)
             a.onActivity { PlaybackManager.pause() }
         }
     }
 
 
-    @Test fun coldChonishviliPreview() {
+    @Test fun coldChonishviliPreview() = coldFamilyPreview(true)
+    @Test fun coldChonishviliOldPreview() = coldFamilyPreview(false)
+    private fun coldFamilyPreview(ed:Boolean) {
         loadFixture()
-        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
@@ -284,7 +288,7 @@ class BookPlaybackTest {
             var last=0L
             while(SystemClock.elapsedRealtime()-start<300000 && !started) {
                 val elapsed=SystemClock.elapsedRealtime()-start
-                started=am.isMusicActive && EdVoices.calls>before
+                started=am.isMusicActive && (if(ed) EdVoices.calls>before else EdVoices.calls==before)
                 if(elapsed-last>=10000) {
                     android.util.Log.i("FamilyTrace","preview elapsed="+elapsed+" active="+am.isMusicActive+
                         " calls="+(EdVoices.calls-before))
@@ -298,18 +302,20 @@ class BookPlaybackTest {
         }
     }
 
-    @Test fun coldChonishviliDirect() {
+    @Test fun coldChonishviliDirect() = coldFamilyDirect(true)
+    @Test fun coldChonishviliOldDirect() = coldFamilyDirect(false)
+    private fun coldFamilyDirect(ed:Boolean) {
         ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).commit()
-        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("ed.enabled.1",true)
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
         FamilyProfiles.load(ctx)
-        assertTrue("ED not matched",FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true)
+        assertEquals(ed,FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true)
         val before=EdVoices.calls
         val start=SystemClock.elapsedRealtime()
         val wave=Speech.render(ctx,15,"Где твой плащ?")
         android.util.Log.i("FamilyTrace","direct ms="+(SystemClock.elapsedRealtime()-start)+" bytes="+wave.size+
             " calls="+(EdVoices.calls-before))
-        assertTrue(wave.size>16000 && EdVoices.calls>before)
+        assertTrue(wave.size>16000 && (if(ed) EdVoices.calls>before else EdVoices.calls==before))
         Speech.release()
     }
 

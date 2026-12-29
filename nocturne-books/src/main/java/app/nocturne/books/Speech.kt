@@ -162,7 +162,12 @@ object Speech {
                 }
             } else if(pack==null && (!clear || piece.english)) pcm else {
                 val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
-                if(pack!=null) renderer.colour(pack,index,pcm,piece.english,piece.expressive,phrasing,softTransfer)
+                if(pack!=null) {
+                    val prior=android.os.SystemClock.elapsedRealtime()
+                    renderer.colour(pack,index,pcm,piece.english,piece.expressive,phrasing,softTransfer).also {
+                        android.util.Log.i("FamilyStage","prior colour slot="+index+" samples="+it.size+" ms="+(android.os.SystemClock.elapsedRealtime()-prior))
+                    }
+                }
                 else renderer.diction(pcm,source,sid).also {
                     if(piece.expressive && !piece.english) ProfileAudio.recoverConsonants(pcm,it)
                 }
