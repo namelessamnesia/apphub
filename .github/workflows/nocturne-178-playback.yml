@@ -1,4 +1,4 @@
-name: Nocturne 178 prior family mode regression (no release)
+name: Nocturne 178 optimized native family test (no release)
 on:
   push:
     branches: [research/nocturne-178-playback]
@@ -88,11 +88,11 @@ jobs:
           adb logcat -v threadtime -s FamilyTrace:I FamilyStage:I BookTest:I EdVoices:W AndroidRuntime:E MediaCodec:E > family.log &
           p=$!
           set +e
-          timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliOld' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee live-result.txt
+          timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishvili' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee live-result.txt
           adb shell am force-stop app.nocturne.debug
-          timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliOldPreview' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee preview-result.txt
+          timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliPreview' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee preview-result.txt
           adb shell am force-stop app.nocturne.debug
-          timeout 300 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliOldDirect' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee direct-result.txt
+          timeout 300 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliDirect' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee direct-result.txt
           kill "$p" || true
           cat family.log
           set -e

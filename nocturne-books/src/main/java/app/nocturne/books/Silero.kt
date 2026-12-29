@@ -21,7 +21,7 @@ internal class Silero(private val ctx:Context) {
     private var accent:Module?=null
     private val stressCache=android.util.LruCache<String,String>(4096)
 
-    init { LitePyTorchAndroid.setNumThreads(3) }
+    init { LitePyTorchAndroid.setNumThreads(2) }
 
     private fun stressed(text:String):String {
         val words=SpokenRussian.words(text)

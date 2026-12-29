@@ -237,8 +237,10 @@ class BookPlaybackTest {
             var last=0L
             val heard=mutableSetOf<Int>()
             var first=-1L
+            var stallSince=-1L
+            var maxStall=0L
             var failure:String?=null
-            while(SystemClock.elapsedRealtime()-start<300000 && heard.size<2 && failure==null) {
+            while(SystemClock.elapsedRealtime()-start<300000 && heard.size<3 && failure==null) {
                 val elapsed=SystemClock.elapsedRealtime()-start
                 a.onActivity {
                     val p=PlayerHolder.exo
@@ -247,6 +249,10 @@ class BookPlaybackTest {
                     if(p!=null && playing && uri?.getQueryParameter("v")=="15" && p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()){
                         if(first<0)first=elapsed
                         heard.add(p.currentPeriodIndex)
+                        if(stallSince>=0) { maxStall=maxOf(maxStall,elapsed-stallSince);stallSince=-1 }
+                    } else if(first>=0 && p!=null && p.playWhenReady && p.playbackState==androidx.media3.common.Player.STATE_BUFFERING) {
+                        if(stallSince<0)stallSince=elapsed
+                        maxStall=maxOf(maxStall,elapsed-stallSince)
                     }
                     failure=p?.playerError?.errorCodeName
                     if(elapsed-last>=10000 || failure!=null) {
@@ -259,9 +265,10 @@ class BookPlaybackTest {
                 }
                 SystemClock.sleep(200)
             }
-            android.util.Log.i("FamilyTrace","end first="+first+" periods="+heard+" calls="+(EdVoices.calls-before)+" error="+failure)
-            assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=2)
+            android.util.Log.i("FamilyTrace","end first="+first+" maxStall="+maxStall+" periods="+heard+" calls="+(EdVoices.calls-before)+" error="+failure)
+            assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=3)
             assertTrue("Unexpected ED path",if(ed) EdVoices.calls>before else EdVoices.calls==before)
+            if(ed) assertTrue("Audible gap after start: $maxStall ms",maxStall<=2000)
             a.onActivity { PlaybackManager.pause() }
         }
     }

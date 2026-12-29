@@ -141,11 +141,11 @@ internal object EdVoices {
         android.util.Log.i("FamilyStage","ed assets ms="+(android.os.SystemClock.elapsedRealtime()-t0))
         val open=android.os.SystemClock.elapsedRealtime()
         val model=session ?: OrtSession.SessionOptions().use { opts ->
-            opts.setIntraOpNumThreads(3)
+            opts.setIntraOpNumThreads(2)
             opts.setInterOpNumThreads(1)
             opts.setCPUArenaAllocator(false)
             opts.setMemoryPatternOptimization(false)
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
             env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it; android.util.Log.i("FamilyStage","ed model open ms="+(android.os.SystemClock.elapsedRealtime()-open))}
         }
         val use=requested && "weight" in model.inputNames
