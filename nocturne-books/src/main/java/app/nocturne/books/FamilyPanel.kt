@@ -70,6 +70,16 @@ import kotlinx.coroutines.withContext
             val active=remember(version) { EdVoices.enabled(c) }
             if(installed) {
                 Text("E+D · офлайн · "+(0..minOf(5,pack.names.lastIndex)).count { EdVoices.matches(c,pack,it) }+" из 6")
+                if(active && EdVoices.embedded()) {
+                    val distinct=remember(version){ EdVoices.distinct(c) }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Усилить сходство · проба",Modifier.weight(1f))
+                        Switch(checked=distinct,enabled=!importing,onCheckedChange={
+                            stop();EdVoices.setDistinct(c,it);changed()
+                        })
+                    }
+                    Text("Меняет тембр шести голосов. Выключите для звучания версии 177.",style=MaterialTheme.typography.bodySmall)
+                }
                 TextButton(enabled=!importing,onClick={stop();EdVoices.switch(c,!active);changed()}) {
                     Text(if(active)"Вернуть прежнее звучание" else "Включить E+D")
                 }
