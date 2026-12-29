@@ -1,0 +1,37 @@
+name: Nocturne 178 ED CPU triage (no release)
+on:
+  push:
+    branches: [research/nocturne-178-playback]
+    paths: ['.github/workflows/nocturne-178-ed-bench.yml','nocturne-qa/ed_cpu_bench.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: /nocturne-qa/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Extract exact ED graph and profile and run CPU comparison
+        run: |
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o original.apk
+          echo 'f0208fc0d066c3ca7152b47cc7c8dd4932a95abd83847d35b5597373cdba5f28  original.apk' | sha256sum -c -
+          unzip -qo original.apk 'assets/ed/ed.onnx' 'assets/ed/slot0' -d bench
+          rm original.apk
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y espeak-ng
+          pip install -q onnx==1.17.0 onnxruntime==1.22.0 numpy==1.26.4 scipy==1.13.1
+          python -u nocturne-qa/ed_cpu_bench.py bench/assets/ed bench/work | tee bench.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ed-cpu-timings
+          path: |
+            bench.log
+            bench/work/results.json
