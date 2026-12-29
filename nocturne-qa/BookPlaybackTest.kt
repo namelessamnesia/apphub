@@ -203,6 +203,39 @@ class BookPlaybackTest {
         return book
     }
 
+    @Test fun chatterSwitch() {
+        Speech.accept(ctx)
+        FamilyProfiles.load(ctx)
+        check(ChatterVoices.available(ctx))
+        ChatterVoices.switch(ctx,true)
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true)
+            .putBoolean("roles",false).apply()
+        val f=File(ctx.cacheDir,"Дождь.txt")
+        f.writeText("Вечер сегодня тихий. Дождь наконец стих.\n\nМы вышли на крыльцо.")
+        val book=runBlocking {BookImport.load(ctx,Uri.fromFile(f),20)}
+        LibraryStore.saveBooks(ctx,listOf(book))
+        ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
+        f.delete()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            for(id in listOf(20,18)) {
+                val before=ChatterVoices.callsForSlot(id-15)
+                a.onActivity{PlaybackManager.changeVoice(book.id,id,true)}
+                assertTrue("Family voice $id didn't start",playing(480000))
+                a.onActivity {
+                    val uri=PlayerHolder.exo?.currentMediaItem?.localConfiguration?.uri
+                    assertEquals(id.toString(),uri?.getQueryParameter("v"))
+                }
+                assertTrue("Chatterbox not used for $id",ChatterVoices.callsForSlot(id-15)>before)
+                android.util.Log.i("BookTest","Live Chatterbox narrator $id")
+            }
+            a.onActivity{PlaybackManager.pause()}
+        }
+        Speech.release()
+    }
+
     @Test fun pickerSwitch() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->

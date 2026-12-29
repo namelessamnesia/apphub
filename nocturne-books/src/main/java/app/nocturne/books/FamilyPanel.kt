@@ -65,7 +65,21 @@ import kotlinx.coroutines.withContext
         }
     }
     if (pack!=null) {
-        if(android.os.Process.is64Bit()) {
+        val chatter=remember(version){ChatterVoices.available(c)}
+        val direct=remember(version){ChatterVoices.enabled(c)}
+        if(chatter) {
+            Text("Chatterbox · прямой синтез",style=MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Все шесть семейных голосов",Modifier.weight(1f))
+                Switch(checked=direct,enabled=!importing,onCheckedChange={
+                    stop();ChatterVoices.switch(c,it);changed()
+                })
+            }
+            Text(if(direct) "Синтез непосредственно по профилю, без Айдара. Первое открытие модели и подготовка главы могут занять время. При ошибке выберите прежний режим вручную."
+                else "Сейчас прежний режим. Включите Chatterbox для более естественной дикции.",style=MaterialTheme.typography.bodySmall)
+            if(direct) Text("Активно: "+(0..minOf(5,pack.names.lastIndex)).count { ChatterVoices.matches(c,pack,it) }+" из 6",style=MaterialTheme.typography.bodySmall)
+        }
+        if(android.os.Process.is64Bit() && !direct) {
             val installed=remember(version) { EdVoices.installed(c) }
             val active=remember(version) { EdVoices.enabled(c) }
             if(installed) {
@@ -112,7 +126,7 @@ import kotlinx.coroutines.withContext
                 }
                 Switch(pack.room,{install(pack.copy(room=it))},enabled=!importing)
             }
-            Text("Основа задаёт ритм и интонацию. После замены нажмите ▶ у нужного голоса.",
+            Text(if(direct)"Chatterbox сохраняет исходное произношение модели. Темп и высота прежнего переноса применяются только в старом режиме; скорость воспроизведения доступна в плеере." else "Основа задаёт ритм и интонацию. После замены нажмите ▶ у нужного голоса.",
                 style=MaterialTheme.typography.bodySmall)
             for(i in pack.names.indices) {
                 HorizontalDivider()

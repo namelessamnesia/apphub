@@ -43,7 +43,7 @@ fun SpeechTerms(accept: () -> Unit, dismiss: () -> Unit) {
                 if (theatre) MaskPair(Modifier.fillMaxWidth().height(80.dp))
                 Text("${Voices.all.size} голосов читают по-русски. Текст обрабатывается на телефоне. Подписка и подключение к интернету не нужны.")
                 Spacer(Modifier.height(12.dp))
-                Text("Личные профили работают на телефоне через OpenVoice V2 от MyShell (MIT) и Silero. Используйте свои записи или записи с разрешения диктора. Три встроенных профиля доступны всем. Свои импортированные профили храните в тайне.",style=MaterialTheme.typography.bodyMedium)
+                Text("Личные профили могут работать через Chatterbox Multilingual от Resemble AI (MIT) напрямую по голосовому профилю или в прежнем режиме OpenVoice V2 от MyShell (MIT) и Silero. Используйте свои записи или записи с разрешения диктора. Три встроенных профиля доступны всем. Свои импортированные профили храните в тайне.",style=MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 if(Voices.piperEnabled) Text("Piper · Ирина, Денис, Дмитрий и Руслан. Модели VITS от rhasspy, конверсия k2-fsa. Условия для каждого набора приведены ниже.",style=MaterialTheme.typography.bodyMedium)
                 Text("Пять голосов Silero v5.6 RU от Silero Team доступны для некоммерческого использования по CC BY-NC-SA 4.0. Модель преобразована для PyTorch Lite. Исходник и условия — github.com/snakers4/silero-models.",

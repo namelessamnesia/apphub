@@ -73,15 +73,45 @@ object Speech {
             c.getSharedPreferences("nocturne",0).getBoolean(it.key,false)
         }
         val softTransfer=sid in 15..22 && c.getSharedPreferences("nocturne",0).getBoolean("voice.blend.${sid-15}",false)
-        val ed=sid in 15..20 && FamilyProfiles.pack?.let { EdVoices.matches(c,it,sid-15) }==true
+        val direct=sid in 15..20 && FamilyProfiles.pack?.let { ChatterVoices.matches(c,it,sid-15) }==true
+        if(!ChatterVoices.enabled(c))ChatterVoices.release()
+        val ed=!direct && sid in 15..20 && FamilyProfiles.pack?.let { EdVoices.matches(c,it,sid-15) }==true
         if(!ed) EdVoices.release()
         val distinctMode=ed && EdVoices.distinct(c)
-        val key = sid to "${if(distinctMode)"distinct1/" else ""}${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
+        val key = sid to "${if(direct)"chatter1/" else ""}${if(distinctMode)"distinct1/" else ""}${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
             if(existing!=null) { save?.invoke(key,existing); return existing }
         }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
+        if(direct) {
+            // Direct reference-conditioned synthesis. Keep the original phonemes and
+            // delivery; don't send family voice text through Silero or OpenVoice.
+            val personal=requireNotNull(FamilyProfiles.pack)
+            val index=sid-15
+            val delivery=personal.delivery[index]
+            EdVoices.release()
+            engine?.release();engine=null;engineId=-1
+            family?.release();family=null
+            silero?.release();silero=null
+            val directPlan=SpeechPlan.make(text,aliases)
+            val plan=directPlan.mapIndexed { i,piece ->
+                piece.copy(expressive=expressive,continues=continues && i==directPlan.lastIndex)
+            }
+            val signal=NarratorPacing.compose(plan,ProfileAudio.RATE,personal.style,delivery.pause) { piece ->
+                val input=ChatterTokenizer.plain(piece.text,piece.english)
+                onInput?.invoke(piece.english,input)
+                val raw=ChatterVoices.render(c,index,input,piece.english)
+                // All family engines use the existing 22.05 kHz PCM period format.
+                val pcm=ProfileAudio.resample(raw)
+                if(expressive)NarratorPacing.edges(pcm,ProfileAudio.RATE) else pcm
+            }
+            if(familyVersion!=FamilyProfiles.revision)throw InterruptedIOException()
+            val output=if(signal.any{kotlin.math.abs(it)>.0001f})ProfileAudio.normalize(signal,personal.style==2,personal.room)
+                else wave(signal,ProfileAudio.RATE)
+            if(onInput==null) {cache.put(key,output);save?.invoke(key,output)}
+            return output
+        }
         val nativeRu=clear || sid in 10..22
         val plan=if(expressive && nativeRu) RussianProsody.plan(text,aliases,continues)
             else SpeechPlan.make(text,aliases)
@@ -183,6 +213,7 @@ object Speech {
     }
 
     @Synchronized fun release() {
+        ChatterVoices.release()
         EdVoices.release()
         engine?.release()
         engine = null
