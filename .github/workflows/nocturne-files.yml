@@ -1,0 +1,95 @@
+name: Open published APK from Android Downloads over 175
+on:
+  push:
+    branches: [delivery/nocturne-176-all]
+    paths: ['.github/workflows/nocturne-files.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52414064297
+          name: Nocturne-Books-Android
+      - name: Fetch signed releases
+        run: |
+          set -eu
+          root=https://github.com/namelessamnesia/apphub/releases/download
+          curl -fsSL --retry 3 "$root/nocturne-books-176-all/Nocturne-Books-176.apk" -o full.apk
+          echo '5e24f0f9ce4fa888b8e5d534db09cad5497ee4cb3cad0ae0da60860b2baa8ec7  full.apk'|sha256sum -c -
+          echo 'ed69f86baf4194abc3d3864145e6918d246edc7bfbf4e5d1270539284fefdcd7  Nocturne-Books.apk'|sha256sum -c -
+          if ! command -v setfacl; then sudo apt-get install -y acl; fi
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          cat >check.sh <<'TEST'
+          set -eo pipefail
+          adb shell getprop ro.product.cpu.abilist
+          adb install --no-incremental -r Nocturne-Books.apk
+          adb shell run-as app.nocturne.debug touch sentinel
+          adb push full.apk /sdcard/Download/Nocturne-Books-176.apk
+          adb shell sha256sum /sdcard/Download/Nocturne-Books-176.apk
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Nocturne-Books-176.apk
+          adb logcat -c
+          adb shell am start -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/root/primary -t vnd.android.document/root || adb shell am start -a android.intent.action.VIEW_DOWNLOADS
+          python3 files.py || { adb logcat -d |grep -iE 'INSTALL_FAILED|INSTALL_PARSE|parse error|invalid apk|failed to extract|PackageInstaller' |tail -45; exit 1; }
+          adb shell dumpsys package app.nocturne.debug |grep -F 'versionCode=176 '
+          adb shell run-as app.nocturne.debug ls sentinel
+          adb shell am start -W -n app.nocturne.debug/app.nocturne.MainActivity
+          sleep 6
+          adb shell pidof app.nocturne.debug
+          adb shell dumpsys activity activities |grep -E 'mResumedActivity|topResumedActivity'|head -2
+          TEST
+          cat >files.py <<'PY'
+          import re,time,subprocess,xml.etree.ElementTree as ET
+          def sh(*args):
+              return subprocess.check_output(['adb','shell',*args],text=True)
+          def tap(n):
+              x,y,u,v=map(int,re.findall(r'\d+',n.get('bounds')))
+              sh('input','tap',str((x+u)//2),str((y+v)//2))
+          for i in range(30):
+              time.sleep(2)
+              if 'versionCode=176 ' in sh('dumpsys','package','app.nocturne.debug'):
+                  print('Upgrade confirmed via Downloads',flush=True)
+                  break
+              try:
+                  sh('uiautomator','dump','/sdcard/ui.xml')
+                  ns=list(ET.fromstring(sh('cat','/sdcard/ui.xml')).iter('node'))
+              except Exception: continue
+              texts=[n.get('text') for n in ns if n.get('text')]
+              print(i,ns[0].get('package') if ns else '-',texts[:18],flush=True)
+              if any('not installed' in t.lower() or 'parsing the package' in t.lower() for t in texts):raise RuntimeError(texts)
+              buttons=['Nocturne-Books-176.apk','Nocturne-Books-176','Update','Install','Package installer','Just once','Settings','Download','Downloads']
+              if any('Allow from this source' in t for t in texts):
+                  switch=next((n for n in ns if n.get('checkable')=='true'),None)
+                  if switch is not None and switch.get('checked')=='false': tap(switch); time.sleep(1)
+                  sh('input','keyevent','4')
+                  continue
+              for label in buttons:
+                  n=next((n for n in ns if n.get('text').lower()==label.lower() and n.get('enabled')=='true'),None)
+                  if n is not None:
+                      tap(n)
+                      break
+              else:
+                  if i in (3,8):sh('am','start','-a','android.intent.action.VIEW_DOWNLOADS')
+          else:raise RuntimeError('Upgrade was not observed')
+          PY
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8G
+          cores: 2
+          disable-animations: true
+          script: bash check.sh
