@@ -43,7 +43,7 @@ jobs:
             adb logcat -c
             echo "Installing $1"
             mode="${2:---no-streaming}"
-            if ! adb install "$mode" --no-incremental -r "$1"; then
+            if ! adb install "$mode" --no-incremental -r -g "$1"; then
               adb logcat -d |grep -iE 'INSTALL_FAILED|INSTALL_PARSE|failed to extract|parse error|exception|invalid apk'|tail -30
               failed=1
               return 1
@@ -62,8 +62,19 @@ jobs:
               adb shell am start -W -n "$pkg/app.nocturne.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
               sleep 8
             fi
+            seen=0
+            for n in $(seq 1 10); do
+              if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep "$pkg"; then seen=1; break; fi
+              if adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | grep "$pkg"; then seen=1; break; fi
+              sleep 2
+            done
             adb shell pidof "$pkg" || { adb logcat -d -b crash|tail -60; failed=1; }
-            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep "$pkg" || { adb logcat -d -b crash|tail -60; failed=1; }
+            if [ "$seen" -ne 1 ]; then
+              adb shell dumpsys activity activities | grep -E 'ResumedActivity|topRunningActivity|app.nocturne|GrantPermissions' | tail -30
+              adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+              adb logcat -d -b crash|tail -60
+              failed=1
+            fi
           }
           if install_apk full.apk; then
             launch
