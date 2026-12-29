@@ -1,4 +1,4 @@
-name: Nocturne 179 Chatterbox family
+name: Nocturne 180 Chatterbox family
 on:
   push:
     branches: [research/chatterbox-family]
@@ -66,35 +66,35 @@ jobs:
           bash nocturne-voices/runtime.sh
           mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
           cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
-          (cd nocturne && GITHUB_RUN_NUMBER=59 gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest testDebugUnitTest)
-          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books-179.apk
+          (cd nocturne && GITHUB_RUN_NUMBER=60 gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest testDebugUnitTest)
+          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books-180.apk
           cp nocturne/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk test.apk
           bt=$ANDROID_HOME/build-tools/35.0.0
-          "$bt/apksigner" verify --print-certs Nocturne-Books-179.apk | grep -F e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25
-          "$bt/aapt" dump badging Nocturne-Books-179.apk | grep "package: name='app.nocturne.debug' versionCode='179'"
+          "$bt/apksigner" verify --print-certs Nocturne-Books-180.apk | grep -F e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25
+          "$bt/aapt" dump badging Nocturne-Books-180.apk | grep "package: name='app.nocturne.debug' versionCode='180'"
           python3 - <<'PY'
           import zipfile,json,hashlib,os
           def assets(path):
               return {f.filename:(f.CRC,f.file_size) for f in zipfile.ZipFile(path).infolist() if f.filename.startswith('assets/') and f.file_size}
-          a,b=assets('previous.apk'),assets('Nocturne-Books-179.apk')
+          a,b=assets('previous.apk'),assets('Nocturne-Books-180.apk')
           assert all(b.get(k)==v for k,v in a.items()),"Old resource missing or changed"
           assert sum('backgrounds/' in f for f in b)==57
-          with zipfile.ZipFile('Nocturne-Books-179.apk') as z:
+          with zipfile.ZipFile('Nocturne-Books-180.apk') as z:
               m=json.loads(z.read('assets/chatter/manifest.json'))
               for f in m['files']:
                   h=hashlib.sha256()
                   with z.open('assets/chatter/'+f['name']) as src:
                       while buf:=src.read(1048576): h.update(buf)
                   assert h.hexdigest()==f['sha256']
-          assert os.path.getsize('Nocturne-Books-179.apk')<2*1024**3,"APK too large for direct GitHub asset"
+          assert os.path.getsize('Nocturne-Books-180.apk')<2*1024**3,"APK too large for direct GitHub asset"
           print('assets',len(b),'backgrounds',sum('backgrounds/' in f for f in b),'chatter',sum('/chatter/' in f for f in b))
           PY
-          sha256sum Nocturne-Books-179.apk
+          sha256sum Nocturne-Books-180.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Nocturne-179-unverified
+          name: Nocturne-180-unverified
           path: |
-            Nocturne-Books-179.apk
+            Nocturne-Books-180.apk
             test.apk
           compression-level: 0
   device:
@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Nocturne-179-unverified
+          name: Nocturne-180-unverified
       - name: Fetch the exact previous release
         run: |
           curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o previous.apk
@@ -117,7 +117,7 @@ jobs:
           adb shell df -h /data
           adb install -r -g --no-incremental previous.apk
           adb shell run-as app.nocturne.debug touch update-sentinel
-          adb install -r -g --no-incremental Nocturne-Books-179.apk
+          adb install -r -g --no-incremental Nocturne-Books-180.apk
           adb shell run-as app.nocturne.debug ls update-sentinel
           adb install -r -t --no-incremental test.apk
           adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
@@ -158,11 +158,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Nocturne-179-unverified
+          name: Nocturne-180-unverified
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create nocturne-books-179-chatterbox Nocturne-Books-179.apk --prerelease --latest=false --target "$GITHUB_SHA" --title 'Nocturne Books 179 — Chatterbox' --notes "Все шесть семейных голосов: прямой Chatterbox, без преобразования Silero. Прежний режим сохранён. Синтез на слабом устройстве медленнее реального времени; используйте подготовку главы или переключитесь на прежний режим. 57 фонов. $(sha256sum Nocturne-Books-179.apk)"
-          gh release download nocturne-books-179-chatterbox -p Nocturne-Books-179.apk -D verify
-          cmp Nocturne-Books-179.apk verify/Nocturne-Books-179.apk
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/research/chatterbox-family" --jq .object.sha)
+          test "$head" = "$GITHUB_SHA" || { echo "Superseded build; do not publish"; exit 1; }
+          gh release create nocturne-books-180-chatterbox Nocturne-Books-180.apk --prerelease --latest=false --target "$GITHUB_SHA" --title 'Nocturne Books 180 — Chatterbox' --notes "Все шесть семейных голосов: прямой Chatterbox, без преобразования Silero. Прежний режим сохранён. Синтез на слабом устройстве медленнее реального времени; используйте подготовку главы или переключитесь на прежний режим. 57 фонов. $(sha256sum Nocturne-Books-180.apk)"
+          gh release download nocturne-books-180-chatterbox -p Nocturne-Books-180.apk -D verify
+          cmp Nocturne-Books-180.apk verify/Nocturne-Books-180.apk

@@ -3,6 +3,7 @@ package app.nocturne.books;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.*;
 
@@ -13,7 +14,8 @@ final class ChatterTokenizer {
     // Android uses ICU Unicode properties by default and rejects UNICODE_CHARACTER_CLASS.
     private static final String WORD_CHARS="\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}\\u200C\\u200D";
     private static final Pattern WORD=Pattern.compile("["+WORD_CHARS+"]+|[^"+WORD_CHARS+"\\s]+");
-    private static final Pattern YO=Pattern.compile("(?<![\\p{L}])ушёл(?![\\p{L}])");
+    private static final Pattern STRESS=Pattern.compile("\\+([аеёиоуыэюя])");
+    private static final int TEXT_EMBEDDINGS=2352;
     final Map<String,Integer> vocab=new HashMap<>(), ranks=new HashMap<>(), added=new HashMap<>();
     ChatterTokenizer(File file) throws IOException, JSONException {
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -44,13 +46,22 @@ final class ChatterTokenizer {
                 else i++;
             }
         }
-        for(String t:s)out.add((long)vocab.getOrDefault(t,1));
+        for(String t:s){
+            int id=vocab.getOrDefault(t,1);
+            // The export has fewer embedding rows than the extended tokenizer.
+            // NFKD has already decomposed й/ё; unsupported decorations must not crash inference.
+            out.add((long)(id<TEXT_EMBEDDINGS?id:1));
+        }
     }
     static String plain(String text,boolean english){
-        String t=text.toLowerCase(Locale.ROOT).replace("+","").replaceAll("[\\p{Z}\\s]+"," ").trim();
-        // Narrow workaround verified for this word in Russian question; do not flatten all ё.
-        if(!english)t=YO.matcher(t).replaceAll("ушел");
-        return t;
+        String t=text.toLowerCase(Locale.ROOT);
+        // Honor explicit Russian stress marks (Silero syntax) with the combining acute
+        // accent used by the original multilingual tokenizer. Ё carries its own stress.
+        if(!english)t=STRESS.matcher(t).replaceAll("$1\u0301").replace("ё\u0301","ё");
+        t=t.replace("+","");
+        // The upstream multilingual tokenizer uses NFKD. Without this, Russian й
+        // and ё are out-of-range IDs 2373/2374 in this 2352-row text embedding.
+        return Normalizer.normalize(t,Normalizer.Form.NFKD).replaceAll("[\\p{Z}\\s]+"," ").trim();
     }
     long[] encode(String text,boolean english){
         String t=plain(text,english);ArrayList<Long> out=new ArrayList<>();

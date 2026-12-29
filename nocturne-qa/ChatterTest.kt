@@ -21,7 +21,7 @@ class ChatterTest {
                 val before=ChatterVoices.callsForSlot(slot)
                 val ed=EdVoices.calls
                 val started=android.os.SystemClock.elapsedRealtime()
-                val pcm=Speech.render(c,15+slot,"Вечер тих.")
+                val pcm=Speech.render(c,15+slot,"Мой ёж спит.")
                 val b=ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
                 check(ChatterVoices.callsForSlot(slot)>before && EdVoices.calls==ed)
                 check(pcm.size>4000 && String(pcm,0,4,Charsets.US_ASCII)=="RIFF" && b.getInt(24)==22050)
@@ -30,7 +30,7 @@ class ChatterTest {
             }
             val count=ChatterVoices.calls
             ChatterVoices.switch(c,false)
-            check(Speech.render(c,20,"Вечер тих.").contentHashCode() !in seen)
+            check(Speech.render(c,20,"Мой ёж спит.").contentHashCode() !in seen)
             check(ChatterVoices.calls==count)
         } finally {
             ChatterVoices.switch(c,previous)
