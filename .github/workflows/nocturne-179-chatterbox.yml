@@ -1,0 +1,168 @@
+name: Nocturne 179 Chatterbox family
+on:
+  push:
+    branches: [research/chatterbox-family]
+    paths:
+      - '.github/workflows/nocturne-179-chatterbox.yml'
+      - 'nocturne-chatter/**'
+      - 'nocturne-qa/ChatterTest.kt'
+      - 'nocturne-qa/BookPlaybackTest.kt'
+      - 'nocturne-books/src/main/java/app/nocturne/books/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+            /nocturne-voices/
+            /nocturne-profiles/
+            /nocturne-qa/
+            /nocturne-chatter/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-fonts
+          key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-chatter
+          key: chatter119-ort122-${{ hashFiles('nocturne-chatter/prepare.py') }}
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare signed APK with all voices and original assets
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o previous.apk
+          echo 'f0208fc0d066c3ca7152b47cc7c8dd4932a95abd83847d35b5597373cdba5f28  previous.apk'|sha256sum -c -
+          sed '/^bash nocturne-books\/voices.sh/,$d' nocturne-books/prepare.sh > nocturne-books/layout.sh
+          bash nocturne-books/layout.sh
+          unzip -qo previous.apk 'assets/*' -d nocturne/app/src/main
+          sed '/^get .*speech.tar.bz2/,$d' nocturne-books/voices.sh > nocturne-books/aar.sh
+          bash nocturne-books/aar.sh nocturne
+          pip install -q onnx==1.17.0 numpy==1.26.4 protobuf==5.29.5 onnxruntime==1.22.0
+          python nocturne-chatter/prepare.py nocturne/app/src/main/assets/chatter nocturne-chatter/profiles --cache "$HOME/.cache/nocturne-chatter"
+          cp nocturne-chatter/LICENSE nocturne/app/src/main/assets/chatter/LICENSE
+          bash nocturne-books/fonts.sh nocturne
+          { echo 'set -euo pipefail'; echo 'tmp=$(mktemp -d)'; echo 'dir="$HOME/.cache/nocturne-voices"'; echo 'mkdir -p "$dir"'; sed -n '/^aar=nocturne/,/isolate_ort.py/p' nocturne-voices/build.sh; } > nocturne-voices/runtime.sh
+          bash nocturne-voices/runtime.sh
+          mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          (cd nocturne && GITHUB_RUN_NUMBER=59 gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest testDebugUnitTest)
+          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books-179.apk
+          cp nocturne/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk test.apk
+          bt=$ANDROID_HOME/build-tools/35.0.0
+          "$bt/apksigner" verify --print-certs Nocturne-Books-179.apk | grep -F e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25
+          "$bt/aapt" dump badging Nocturne-Books-179.apk | grep "package: name='app.nocturne.debug' versionCode='179'"
+          python3 - <<'PY'
+          import zipfile,json,hashlib,os
+          def assets(path):
+              return {f.filename:(f.CRC,f.file_size) for f in zipfile.ZipFile(path).infolist() if f.filename.startswith('assets/') and f.file_size}
+          a,b=assets('previous.apk'),assets('Nocturne-Books-179.apk')
+          assert all(b.get(k)==v for k,v in a.items()),"Old resource missing or changed"
+          assert sum('backgrounds/' in f for f in b)==57
+          with zipfile.ZipFile('Nocturne-Books-179.apk') as z:
+              m=json.loads(z.read('assets/chatter/manifest.json'))
+              for f in m['files']:
+                  h=hashlib.sha256()
+                  with z.open('assets/chatter/'+f['name']) as src:
+                      while buf:=src.read(1048576): h.update(buf)
+                  assert h.hexdigest()==f['sha256']
+          assert os.path.getsize('Nocturne-Books-179.apk')<2*1024**3,"APK too large for direct GitHub asset"
+          print('assets',len(b),'backgrounds',sum('backgrounds/' in f for f in b),'chatter',sum('/chatter/' in f for f in b))
+          PY
+          sha256sum Nocturne-Books-179.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-179-unverified
+          path: |
+            Nocturne-Books-179.apk
+            test.apk
+          compression-level: 0
+  device:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-179-unverified
+      - name: Fetch the exact previous release
+        run: |
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o previous.apk
+          echo 'f0208fc0d066c3ca7152b47cc7c8dd4932a95abd83847d35b5597373cdba5f28  previous.apk'|sha256sum -c -
+      - name: Prepare Android verification
+        run: |
+          sudo chmod 666 /dev/kvm
+          cat > check.sh <<'EOF'
+          set -eo pipefail
+          adb shell df -h /data
+          adb install -r -g --no-incremental previous.apk
+          adb shell run-as app.nocturne.debug touch update-sentinel
+          adb install -r -g --no-incremental Nocturne-Books-179.apk
+          adb shell run-as app.nocturne.debug ls update-sentinel
+          adb install -r -t --no-incremental test.apk
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+          adb shell wm size 1080x2400
+          adb shell wm density 480
+          adb shell settings put system font_scale 1.15
+          adb shell am instrument -w -e class 'app.nocturne.books.ChatterTest#sixProfiles' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee voices
+          adb logcat -d -s BookTest:I AndroidRuntime:E | tail -80
+          grep -q 'OK (1 test)' voices
+          adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#chatterSwitch' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee live
+          adb logcat -d -s BookTest:I AndroidRuntime:E | tail -60
+          grep -q 'OK (1 test)' live
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 6144M
+          disk-size: 14G
+          cores: 4
+          emulator-boot-timeout: 600
+          disable-animations: true
+          script: bash check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Chatterbox-verification
+          path: |
+            voices
+            live
+  publish:
+    needs: device
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-179-unverified
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create nocturne-books-179-chatterbox Nocturne-Books-179.apk --prerelease --latest=false --target "$GITHUB_SHA" --title 'Nocturne Books 179 — Chatterbox' --notes "Все шесть семейных голосов: прямой Chatterbox, без преобразования Silero. Прежний режим сохранён. Синтез на слабом устройстве медленнее реального времени; используйте подготовку главы или переключитесь на прежний режим. 57 фонов. $(sha256sum Nocturne-Books-179.apk)"
+          gh release download nocturne-books-179-chatterbox -p Nocturne-Books-179.apk -D verify
+          cmp Nocturne-Books-179.apk verify/Nocturne-Books-179.apk
