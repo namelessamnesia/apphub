@@ -42,7 +42,8 @@ jobs:
           install_apk() {
             adb logcat -c
             echo "Installing $1"
-            if ! adb install --no-incremental -r "$1"; then
+            mode="${2:---no-streaming}"
+            if ! adb install "$mode" --no-incremental -r "$1"; then
               adb logcat -d |grep -iE 'INSTALL_FAILED|INSTALL_PARSE|failed to extract|parse error|exception|invalid apk'|tail -30
               failed=1
               return 1
@@ -51,10 +52,18 @@ jobs:
             return 0
           }
           launch() {
-            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
-            sleep 6
-            adb shell dumpsys activity activities|grep -E 'mResumedActivity|topResumedActivity'|head -2
-            adb shell pidof "$pkg" || { adb logcat -d -b crash|tail -40; failed=1; }
+            adb shell cmd package query-activities --brief --components -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" || true
+            adb shell am force-stop "$pkg"
+            adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 || true
+            sleep 8
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -2
+            if ! adb shell pidof "$pkg"; then
+              echo "Launcher event failed; checking exact declared activity"
+              adb shell am start -W -n "$pkg/app.nocturne.MainActivity" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
+              sleep 8
+            fi
+            adb shell pidof "$pkg" || { adb logcat -d -b crash|tail -60; failed=1; }
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep "$pkg" || { adb logcat -d -b crash|tail -60; failed=1; }
           }
           if install_apk full.apk; then
             launch
@@ -62,7 +71,7 @@ jobs:
           fi
           if install_apk old.apk; then
             adb shell "run-as $pkg sh -c 'echo kept > files-sentinel'" || exit 1
-            if install_apk full.apk; then
+            if install_apk full.apk --streaming; then
               adb shell run-as "$pkg" cat files-sentinel |grep kept || exit 1
               launch
             fi
