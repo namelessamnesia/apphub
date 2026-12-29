@@ -76,7 +76,8 @@ import kotlinx.coroutines.withContext
             } else TextButton(enabled=!importing,onClick={edPick.launch(arrayOf("*/*"))}) {
                 Text(if(importing)"Проверяем пакет…" else "Добавить E+D из файла .ned")
             }
-            Text("Эксперимент для русской речи. Нужен отдельный пакет и 500 МБ места. На слабом устройстве возможны паузы. Мягкий перенос действует в прежнем режиме.",style=MaterialTheme.typography.bodySmall)
+            Text(if(EdVoices.embedded()) "Шесть профилей встроены. При первом запуске речи нужно 500 МБ места. Если чтение прерывается, верните прежнее звучание."
+                else "Эксперимент для русской речи. Нужен отдельный пакет и 500 МБ места. На слабом устройстве возможны паузы. Мягкий перенос действует в прежнем режиме.",style=MaterialTheme.typography.bodySmall)
         }
         Text("Манера чтения",style=MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {

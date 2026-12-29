@@ -492,6 +492,7 @@ class BookPlaybackTest {
 
     @Test fun secondBookPlayback() {
         val first=loadFixture()
+        EdVoices.switch(ctx,false)
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
             ctx.getSharedPreferences("nocturne",0).edit().putInt("book_voice",15).apply()
@@ -556,7 +557,8 @@ class BookPlaybackTest {
             check(first.windowed(3).contains(listOf(10,11,10)) && first.windowed(3).contains(listOf(13,11,13)))
             check(first.last()==11 && routed(1).first()==11)
             assertEquals(57,app.nocturne.ambience.BgCatalog.bundled(ctx).size)
-            val pack=requireNotNull(FamilyProfiles.pack)
+            EdVoices.switch(ctx,false)
+            val pack=ctx.assets.open("family.nvoice").use { FamilyPack.parse(it.readBytes()) }
             val extra=pack.copy(names=pack.names+listOf("Probe A","Probe B"),
                 vectors=pack.vectors+pack.vectors.take(2),delivery=pack.delivery+listOf(Delivery(),Delivery()),
                 defaults=pack.defaults+listOf(0,0))
@@ -636,12 +638,15 @@ class BookPlaybackTest {
     @Test fun edSix() {
         loadFixture()
         FamilyProfiles.load(ctx)
-        val input=File(ctx.filesDir,"fixture.bin")
-        check(input.isFile)
+        val hiss=FloatArray(220*80){if(it in 220*50 until 220*61) (if(it%2==0).1f else -.1f) else if(it<220*50).08f else 0f}
+        val probe=FloatArray(hiss.size){if(it in 220*50 until 220*61)hiss[it]*.4f else if(it>=220*61).001f else hiss[it]}
+        EdEndings.restore(hiss,probe)
+        check(probe[0]==hiss[0] && probe[220*55]>.04f && probe[220*65]==.001f && probe.last()<.0003f)
+        check(EdVoices.embedded() && EdVoices.enabled(ctx))
         Speech.release()
         try {
             check(runCatching { EdVoices.install(ctx,byteArrayOf(1,2).inputStream()) }.isFailure)
-            input.inputStream().use { EdVoices.install(ctx,it) }
+            check(FamilyProfiles.pack?.names?.size==6)
             FamilyProfiles.load(ctx)
             val p=requireNotNull(FamilyProfiles.pack)
             val text="Где твой плащ?"

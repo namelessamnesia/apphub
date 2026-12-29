@@ -16,10 +16,43 @@ internal object EdVoices {
     private const val MODE="ed.enabled.1"
     private fun dir(c:Context)=File(c.noBackupFilesDir,"ed-"+HASH.take(16))
     private fun prefs(c:Context)=c.getSharedPreferences("nocturne",0)
-    fun installed(c:Context)=File(dir(c),"ed.onnx").isFile
-    fun enabled(c:Context)=prefs(c).getBoolean(MODE,false) && installed(c)
+    @Volatile private var builtIn:FamilyPack?=null
+    fun embedded()=builtIn!=null
+    fun loadAssets(c:Context):FamilyPack? {
+        if(!android.os.Process.is64Bit())return null
+        return builtIn ?: runCatching {
+            c.assets.open("ed/profiles").use { FamilyPack.parse(it.limited(131072)) }
+                .also { require(it.names.size==6); builtIn=it }
+        }.getOrNull()
+    }
+    fun installed(c:Context)=embedded() || File(dir(c),"ed.onnx").isFile
+    fun enabled(c:Context)=prefs(c).getBoolean(MODE,embedded()) && installed(c)
+    // Read only signed APK assets. Materialize lazily off the main thread, and
+    // publish through an atomic directory rename after a complete verified copy.
+    private fun runtimeDir(c:Context):File {
+        if(!embedded())return dir(c)
+        val id=c.assets.open("ed/checksum").bufferedReader().use { it.readLine() }
+        require(id.matches(Regex("[0-9a-f]{64}")))
+        val root=File(c.codeCacheDir,"ed-assets")
+        val ready=File(root,id)
+        if(ready.isDirectory)return ready
+        root.deleteRecursively()
+        val tmp=File(root,"install")
+        require(tmp.mkdirs())
+        val hash=MessageDigest.getInstance("SHA-256")
+        try {
+            for(name in listOf("ed.onnx")+(0..5).map { "slot"+it }) {
+                DigestInputStream(c.assets.open("ed/"+name),hash).use { input ->
+                    File(tmp,name).outputStream().use { input.copyTo(it,131072) }
+                }
+            }
+            require(hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==id)
+            require(tmp.renameTo(ready))
+            return ready
+        } finally { tmp.deleteRecursively() }
+    }
     @Volatile private var profile:FamilyPack?=null
-    private fun reference(c:Context)=profile ?: FamilyPack.parse(File(dir(c),"profiles").readBytes()).also {profile=it}
+    private fun reference(c:Context)=builtIn ?: profile ?: FamilyPack.parse(File(dir(c),"profiles").readBytes()).also {profile=it}
     fun matches(c:Context,p:FamilyPack,i:Int):Boolean {
         if(i !in 0..5 || !enabled(c))return false
         val r=reference(c)
@@ -80,6 +113,7 @@ internal object EdVoices {
         switch(c,false)
         profile=null
         dir(c).deleteRecursively()
+        File(c.codeCacheDir,"ed-assets").deleteRecursively()
     }
     private val env by lazy { OrtEnvironment.getEnvironment() }
     private var session:OrtSession?=null
@@ -95,19 +129,20 @@ internal object EdVoices {
         session?.close();session=null
     }
     private fun load(c:Context,i:Int):OrtSession {
+        val root=runtimeDir(c)
         val model=session ?: OrtSession.SessionOptions().use { opts ->
             opts.setIntraOpNumThreads(3)
             opts.setInterOpNumThreads(1)
             opts.setCPUArenaAllocator(false)
             opts.setMemoryPatternOptimization(false)
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
-            env.createSession(File(dir(c),"ed.onnx").absolutePath,opts).also {session=it}
+            env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it}
         }
         if(current!=i) {
             current=-1
             bank?.close();bank=null
             params?.close();params=null
-            File(dir(c),"slot"+i).inputStream().use { f ->
+            File(root,"slot"+i).inputStream().use { f ->
                 val size=f.channel.size()
                 val n=(size-81920)/4104
                 require(n in 4L..3800L && size==81920+4104*n)
@@ -174,6 +209,7 @@ internal object EdVoices {
             dst[j]*=gain[k]+(u-k)*(gain[min(k+1,gain.lastIndex)]-gain[k])
         }
         val out=ProfileAudio.atRate(dst,16000,ProfileAudio.RATE).copyOf(pcm.size)
+        EdEndings.restore(pcm,out)
         require(out.all{it.isFinite()} && out.any{abs(it)>.0001f})
         calls++
         return out

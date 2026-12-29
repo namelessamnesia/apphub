@@ -21,7 +21,9 @@ t/bin/pip install -q numpy==1.26.4 scipy onnx==1.17.0
 t/bin/pip install -q torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 t/bin/python ed.py
 t/bin/python neutral.py "$assets"
-digest=$(sha256sum fixture.bin|cut -d' ' -f1)
-# Replace the fingerprint only in the emulator working copy.
-sed -i "s/5571ef7ad3336b67f318832b4d784a12f7d59c425e225e36760ff6752c5408d7/$digest/" "$root/nocturne/app/src/main/java/app/nocturne/books/EdVoices.kt"
-mv fixture.bin "$root/fixture.bin"
+target="$assets/../ed"
+mkdir -p "$target"
+cp ed.onnx "$target/"
+cp test.json "$target/profiles"
+for i in 0 1 2 3 4 5; do cp "$((i%2)).bin" "$target/slot$i"; done
+(cd "$target" && cat ed.onnx slot{0..5} | sha256sum | cut -d' ' -f1 >checksum)

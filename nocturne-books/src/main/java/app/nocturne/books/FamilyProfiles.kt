@@ -94,7 +94,12 @@ internal object FamilyProfiles {
             ctx.assets.open("family.nvoice").use { FamilyPack.parse(it.limited(131072)) }
         }.getOrNull()
         bundled=embedded!=null
-        publish(runCatching { FamilyPack.parse(file(ctx).readFully()) }.getOrNull() ?: embedded)
+        val existing=runCatching { FamilyPack.parse(file(ctx).readFully()) }.getOrNull() ?: embedded
+        val extra=EdVoices.loadAssets(ctx)
+        val compatible=existing!=null && extra!=null && existing.names.size < extra.names.size &&
+            existing.names==extra.names.take(existing.names.size) &&
+            existing.vectors.indices.all { existing.vectors[it].contentEquals(extra.vectors[it]) }
+        publish(if(existing==null || compatible) extra?.extendFrom(existing) ?: existing else existing)
     }
     @Synchronized fun install(ctx:Context, data:FamilyPack) {
         val f=file(ctx)
