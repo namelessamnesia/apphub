@@ -58,8 +58,11 @@ internal class Silero(private val ctx:Context) {
     }
 
     private fun samples(speaker:Int,piece:Utterance,voice:Delivery,onInput:((Boolean,String)->Unit)?):FloatArray {
-        val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it}
+        val t0=android.os.SystemClock.elapsedRealtime()
+        val mod=tts ?: LiteModuleLoader.loadModuleFromAsset(ctx.assets,"silero/ru.ptl").also {tts=it; android.util.Log.i("FamilyStage","silero model open ms="+(android.os.SystemClock.elapsedRealtime()-t0))}
+        val beforeStress=android.os.SystemClock.elapsedRealtime()
         val s=stressed(piece.text).let { if(it.last().isLetter()) it + (if(piece.continues) "," else ".") else it }
+        android.util.Log.i("FamilyStage","silero stress chars="+s.length+" ms="+(android.os.SystemClock.elapsedRealtime()-beforeStress))
         val controls=piece.controls(s,voice)
         val focus=if(piece.expressive) RussianProsody.tune(s,controls,voice.expression) else null
         val ids=LongArray(s.length+2)
@@ -84,12 +87,15 @@ internal class Silero(private val ctx:Context) {
             IValue.from(Tensor.fromBlob(controls.emphasis,shape)) else none
         val accentWord=focus?.let { IValue.from(Tensor.fromBlob(it,shape)) } ?: none
         onInput?.invoke(false,s)
+        val beforeForward=android.os.SystemClock.elapsedRealtime()
         val output=mod.forward(
             IValue.from(Tensor.fromBlob(ids,shape)),
             IValue.from(Tensor.fromBlob(longArrayOf(speaker.toLong()),longArrayOf(1L))),
             IValue.from(24000L),none,rate,pitch,none,none,IValue.from("cpu"),IValue.from(-1L),
             IValue.from(false),IValue.from(Tensor.fromBlob(labels,shape)),accentWord,emphasis)
-        return output.toTuple()[0].toTensor().dataAsFloatArray
+        val pcm=output.toTuple()[0].toTensor().dataAsFloatArray
+        android.util.Log.i("FamilyStage","silero forward samples="+pcm.size+" ms="+(android.os.SystemClock.elapsedRealtime()-beforeForward))
+        return pcm
     }
     fun generate(speaker:String,piece:Utterance,voice:Delivery,onInput:((Boolean,String)->Unit)?=null):FloatArray {
         check(!piece.english)

@@ -136,14 +136,17 @@ internal object EdVoices {
         FamilyProfiles.load(c)
     }
     private fun load(c:Context,i:Int,requested:Boolean):OrtSession {
+        val t0=android.os.SystemClock.elapsedRealtime()
         val root=runtimeDir(c)
+        android.util.Log.i("FamilyStage","ed assets ms="+(android.os.SystemClock.elapsedRealtime()-t0))
+        val open=android.os.SystemClock.elapsedRealtime()
         val model=session ?: OrtSession.SessionOptions().use { opts ->
             opts.setIntraOpNumThreads(3)
             opts.setInterOpNumThreads(1)
             opts.setCPUArenaAllocator(false)
             opts.setMemoryPatternOptimization(false)
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
-            env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it}
+            env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it; android.util.Log.i("FamilyStage","ed model open ms="+(android.os.SystemClock.elapsedRealtime()-open))}
         }
         val use=requested && "weight" in model.inputNames
         if(current!=i || enhanced!=use) {
@@ -207,6 +210,7 @@ internal object EdVoices {
         return e
     }
     @Synchronized fun render(c:Context,i:Int,pcm:FloatArray,distinctMode:Boolean=false):FloatArray {
+        val started=android.os.SystemClock.elapsedRealtime()
         val model=load(c,i,distinctMode)
         val src=ProfileAudio.atRate(pcm,ProfileAudio.RATE,16000)
         // Real left and right context, plus a silent guard for the decoder's last hop.
@@ -217,7 +221,9 @@ internal object EdVoices {
             val end=min(start+96000,src.size)
             val from=max(0,start-4800)
             val input=src.copyOfRange(from,min(src.size,end+4800))
+            val before=android.os.SystemClock.elapsedRealtime()
             val part=infer(model,input.copyOf(input.size+960))
+            android.util.Log.i("FamilyStage","ed infer slot="+i+" input="+input.size+" output="+part.size+" ms="+(android.os.SystemClock.elapsedRealtime()-before))
             for(at in start until end){
                 val alpha=if(start==0)1f else min(1f,(at-start)/960f)
                 dst[at]+=alpha*(part[at-from]-dst[at])
@@ -237,6 +243,7 @@ internal object EdVoices {
         EdEndings.restore(pcm,out)
         require(out.all{it.isFinite()} && out.any{abs(it)>.0001f})
         calls++
+        android.util.Log.i("FamilyStage","ed total slot="+i+" samples="+out.size+" ms="+(android.os.SystemClock.elapsedRealtime()-started))
         return out
     }
 }

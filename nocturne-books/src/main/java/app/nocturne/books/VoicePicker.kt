@@ -103,8 +103,11 @@ private class Preview(private val ctx: Context) {
         busy=voice
         task=scope.launch {
             try {
+                val start=android.os.SystemClock.elapsedRealtime()
+                android.util.Log.i("FamilyStage","preview start voice="+voice+" chars="+sample.length)
                 val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample,diction,expressive) }
                 ensureActive()
+                android.util.Log.i("FamilyStage","preview pcm voice="+voice+" bytes="+bytes.size+" ms="+(android.os.SystemClock.elapsedRealtime()-start))
                 val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
                 file=tmp
                 withContext(Dispatchers.IO) { tmp.writeBytes(bytes) }
@@ -117,7 +120,7 @@ private class Preview(private val ctx: Context) {
                 p.setOnPreparedListener { if (player==it) { busy=null; sound=voice
                     val rate=SpeechTempo.value(AppState.currentBook?.takeIf { b -> b.isText })
                     if(rate!=1f)runCatching { it.playbackParams=android.media.PlaybackParams().setPitch(1f).setSpeed(rate) }
-                    it.start() } }
+                    it.start(); android.util.Log.i("FamilyStage","preview playing voice="+voice+" ms="+(android.os.SystemClock.elapsedRealtime()-start)) } }
                 p.setOnCompletionListener { if(player===it)stop() }
                 p.setOnErrorListener { who,_,_ ->
                     if(player===who) {

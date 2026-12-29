@@ -61,7 +61,9 @@ object Speech {
                              save:((Pair<Int,String>,ByteArray)->Unit)?=null): ByteArray {
         if (Thread.interrupted()) throw InterruptedIOException()
         check(permitted(c))
+        val started=android.os.SystemClock.elapsedRealtime()
         val sid = Voices.get(voice).id
+        android.util.Log.i("FamilyStage","render start voice="+sid+" chars="+text.length)
         val revision=c.getSharedPreferences("pronunciation",0).getLong("version",0)
         val familyVersion=if(sid in 15..22) FamilyProfiles.revision else 0L
         val clear=sid in 0..9 && diction
@@ -79,7 +81,7 @@ object Speech {
         val key = sid to "${if(distinctMode)"distinct1/" else ""}${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
-            if(existing!=null) { save?.invoke(key,existing); return existing }
+            if(existing!=null) { save?.invoke(key,existing); android.util.Log.i("FamilyStage","render cache voice="+sid); return existing }
         }
         val aliases=c.getSharedPreferences("pronunciation",0).all.filterValues { it is String }.mapValues {it.value as String}
         val nativeRu=clear || sid in 10..22
@@ -179,6 +181,7 @@ object Speech {
             cache.put(key, bytes)
             save?.invoke(key,bytes)
         }
+        android.util.Log.i("FamilyStage","render done voice="+sid+" bytes="+bytes.size+" ms="+(android.os.SystemClock.elapsedRealtime()-started))
         return bytes
     }
 

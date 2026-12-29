@@ -264,6 +264,40 @@ class BookPlaybackTest {
         }
     }
 
+
+    @Test fun coldChonishviliPreview() {
+        loadFixture()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+            .putBoolean("ed.distinct.v1",false).commit()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            click("Голос",true)
+            compose.onNodeWithText("Семья").performScrollTo().performClick()
+            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
+            val am=ctx.getSystemService(android.media.AudioManager::class.java)
+            val before=EdVoices.calls
+            val start=SystemClock.elapsedRealtime()
+            compose.onNodeWithContentDescription("Образец · Чонишвили").performScrollTo().performClick()
+            var started=false
+            var last=0L
+            while(SystemClock.elapsedRealtime()-start<300000 && !started) {
+                val elapsed=SystemClock.elapsedRealtime()-start
+                started=am.isMusicActive && EdVoices.calls>before
+                if(elapsed-last>=10000) {
+                    android.util.Log.i("FamilyTrace","preview elapsed="+elapsed+" active="+am.isMusicActive+
+                        " calls="+(EdVoices.calls-before))
+                    last=elapsed
+                }
+                SystemClock.sleep(200)
+            }
+            android.util.Log.i("FamilyTrace","preview end ms="+(SystemClock.elapsedRealtime()-start)+
+                " started="+started+" calls="+(EdVoices.calls-before))
+            assertTrue("Cold Chonishvili preview didn't play",started)
+        }
+    }
+
     @Test fun coldChonishviliDirect() {
         ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).commit()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("ed.enabled.1",true)
