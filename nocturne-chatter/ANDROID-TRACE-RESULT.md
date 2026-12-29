@@ -24,6 +24,12 @@
 
 Warm results require about 36–39 seconds of computation per second of raw audio on this CI emulator. The first actual book playback waited approximately 389 seconds. These are emulator numbers, not a Moto G84 benchmark.
 
+## Stage profile and optimization triage
+
+Warm codec inference consumed 34.096, 48.026, 79.019 and 50.667 seconds, or roughly 67–79% of total render time (26–29 wall seconds per second of raw speech). Warm waveform inference consumed 16.922, 17.774, 21.507 and 18.583 seconds (8–13 wall seconds per second of speech). Even eliminating either stage entirely would leave the other far from real time on this emulator. The initial waveform session open took another 53–57 seconds; the unsuccessful greedy attempt took 201 seconds before its successful retry. Playback began around 0.08 seconds after combined PCM became available. Shorter chunks may improve first audio, but not sustained throughput.
+
+The current model already uses Q4 LM weights, per-token KV reuse and INT8 waveform preparation. Do not repeat these as new optimization proposals. At 1.5× reading speed the target sustained real-time factor is below 0.667, with margin, rather than merely a faster start. Before another full APK build, use one short representative ARM64 device baseline (nonpersonal reference; separately measure warm codec/decoder, cold init, actual audio completion), then profile actual accelerator operator placement and compare CPU versus accelerator output. If no credible route near the target is available, retain HD research without claiming usable continuous reading.
+
 ## Next engineering gate
 
 - Keep original direct Chatterbox as the high-quality reference; do not claim a converted or cached voice is direct Chatterbox.
