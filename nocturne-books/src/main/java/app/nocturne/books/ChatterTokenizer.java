@@ -10,7 +10,9 @@ import java.util.regex.*;
  * and a small character BPE vocabulary, not GPT byte-level tokenization. */
 final class ChatterTokenizer {
     static final long START=6561, STOP=6562, EXAGGERATION=6563;
-    private static final Pattern WORD=Pattern.compile("\\w+|[^\\w\\s]+", Pattern.UNICODE_CHARACTER_CLASS);
+    // Android uses ICU Unicode properties by default and rejects UNICODE_CHARACTER_CLASS.
+    private static final String WORD_CHARS="\\p{L}\\p{Nl}\\p{M}\\p{Nd}\\p{Pc}\\u200C\\u200D";
+    private static final Pattern WORD=Pattern.compile("["+WORD_CHARS+"]+|[^"+WORD_CHARS+"\\s]+");
     private static final Pattern YO=Pattern.compile("(?<![\\p{L}])ушёл(?![\\p{L}])");
     final Map<String,Integer> vocab=new HashMap<>(), ranks=new HashMap<>(), added=new HashMap<>();
     ChatterTokenizer(File file) throws IOException, JSONException {
