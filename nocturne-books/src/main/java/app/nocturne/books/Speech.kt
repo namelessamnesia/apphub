@@ -75,7 +75,8 @@ object Speech {
         val softTransfer=sid in 15..22 && c.getSharedPreferences("nocturne",0).getBoolean("voice.blend.${sid-15}",false)
         val ed=sid in 15..20 && FamilyProfiles.pack?.let { EdVoices.matches(c,it,sid-15) }==true
         if(!ed) EdVoices.release()
-        val key = sid to "${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
+        val distinctMode=ed && EdVoices.distinct(c)
+        val key = sid to "${if(distinctMode)"distinct1/" else ""}${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
             if(existing!=null) { save?.invoke(key,existing); return existing }
@@ -149,7 +150,7 @@ object Speech {
                 family?.release()
                 family=null
                 try {
-                    EdVoices.render(c,index,pcm).also { ProfileAudio.balance(it,pack.delivery[index].treble) }
+                    EdVoices.render(c,index,pcm,distinctMode).also { ProfileAudio.balance(it,pack.delivery[index].treble) }
                 } catch(e:InterruptedIOException) { throw e }
                 catch(e:Exception) {
                     android.util.Log.w("EdVoices","Offline fallback",e)
