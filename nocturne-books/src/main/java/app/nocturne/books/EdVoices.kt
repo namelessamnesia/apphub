@@ -128,7 +128,14 @@ internal object EdVoices {
         params?.close();params=null
         session?.close();session=null
     }
-    private fun load(c:Context,i:Int):OrtSession {
+    private const val DISTINCT="ed.distinct.v1"
+    private var enhanced=false
+    fun distinct(c:Context)=embedded() && prefs(c).getBoolean(DISTINCT,false)
+    @Synchronized fun setDistinct(c:Context,on:Boolean) {
+        prefs(c).edit().putBoolean(DISTINCT,on).apply()
+        FamilyProfiles.load(c)
+    }
+    private fun load(c:Context,i:Int,requested:Boolean):OrtSession {
         val root=runtimeDir(c)
         val model=session ?: OrtSession.SessionOptions().use { opts ->
             opts.setIntraOpNumThreads(3)
@@ -138,7 +145,8 @@ internal object EdVoices {
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
             env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it}
         }
-        if(current!=i) {
+        val use=requested && "weight" in model.inputNames
+        if(current!=i || enhanced!=use) {
             current=-1
             bank?.close();bank=null
             params?.close();params=null
@@ -152,19 +160,36 @@ internal object EdVoices {
                     buf.rewind()
                     return buf.asFloatBuffer()
                 }
-                params=OnnxTensor.createTensor(env,read(81920),longArrayOf(20,1024))
+                val rows=read(81920)
+                if(use) {
+                    // Offset only the destination mean, in the model's permuted feature order.
+                    val strength=floatArrayOf(.40f,.20f,0f,.16f,.35f,.55f)[i]
+                    for(j in 0 until 1024) {
+                        val target=rows[3072+j]
+                        rows.put(3072+j,target+strength*(target-rows[2048+j]))
+                    }
+                }
+                params=OnnxTensor.createTensor(env,rows,longArrayOf(20,1024))
                 bank=OnnxTensor.createTensor(env,read((4104*n).toInt()),longArrayOf(n,1026))
             }
+            enhanced=use
             current=i
         }
         return model
     }
     private fun infer(model:OrtSession,x:FloatArray):FloatArray {
         return OnnxTensor.createTensor(env,FloatBuffer.wrap(x),longArrayOf(x.size.toLong())).use { a ->
-            model.run(mapOf("audio" to a,"bank" to requireNotNull(bank),"params" to requireNotNull(params))).use {
+            val feed=mutableMapOf("audio" to a,"bank" to requireNotNull(bank),"params" to requireNotNull(params))
+            val weight=if("weight" in model.inputNames)
+                OnnxTensor.createTensor(env,FloatBuffer.wrap(floatArrayOf(if(!enhanced) .42f else if(current==2) .12f else .16f)),longArrayOf())
+                else null
+            weight.use { w ->
+                if(w!=null) feed["weight"]=w
+                model.run(feed).use {
                 val b=(it[0] as OnnxTensor).floatBuffer
                 require(b.remaining() in x.size-480..x.size)
                 FloatArray(b.remaining()).also { z -> b.get(z) }
+                }
             }
         }
     }
@@ -181,8 +206,8 @@ internal object EdVoices {
         for(i in e.indices)e[i]/=peak
         return e
     }
-    @Synchronized fun render(c:Context,i:Int,pcm:FloatArray):FloatArray {
-        val model=load(c,i)
+    @Synchronized fun render(c:Context,i:Int,pcm:FloatArray,distinctMode:Boolean=false):FloatArray {
+        val model=load(c,i,distinctMode)
         val src=ProfileAudio.atRate(pcm,ProfileAudio.RATE,16000)
         // Real left and right context, plus a silent guard for the decoder's last hop.
         val dst=FloatArray(src.size)
