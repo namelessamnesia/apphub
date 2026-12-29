@@ -1,0 +1,49 @@
+diff --git a/onnx_tts_runtime.py b/onnx_tts_runtime.py
+index c6b1d70..1860569 100644
+--- a/onnx_tts_runtime.py
++++ b/onnx_tts_runtime.py
+@@ -9,8 +9,8 @@ from typing import Any, Sequence
+ 
+ import numpy as np
+ import sentencepiece as spm
+-import torch
+-import torchaudio
++from scipy import signal
++from scipy.io import wavfile
+ 
+ from moss_tts_nano.defaults import DEFAULT_OUTPUT_DIR
+ from text_normalization_pipeline import WeTextProcessingManager, prepare_tts_request_texts
+@@ -443,22 +443,20 @@ class OnnxTtsRuntime(OrtCpuRuntime):
+         )
+ 
+     def _load_reference_audio(self, reference_audio_path: str | Path) -> np.ndarray:
+-        waveform, sample_rate = torchaudio.load(str(Path(reference_audio_path).expanduser().resolve()))
+-        waveform = waveform.to(torch.float32)
++        sample_rate, raw = wavfile.read(str(Path(reference_audio_path).expanduser().resolve()))
++        waveform = raw.astype(np.float32) / (np.iinfo(raw.dtype).max if np.issubdtype(raw.dtype, np.integer) else 1.0)
++        waveform = waveform.T if waveform.ndim == 2 else waveform[None, :]
+         target_sample_rate = int(self.codec_meta["codec_config"]["sample_rate"])
+         target_channels = int(self.codec_meta["codec_config"]["channels"])
+         if sample_rate != target_sample_rate:
+-            waveform = torchaudio.functional.resample(waveform, sample_rate, target_sample_rate)
+-        current_channels = int(waveform.shape[0])
+-        if current_channels == target_channels:
+-            pass
+-        elif current_channels == 1 and target_channels > 1:
+-            waveform = waveform.repeat(target_channels, 1)
+-        elif current_channels > 1 and target_channels == 1:
+-            waveform = waveform.mean(dim=0, keepdim=True)
+-        else:
+-            raise ValueError(f"Unsupported reference audio channel conversion: {current_channels} -> {target_channels}")
+-        return waveform.unsqueeze(0).detach().cpu().numpy().astype(np.float32, copy=False)
++            waveform = signal.resample_poly(waveform, target_sample_rate, sample_rate, axis=1)
++        if waveform.shape[0] == 1 and target_channels > 1:
++            waveform = np.repeat(waveform, target_channels, axis=0)
++        elif waveform.shape[0] > 1 and target_channels == 1:
++            waveform = waveform.mean(axis=0, keepdims=True)
++        elif waveform.shape[0] != target_channels:
++            raise ValueError("Unsupported channels")
++        return waveform[None].astype(np.float32, copy=False)
+ 
+     def encode_reference_audio(self, reference_audio_path: str | Path) -> list[list[int]]:
+         waveform = self._load_reference_audio(reference_audio_path)
