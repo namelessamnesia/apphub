@@ -1,0 +1,198 @@
+name: Nocturne 181 family playback gate
+on:
+  push:
+    branches: [delivery/nocturne-181-playback]
+    paths:
+      - '.github/workflows/nocturne-181-playback.yml'
+      - 'nocturne-qa/**'
+      - 'nocturne-books/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+            /nocturne-voices/
+            /nocturne-profiles/
+            /nocturne-qa/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ru-v56.pt
+          key: silero-04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-fonts
+          key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build signed full APK from verified previous assets
+        run: |
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o previous.apk
+          echo 'f0208fc0d066c3ca7152b47cc7c8dd4932a95abd83847d35b5597373cdba5f28  previous.apk' | sha256sum -c -
+          sed '/^bash nocturne-books\/voices.sh/,$d' nocturne-books/prepare.sh > nocturne-books/layout.sh
+          bash nocturne-books/layout.sh
+          unzip -qo previous.apk 'assets/*' -d nocturne/app/src/main
+          sed '/^get .*speech.tar.bz2/,$d' nocturne-books/voices.sh > nocturne-books/aar.sh
+          bash nocturne-books/aar.sh nocturne
+          bash nocturne-books/fonts.sh nocturne
+          { echo 'set -euo pipefail'; echo 'tmp=$(mktemp -d)'; echo 'dir="$HOME/.cache/nocturne-voices"'; echo 'mkdir -p "$dir"'; sed -n '/^aar=nocturne/,/isolate_ort.py/p' nocturne-voices/build.sh; } > nocturne-voices/runtime.sh
+          bash nocturne-voices/runtime.sh
+          mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          (cd nocturne && GITHUB_RUN_NUMBER=61 gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest testDebugUnitTest)
+          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books-181.apk
+          cp nocturne/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk test.apk
+          bt=$ANDROID_HOME/build-tools/35.0.0
+          "$bt/apksigner" verify --print-certs Nocturne-Books-181.apk | grep -F e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25
+          "$bt/aapt" dump badging Nocturne-Books-181.apk | grep "package: name='app.nocturne.debug' versionCode='181' versionName='0.21.1'"
+          python3 - <<'PY'
+          import zipfile
+          def assets(path):
+              return {f.filename:(f.CRC,f.file_size) for f in zipfile.ZipFile(path).infolist() if f.filename.startswith('assets/') and f.file_size}
+          a,b=assets('previous.apk'),assets('Nocturne-Books-181.apk')
+          assert a==b, sorted(k for k in a.keys()|b.keys() if a.get(k)!=b.get(k))
+          assert sum('backgrounds/' in f for f in b)==57
+          assert all('assets/ed/slot'+str(i) in b for i in range(6))
+          with zipfile.ZipFile('Nocturne-Books-181.apk') as z:
+              names=z.namelist()
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64'):
+                  assert any(s.startswith('lib/'+abi+'/') and s.endswith('.so') for s in names),abi
+          print('all assets identical:',len(b),'backgrounds:57','six ED profiles:6','ABIs: arm64, armv7, x86_64')
+          PY
+          sha256sum Nocturne-Books-181.apk > Nocturne-Books-181.apk.sha256
+          cat Nocturne-Books-181.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-181-candidate
+          path: |
+            Nocturne-Books-181.apk
+            Nocturne-Books-181.apk.sha256
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-181-test
+          path: test.apk
+          compression-level: 0
+  device:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-181-candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-181-test
+      - name: Verify download and write device gate
+        run: |
+          sha256sum -c Nocturne-Books-181.apk.sha256
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-178-all/Nocturne-Books-178.apk -o previous.apk
+          echo 'f0208fc0d066c3ca7152b47cc7c8dd4932a95abd83847d35b5597373cdba5f28  previous.apk' | sha256sum -c -
+          sudo chmod 666 /dev/kvm
+          cat > check.sh <<'EOF'
+          set -eo pipefail
+          adb install -r -g --no-incremental previous.apk
+          adb shell run-as app.nocturne.debug touch update-sentinel
+          adb install -r -g --no-incremental --abi x86_64 Nocturne-Books-181.apk
+          adb shell run-as app.nocturne.debug ls update-sentinel
+          adb install -r -t --no-incremental test.apk
+          adb shell dumpsys package app.nocturne.debug | grep 'versionCode=181'
+          adb shell dumpsys package app.nocturne.debug | grep 'primaryCpuAbi=x86_64'
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+          adb shell wm size 1080x2400
+          adb shell wm density 480
+          adb shell settings put system font_scale 1.15
+          adb logcat -c
+          adb logcat -v threadtime -s FamilyTrace:I FamilyStage:I BookTest:I EdVoices:W AndroidRuntime:E > family.log &
+          p=$!
+          trap 'kill "$p" || true; tail -n 220 family.log' EXIT
+          failed=0
+          runcheck() {
+              name="$1"; test="$2"; shift 2
+              adb shell am force-stop app.nocturne.debug
+              if ! timeout 420 adb shell am instrument -w -e class "app.nocturne.books.BookPlaybackTest#$test" "$@" app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$name.txt"; then failed=1; fi
+              if ! grep -q 'OK (1 test)' "$name.txt"; then failed=1; fi
+          }
+          if [ "$API" = 35 ]; then
+              for voice in 15 16 17 18 19 20; do
+                  runcheck "read-$voice" releaseFamilyRead -e voice "$voice" -e pace 20
+                  runcheck "preview-$voice" releaseFamilyPreview -e voice "$voice"
+              done
+              runcheck "read-15-1.5x" releaseFamilyRead -e voice 15 -e pace 30
+              runcheck "prepare" releaseFamilyPrepare
+          else
+              runcheck "read-15" releaseFamilyRead -e voice 15 -e pace 20
+              runcheck "preview-15" releaseFamilyPreview -e voice 15
+          fi
+          runcheck "cancel" coldChonishviliPreviewCancel
+          runcheck "short" coldFamilyShortBook
+          if grep -q 'EdVoices: Offline fallback' family.log; then echo 'Unexpected family fallback'; failed=1; fi
+          test "$failed" = 0
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          API: ${{ matrix.api }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8G
+          cores: 2
+          disable-animations: true
+          script: bash check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: family-tests-android-${{ matrix.api }}
+          path: |
+            family.log
+            read-*.txt
+            preview-*.txt
+            prepare.txt
+            cancel.txt
+            short.txt
+  publish:
+    needs: [apk, device]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-181-candidate
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/delivery/nocturne-181-playback --jq .object.sha)" = "$GITHUB_SHA"
+          sha256sum -c Nocturne-Books-181.apk.sha256
+          gh release create nocturne-books-181-all Nocturne-Books-181.apk Nocturne-Books-181.apk.sha256 --prerelease --latest=false --target "$GITHUB_SHA" --title "Nocturne Books 181 · Семейная озвучка" --notes "Версия 0.21.1. Исправления запуска, предварительного буфера и отмены пробы для существующих шести семейных голосов E+D. Модели, профили, 57 фонов и остальные ресурсы не изменены. Проверки Android 14/15 x86_64, включая обновление 178, озвучивание, образцы и переходы главы; физический Moto G84 не проверен. Прямой Chatterbox HD остаётся экспериментальным, не входит в этот выпуск. SHA256: $(cat Nocturne-Books-181.apk.sha256)"
+          gh release download nocturne-books-181-all -p Nocturne-Books-181.apk -D verify
+          cmp Nocturne-Books-181.apk verify/Nocturne-Books-181.apk

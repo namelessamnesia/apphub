@@ -217,11 +217,14 @@ class BookPlaybackTest {
 
     @Test fun coldChonishvili() = coldFamilyRead(true)
     @Test fun coldChonishviliOld() = coldFamilyRead(false)
-    private fun coldFamilyRead(ed:Boolean) {
+    @Test fun releaseFamilyRead() = coldFamilyRead(true, InstrumentationRegistry.getArguments().getString("voice")?.toIntOrNull() ?: 15)
+    private fun coldFamilyRead(ed:Boolean, familyId:Int=15) {
+        require(familyId in 15..20)
+        val pace=InstrumentationRegistry.getArguments().getString("pace")?.toIntOrNull() ?: 20
         val b=loadFixture()
         val prefs=ctx.getSharedPreferences("nocturne",0)
         // Stock family mode, no role overrides or accelerated tempo.
-        prefs.edit().putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
+        prefs.edit().putInt("readerRate20",pace).putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
@@ -229,10 +232,10 @@ class BookPlaybackTest {
             // same production voice-selection API here, avoiding accessibility lookup
             // flakiness while keeping a real cold app/player path.
             a.onActivity {
-                PlaybackManager.changeVoice(b.id,15,false)
-                assertEquals(15,AppState.book(b.id)!!.voice)
-                android.util.Log.i("FamilyTrace","selected 15 ED="+EdVoices.enabled(ctx)+" matches="+
-                    (FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true))
+                PlaybackManager.changeVoice(b.id,familyId,false)
+                assertEquals(familyId,AppState.book(b.id)!!.voice)
+                android.util.Log.i("FamilyTrace","selected "+familyId+" ED="+EdVoices.enabled(ctx)+" matches="+
+                    (FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,familyId-15) }==true))
             }
             val before=EdVoices.calls
             val start=SystemClock.elapsedRealtime()
@@ -250,7 +253,7 @@ class BookPlaybackTest {
                     val p=PlayerHolder.exo
                     val uri=p?.currentMediaItem?.localConfiguration?.uri
                     val playing=p?.isPlaying==true
-                    if(p!=null && playing && uri?.getQueryParameter("v")=="15" && p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()){
+                    if(p!=null && playing && uri?.getQueryParameter("v")==familyId.toString() && p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()){
                         if(first<0)first=elapsed
                         heard.add(p.currentPeriodIndex)
                         if(p.currentMediaItemIndex>=1 && p.currentPosition>=350)nextChapter=true
@@ -309,7 +312,10 @@ class BookPlaybackTest {
 
     @Test fun coldChonishviliPreview() = coldFamilyPreview(true)
     @Test fun coldChonishviliOldPreview() = coldFamilyPreview(false)
-    private fun coldFamilyPreview(ed:Boolean) {
+    @Test fun releaseFamilyPreview() = coldFamilyPreview(true, InstrumentationRegistry.getArguments().getString("voice")?.toIntOrNull() ?: 15)
+    private fun coldFamilyPreview(ed:Boolean, familyId:Int=15) {
+        require(familyId in 15..20)
+        val voiceName=Voices.get(familyId).name
         loadFixture()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
@@ -319,11 +325,11 @@ class BookPlaybackTest {
             expectText("Аа")
             openColdVoicePicker()
             compose.onNodeWithText("Семья").performScrollTo().performClick()
-            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
+            compose.onNodeWithText(voiceName).performScrollTo().performClick()
             val am=requireNotNull(ctx.getSystemService(android.media.AudioManager::class.java))
             val before=EdVoices.calls
             val start=SystemClock.elapsedRealtime()
-            compose.onNodeWithContentDescription("Образец · Чонишвили").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Образец · "+voiceName).performScrollTo().performClick()
             var started=false
             var last=0L
             while(SystemClock.elapsedRealtime()-start<300000 && !started) {
@@ -338,7 +344,7 @@ class BookPlaybackTest {
             }
             android.util.Log.i("FamilyTrace","preview end ms="+(SystemClock.elapsedRealtime()-start)+
                 " started="+started+" calls="+(EdVoices.calls-before))
-            assertTrue("Cold Chonishvili preview didn't play",started)
+            assertTrue("Cold family preview didn't play: "+familyId,started)
         }
     }
 
@@ -393,6 +399,31 @@ class BookPlaybackTest {
             " calls="+(EdVoices.calls-before))
         assertTrue(wave.size>16000 && (if(ed) EdVoices.calls>before else EdVoices.calls==before))
         Speech.release()
+    }
+
+
+    @Test fun releaseFamilyPrepare() {
+        loadFixture()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+            .putInt("readerRate20",20).commit()
+        val input=File(ctx.cacheDir,"Подготовка.txt").apply {
+            writeText("Мой ёж спит.\n\nЗа окном тихо шумит дождь.")
+        }
+        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(input),15) }
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            a.onActivity { AppState.books.add(book); FamilyProfiles.load(ctx) }
+            val steps=mutableListOf<Pair<Int,Int>>()
+            val started=SystemClock.elapsedRealtime()
+            runBlocking { ChapterReserve.prepare(ctx,book,0) { n,total -> steps.add(n to total) } }
+            assertTrue(steps.isNotEmpty() && steps.last().first==steps.last().second && steps.last().second>0)
+            assertTrue("No actual ED transfer in prepare",EdVoices.calls>0)
+            android.util.Log.i("FamilyTrace","chapter prepare ms="+(SystemClock.elapsedRealtime()-started)+" steps="+steps)
+            a.onActivity { PlaybackManager.open(book.id,0) }
+            assertTrue("Prepared family chapter didn't play",playing(30000))
+            assertTrue("Prepared audio cache was not consumed",ChapterReserve.hits>0)
+            a.onActivity { PlaybackManager.pause() }
+        }
     }
 
     @Test fun pickerSwitch() {
