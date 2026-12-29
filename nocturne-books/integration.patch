@@ -84,7 +84,7 @@
 +        versionName = "0.21.0"
          // Moto G84 = arm64. Для FFmpeg-декодеров (этап 2) это важно.
 -        ndk { abiFilters += listOf("arm64-v8a") }
-+        ndk { abiFilters += if (project.hasProperty("bookEmulator")) setOf("x86_64") else setOf("arm64-v8a", "armeabi-v7a") }
++        ndk { abiFilters += if (project.hasProperty("bookEmulator")) setOf("x86_64") else setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
 +        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
      }
  

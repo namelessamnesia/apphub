@@ -25,6 +25,8 @@ internal object ChatterVoices {
     @Volatile var calls=0
         private set
     private val slotCalls=IntArray(6)
+    private data class FailedKey(val index:Int,val text:String,val english:Boolean)
+    private val failures=LinkedHashMap<FailedKey,Long>()
     @Synchronized fun callsForSlot(i:Int)=slotCalls.getOrElse(i){0}
     private fun prefs(c:Context)=c.getSharedPreferences("nocturne",0)
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(it.toInt() and 255)}
@@ -67,6 +69,7 @@ internal object ChatterVoices {
     @Synchronized fun switch(c:Context,on:Boolean) {
         if(on)require(available(c))
         release()
+        failures.clear()
         prefs(c).edit().putBoolean(PREF,on).apply()
         FamilyProfiles.load(c)
     }
@@ -112,6 +115,11 @@ internal object ChatterVoices {
         val m=manifest(c)?:throw IOException("Chatterbox недоступен")
         if(!enabled(c))throw IOException("Chatterbox выключен")
         val began=android.os.SystemClock.elapsedRealtime()
+        val key=FailedKey(index,text,english)
+        failures[key]?.let {
+            if(began-it<120000L)throw IOException("Chatterbox: фраза не синтезировалась; смените режим или повторите позже.")
+            failures.remove(key)
+        }
         android.util.Log.i("ChatterTrace","render request slot=$index warm=${active!=null}")
         val engine=active?:run {
             val path=materialize(c,m)
@@ -128,6 +136,9 @@ internal object ChatterVoices {
             }
         } catch(e:InterruptedIOException) { throw e }
         catch(e:Exception) {
+            failures[key]=android.os.SystemClock.elapsedRealtime()
+            while(failures.size>64)failures.remove(failures.keys.first())
+            android.util.Log.w("ChatterTrace","render failed slot=$index cause=${e.javaClass.simpleName}")
             release()
             throw IOException("Chatterbox: не удалось озвучить. Можно вручную выбрать прежний режим.",e)
         }

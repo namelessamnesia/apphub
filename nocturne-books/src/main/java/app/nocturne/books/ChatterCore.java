@@ -77,12 +77,27 @@ final class ChatterCore implements AutoCloseable {
     private static void interrupt()throws InterruptedIOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Chatterbox cancelled");
     }
-    long[] codec(int slot,String text,boolean english)throws Exception{
+    private static final class DecodeFailure extends IOException {
+        DecodeFailure(String message){super(message);}
+    }
+    long[] codec(int slot,String text,boolean english)throws Exception {
+        try {return codecAttempt(slot,text,english,false);}
+        catch(DecodeFailure first) {
+            interrupt();
+            trace.accept("codec retry slot="+slot+" reason="+first.getMessage());
+            return codecAttempt(slot,text,english,true);
+        }
+    }
+    // The first pass remains identical for existing successful voices. A second
+    // bounded pass uses the original model, same text and reference, with
+    // deterministic min-p sampling to escape greedy repetition/non-termination.
+    private long[] codecAttempt(int slot,String text,boolean english,boolean sample)throws Exception{
         if(slot<0||slot>=6)throw new IOException("Profile unavailable");
         interrupt();VoicePrompt p=prompts[slot];
         long began=System.nanoTime();
         long[] ids=tokenizer.encode(text,english);
-        trace.accept("codec start slot="+slot+" textTokens="+ids.length);
+        trace.accept("codec start slot="+slot+" textTokens="+ids.length+" sampled="+sample);
+        Random rng=new Random(0x43484154L ^ ((long)slot<<32) ^ text.hashCode());
         if(ids.length<7||ids.length>900)throw new IOException("Invalid Chatterbox text length");
         long[] pos=new long[ids.length];for(int i=0;i<ids.length;i++)pos[i]=ids[i]>=START?0:i-1;
         // Dynamic limit prevents silently dropping the ending of a long phrase.
@@ -117,26 +132,44 @@ final class ChatterCore implements AutoCloseable {
                             FloatBuffer logits=get(past,"logits").getFloatBuffer();
                             if(logits.remaining()<VOCAB||logits.remaining()%VOCAB!=0)throw new IOException("Malformed logits");
                             int from=logits.limit()-VOCAB;float best=Float.NEGATIVE_INFINITY;token=-1;
+                            float[] scores=sample?new float[VOCAB]:null;
+                            if(sample)Arrays.fill(scores,Float.NEGATIVE_INFINITY);
+                            float penalty=sample?1.6f:1.2f;
                             for(int i=0;i<VOCAB;i++){
+                                if(sample && (i==START || i>STOP))continue;
                                 float value=logits.get(from+i);
-                                if(seen[i])value=value<0?value*1.2f:value/1.2f;
+                                if(seen[i])value=value<0?value*penalty:value/penalty;
+                                if(sample)scores[i]=value;
                                 if(value>best){best=value;token=i;}
                             }
-                            if(token<0||!Float.isFinite(best))throw new IOException("No valid Chatterbox token");
+                            if(token<0||!Float.isFinite(best))throw new DecodeFailure("No valid Chatterbox token");
+                            if(sample){
+                                // Relative min-p=.05 at temperature=.8, inspired by
+                                // the upstream model's inference defaults; no forced EOS.
+                                double threshold=best+0.8*Math.log(.05), mass=0;
+                                for(float v:scores)if(Float.isFinite(v)&&v>=threshold)mass+=Math.exp((v-best)/.8);
+                                if(mass>0&&Double.isFinite(mass)){
+                                    double draw=rng.nextDouble()*mass;
+                                    for(int i=0;i<scores.length;i++)if(Float.isFinite(scores[i])&&scores[i]>=threshold){
+                                        draw-=Math.exp((scores[i]-best)/.8);
+                                        if(draw<=0){token=i;break;}
+                                    }
+                                }
+                            }
                         }
                     }finally{if(first!=null)first.close();}
                 }
                 if(token==STOP){
-                    if(tokens.size()<=2)throw new IOException("Chatterbox ended too early");
+                    if(tokens.size()<=2)throw new DecodeFailure("Chatterbox ended too early");
                     long[] answer=new long[tokens.size()-1];for(int i=1;i<tokens.size();i++)answer[i-1]=tokens.get(i);
                     trace.accept("codec complete slot="+slot+" tokens="+answer.length+" ms="+(System.nanoTime()-began)/1000000);
                     return answer;
                 }
-                if(token>=START)throw new IOException("Unexpected speech token "+token);
+                if(token>=START)throw new DecodeFailure("Unexpected speech token "+token);
                 tokens.add((long)token);seen[token]=true;
                 ids=new long[]{token};pos=new long[]{step+1};
             }
-            throw new IOException("Chatterbox phrase exceeded codec token limit; ending not discarded");
+            throw new DecodeFailure("Chatterbox phrase exceeded codec token limit; ending not discarded");
         }finally{empty.close();if(past!=null)past.close();}
     }
     float[] render(int slot,String text,boolean english)throws Exception{

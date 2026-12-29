@@ -89,6 +89,9 @@ jobs:
           assert os.path.getsize('Nocturne-Books-180.apk')<2*1024**3,"APK too large for direct GitHub asset"
           print('assets',len(b),'backgrounds',sum('backgrounds/' in f for f in b),'chatter',sum('/chatter/' in f for f in b))
           PY
+          "$bt/aapt" dump badging Nocturne-Books-180.apk | grep 'native-code:'
+          unzip -l Nocturne-Books-180.apk | grep 'lib/x86_64/libonnxruntime4j_jni.so'
+          unzip -l Nocturne-Books-180.apk | grep 'lib/arm64-v8a/libonnxruntime4j_jni.so'
           sha256sum Nocturne-Books-180.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -117,12 +120,13 @@ jobs:
           adb shell df -h /data
           adb install -r -g --no-incremental previous.apk
           adb shell run-as app.nocturne.debug touch update-sentinel
-          adb install -r -g --no-incremental Nocturne-Books-180.apk
+          adb install -r -g --abi x86_64 --no-incremental Nocturne-Books-180.apk
           adb shell run-as app.nocturne.debug ls update-sentinel
           adb install -r -t --no-incremental test.apk
           adb shell getprop ro.product.cpu.abilist
           adb shell getprop ro.dalvik.vm.native.bridge
-          adb shell dumpsys package app.nocturne.debug | grep -E 'primaryCpuAbi|secondaryCpuAbi' || true
+          adb shell dumpsys package app.nocturne.debug | grep -E 'primaryCpuAbi|secondaryCpuAbi'
+          adb shell dumpsys package app.nocturne.debug | grep 'primaryCpuAbi=x86_64'
           adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
           adb shell wm size 1080x2400
           adb shell wm density 480
