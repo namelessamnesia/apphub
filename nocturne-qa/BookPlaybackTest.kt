@@ -315,12 +315,15 @@ class BookPlaybackTest {
     @Test fun releaseFamilyPreview() = coldFamilyPreview(true, InstrumentationRegistry.getArguments().getString("voice")?.toIntOrNull() ?: 15)
     private fun coldFamilyPreview(ed:Boolean, familyId:Int=15) {
         require(familyId in 15..20)
-        val voiceName=Voices.get(familyId).name
         loadFixture()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",ed)
             .putBoolean("ed.distinct.v1",false).commit()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
+            // Family names become available after MainActivity loads embedded profiles.
+            val voice=Voices.get(familyId)
+            assertEquals(familyId,voice.id)
+            val voiceName=voice.name
             compose.onNodeWithText("Читать").performClick()
             expectText("Аа")
             openColdVoicePicker()
