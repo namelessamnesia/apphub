@@ -73,7 +73,9 @@ object Speech {
             c.getSharedPreferences("nocturne",0).getBoolean(it.key,false)
         }
         val softTransfer=sid in 15..22 && c.getSharedPreferences("nocturne",0).getBoolean("voice.blend.${sid-15}",false)
-        val key = sid to "${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
+        val ed=sid in 15..20 && FamilyProfiles.pack?.let { EdVoices.matches(c,it,sid-15) }==true
+        if(!ed) EdVoices.release()
+        val key = sid to "${if(ed)"ED1/" else ""}${if(softTransfer)"soft/" else ""}${if(phrasing)"phrase/" else ""}${trial?.key.orEmpty()}$clear/$expressive/$continues/$revision/$familyVersion/$text"
         if(onInput==null) {
             val existing=ChapterReserve.read(key) ?: cache.get(key)
             if(existing!=null) { save?.invoke(key,existing); return existing }
@@ -143,7 +145,19 @@ object Speech {
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }
             }
-            val result=if(pack==null && (!clear || piece.english)) pcm else {
+            val result=if(ed && !piece.english && pack!=null) {
+                family?.release()
+                family=null
+                try {
+                    EdVoices.render(c,index,pcm).also { ProfileAudio.balance(it,pack.delivery[index].treble) }
+                } catch(e:InterruptedIOException) { throw e }
+                catch(e:Exception) {
+                    android.util.Log.w("EdVoices","Offline fallback",e)
+                    EdVoices.release()
+                    val fallback=family ?: FamilyRenderer(c.applicationContext).also { family=it }
+                    fallback.colour(pack,index,pcm,false,piece.expressive,phrasing,softTransfer)
+                }
+            } else if(pack==null && (!clear || piece.english)) pcm else {
                 val renderer=family ?: FamilyRenderer(c.applicationContext).also { family=it }
                 if(pack!=null) renderer.colour(pack,index,pcm,piece.english,piece.expressive,phrasing,softTransfer)
                 else renderer.diction(pcm,source,sid).also {
@@ -168,6 +182,7 @@ object Speech {
     }
 
     @Synchronized fun release() {
+        EdVoices.release()
         engine?.release()
         engine = null
         family?.release()

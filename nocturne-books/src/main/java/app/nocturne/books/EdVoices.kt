@@ -1,0 +1,181 @@
+package app.nocturne.books
+
+import android.content.Context
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import java.io.*
+import java.nio.*
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import kotlin.math.*
+
+/** Only this build's pinned bundle is accepted. No executable data in .nvoice. */
+internal object EdVoices {
+    private const val HASH="5571ef7ad3336b67f318832b4d784a12f7d59c425e225e36760ff6752c5408d7"
+    private const val MODE="ed.enabled.1"
+    private fun dir(c:Context)=File(c.noBackupFilesDir,"ed-"+HASH.take(16))
+    private fun prefs(c:Context)=c.getSharedPreferences("nocturne",0)
+    fun installed(c:Context)=File(dir(c),"ed.onnx").isFile
+    fun enabled(c:Context)=prefs(c).getBoolean(MODE,false) && installed(c)
+    @Volatile private var profile:FamilyPack?=null
+    private fun reference(c:Context)=profile ?: FamilyPack.parse(File(dir(c),"profiles").readBytes()).also {profile=it}
+    fun matches(c:Context,p:FamilyPack,i:Int):Boolean {
+        if(i !in 0..5 || !enabled(c))return false
+        val r=reference(c)
+        return r.names[i]==p.names[i] && r.vectors[i].contentEquals(p.vectors[i])
+    }
+    @Synchronized fun switch(c:Context,on:Boolean) {
+        if(on) require(installed(c))
+        release()
+        prefs(c).edit().putBoolean(MODE,on).apply()
+        FamilyProfiles.load(c)
+    }
+    @Synchronized fun install(c:Context,stream:InputStream) {
+        require(android.os.Process.is64Bit())
+        val dst=dir(c)
+        val tmp=File(c.noBackupFilesDir,"ed-install")
+        tmp.deleteRecursively()
+        require(tmp.mkdir())
+        try {
+            val hash=MessageDigest.getInstance("SHA-256")
+            DataInputStream(DigestInputStream(stream.buffered(131072),hash)).use { input ->
+                require(input.readLong()==0x4e4f435445443031L)
+                val buf=ByteArray(131072)
+                fun take(name:String,limit:Int) {
+                    var size=input.readInt()
+                    require(size in 1..limit)
+                    File(tmp,name).outputStream().use { out ->
+                        while(size>0) {
+                            val n=minOf(buf.size,size)
+                            input.readFully(buf,0,n)
+                            out.write(buf,0,n)
+                            size-=n
+                        }
+                    }
+                }
+                take("ed.onnx",450000000)
+                take("profiles",131072)
+                repeat(6){take("slot"+it,16000000)}
+                require(input.read()==-1)
+            }
+            require(hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==HASH)
+            val r=FamilyPack.parse(File(tmp,"profiles").readBytes())
+            require(r.names.size==6)
+            val p=FamilyProfiles.pack
+            val combined=if(p==null)r else if(p.names.size>=6) {
+                require((0..5).all { p.names[it]==r.names[it] && p.vectors[it].contentEquals(r.vectors[it]) })
+                p
+            } else {
+                require(p.names==r.names.take(p.names.size) && p.vectors.indices.all { p.vectors[it].contentEquals(r.vectors[it]) })
+                r.copy(delivery=p.delivery+r.delivery.drop(p.names.size),style=p.style,room=p.room)
+            }
+            if(!installed(c))require(tmp.renameTo(dst))
+            profile=r
+            FamilyProfiles.install(c,combined)
+            switch(c,true)
+        } finally { tmp.deleteRecursively() }
+    }
+    @Synchronized fun remove(c:Context) {
+        switch(c,false)
+        profile=null
+        dir(c).deleteRecursively()
+    }
+    private val env by lazy { OrtEnvironment.getEnvironment() }
+    private var session:OrtSession?=null
+    private var current=-1
+    private var bank:OnnxTensor?=null
+    private var params:OnnxTensor?=null
+    @Volatile var calls=0
+        private set
+    @Synchronized fun release() {
+        current=-1
+        bank?.close();bank=null
+        params?.close();params=null
+        session?.close();session=null
+    }
+    private fun load(c:Context,i:Int):OrtSession {
+        val model=session ?: OrtSession.SessionOptions().use { opts ->
+            opts.setIntraOpNumThreads(3)
+            opts.setInterOpNumThreads(1)
+            opts.setCPUArenaAllocator(false)
+            opts.setMemoryPatternOptimization(false)
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+            env.createSession(File(dir(c),"ed.onnx").absolutePath,opts).also {session=it}
+        }
+        if(current!=i) {
+            current=-1
+            bank?.close();bank=null
+            params?.close();params=null
+            File(dir(c),"slot"+i).inputStream().use { f ->
+                val size=f.channel.size()
+                val n=(size-81920)/4104
+                require(n in 4L..3800L && size==81920+4104*n)
+                fun read(count:Int):FloatBuffer {
+                    val buf=ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN)
+                    while(buf.hasRemaining())require(f.channel.read(buf)>0)
+                    buf.rewind()
+                    return buf.asFloatBuffer()
+                }
+                params=OnnxTensor.createTensor(env,read(81920),longArrayOf(20,1024))
+                bank=OnnxTensor.createTensor(env,read((4104*n).toInt()),longArrayOf(n,1026))
+            }
+            current=i
+        }
+        return model
+    }
+    private fun infer(model:OrtSession,x:FloatArray):FloatArray {
+        return OnnxTensor.createTensor(env,FloatBuffer.wrap(x),longArrayOf(x.size.toLong())).use { a ->
+            model.run(mapOf("audio" to a,"bank" to requireNotNull(bank),"params" to requireNotNull(params))).use {
+                val b=(it[0] as OnnxTensor).floatBuffer
+                require(b.remaining() in x.size-480..x.size)
+                FloatArray(b.remaining()).also { z -> b.get(z) }
+            }
+        }
+    }
+    private fun energy(z:FloatArray):FloatArray {
+        val raw=FloatArray((z.size+159)/160)
+        for(i in z.indices)raw[i/160]+=z[i]*z[i]
+        val w=floatArrayOf(.002f,.018f,.089f,.232f,.318f,.232f,.089f,.018f,.002f)
+        val e=FloatArray(raw.size){ i ->
+            var s=0f
+            for(k in w.indices)s+=w[k]*raw[(i+k-4).coerceIn(raw.indices)]
+            sqrt(s+1e-8f)
+        }
+        val peak=e.maxOrNull()!!.coerceAtLeast(1e-5f)
+        for(i in e.indices)e[i]/=peak
+        return e
+    }
+    @Synchronized fun render(c:Context,i:Int,pcm:FloatArray):FloatArray {
+        val model=load(c,i)
+        val src=ProfileAudio.atRate(pcm,ProfileAudio.RATE,16000)
+        // Real left and right context, plus a silent guard for the decoder's last hop.
+        val dst=FloatArray(src.size)
+        var start=0
+        while(start<src.size) {
+            if(Thread.currentThread().isInterrupted)throw InterruptedIOException()
+            val end=min(start+96000,src.size)
+            val from=max(0,start-4800)
+            val input=src.copyOfRange(from,min(src.size,end+4800))
+            val part=infer(model,input.copyOf(input.size+960))
+            for(at in start until end){
+                val alpha=if(start==0)1f else min(1f,(at-start)/960f)
+                dst[at]+=alpha*(part[at-from]-dst[at])
+            }
+            if(end==src.size)break
+            start=end-960
+        }
+        val a=energy(src)
+        val b=energy(dst)
+        val gain=FloatArray(a.size){ ((a[it]+.001f)/(b[it]+.001f)).pow(.58f).coerceIn(.25f,1.6f) }
+        for(j in dst.indices){
+            val u=max(0f,(j-80)/160f)
+            val k=u.toInt()
+            dst[j]*=gain[k]+(u-k)*(gain[min(k+1,gain.lastIndex)]-gain[k])
+        }
+        val out=ProfileAudio.atRate(dst,16000,ProfileAudio.RATE).copyOf(pcm.size)
+        require(out.all{it.isFinite()} && out.any{abs(it)>.0001f})
+        calls++
+        return out
+    }
+}

@@ -633,6 +633,35 @@ class BookPlaybackTest {
         }
     }
 
+    @Test fun edSix() {
+        FamilyProfiles.load(ctx)
+        val input=File(ctx.filesDir,"fixture.bin")
+        check(input.isFile)
+        Speech.release()
+        try {
+            check(runCatching { EdVoices.install(ctx,byteArrayOf(1,2).inputStream()) }.isFailure)
+            input.inputStream().use { EdVoices.install(ctx,it) }
+            FamilyProfiles.load(ctx)
+            val p=requireNotNull(FamilyProfiles.pack)
+            val text="Где твой плащ?"
+            for(i in 0..5) {
+                check(EdVoices.matches(ctx,p,i))
+                val count=EdVoices.calls
+                val bytes=Speech.render(ctx,15+i,text,true,true)
+                check(bytes.size>16000 && EdVoices.calls>count)
+                android.util.Log.i("BookTest","ED slot $i rendered ${bytes.size} bytes")
+            }
+            val before=EdVoices.calls
+            EdVoices.switch(ctx,false)
+            check(Speech.render(ctx,15,text,true,true).size>16000 && EdVoices.calls==before)
+            EdVoices.switch(ctx,true)
+            check(Speech.render(ctx,15,"Свет погас.",true,true).size>16000 && EdVoices.calls>before)
+        } finally {
+            Speech.release()
+            EdVoices.remove(ctx)
+            FamilyProfiles.remove(ctx)
+        }
+    }
     @Test fun voicesAndChapters() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->

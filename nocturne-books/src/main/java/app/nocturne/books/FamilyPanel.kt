@@ -47,7 +47,37 @@ import kotlinx.coroutines.withContext
             }
         }
     }
+    val edPick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) {
+            stop()
+            importing=true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        requireNotNull(c.contentResolver.openInputStream(uri)).use { EdVoices.install(c,it) }
+                    }
+                    changed()
+                    report("E+D включён для шести голосов")
+                } catch(e:Exception) {
+                    report("Проверьте файл .ned, совместимость профилей и свободное место")
+                } finally { importing=false }
+            }
+        }
+    }
     if (pack!=null) {
+        if(android.os.Process.is64Bit()) {
+            val installed=remember(version) { EdVoices.installed(c) }
+            val active=remember(version) { EdVoices.enabled(c) }
+            if(installed) {
+                Text("E+D · офлайн · "+(0..minOf(5,pack.names.lastIndex)).count { EdVoices.matches(c,pack,it) }+" из 6")
+                TextButton(enabled=!importing,onClick={stop();EdVoices.switch(c,!active);changed()}) {
+                    Text(if(active)"Вернуть прежнее звучание" else "Включить E+D")
+                }
+            } else TextButton(enabled=!importing,onClick={edPick.launch(arrayOf("*/*"))}) {
+                Text(if(importing)"Проверяем пакет…" else "Добавить E+D из файла .ned")
+            }
+            Text("Эксперимент для русской речи. Нужен отдельный пакет и 500 МБ места. На слабом устройстве возможны паузы. Мягкий перенос действует в прежнем режиме.",style=MaterialTheme.typography.bodySmall)
+        }
         Text("Манера чтения",style=MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf("Ровно","Рассказ","На ночь").forEachIndexed { i,label ->
@@ -167,7 +197,7 @@ import kotlinx.coroutines.withContext
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Сбросить изменения?")},
         text={Text(if(FamilyProfiles.bundled) "Вернутся голоса из вашей сборки и их исходные настройки."
             else "Профили будут удалены с этого устройства. Вместо них будет читать Айдар.")},
-        confirmButton={TextButton(onClick={stop();FamilyProfiles.remove(c);changed();confirm=false}){Text("Сбросить")}},
+        confirmButton={TextButton(onClick={stop();EdVoices.remove(c);FamilyProfiles.remove(c);changed();confirm=false}){Text("Сбросить")}},
         dismissButton={TextButton(onClick={confirm=false}){Text("Отмена")}})
 }
 

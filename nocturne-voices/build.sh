@@ -46,6 +46,9 @@ rm "$out/colour.ptl"
 cp "$out/OPENVOICE.txt" "$out/../speech/OPENVOICE.txt"
 if [[ "${NOCTURNE_QA_FAMILY:-0}" == 1 ]]; then
   test -s "$out/../family.nvoice"
+  if [[ "${GITHUB_WORKFLOW:-}" == "Nocturne • Role playback test" ]]; then
+    bash nocturne-books/edlab/fixture.sh "$out"
+  fi
   rm -f "$out"/*.wav
 fi
 rm "$out/OPENVOICE.txt" "$out/profile.ptl"
