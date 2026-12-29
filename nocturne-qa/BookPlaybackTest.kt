@@ -203,6 +203,44 @@ class BookPlaybackTest {
         return book
     }
 
+    @Test fun pickerSwitch() {
+        val book=loadFixture()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            fun pick(tab:String,name:String,id:Int) {
+                click("Голос",true)
+                compose.onNodeWithText(tab).performScrollTo().performClick()
+                compose.onNodeWithText(name).performScrollTo().performClick()
+                compose.onNodeWithText("Проба на тексте книги").performScrollTo()
+                shot("picker-$id")
+                val button=device.wait(Until.findObject(By.text("Выбрать")),5000)
+                assertTrue(button.visibleCenter.y in 1 until device.displayHeight/2)
+                device.click(button.visibleCenter.x,button.visibleCenter.y)
+                compose.waitForIdle()
+                expectText("Аа")
+                a.onActivity { assertEquals(id,AppState.book(book.id)!!.voice) }
+            }
+            val family=Voices.all.single { it.name=="Nosferatu" }
+            pick("Семья",family.name,family.id)
+            a.onActivity { PlaybackManager.changeVoice(book.id,11,true) }
+            assertTrue("Aidar didn't start",playing(150000))
+            fun verifyVoice(id:Int) {
+                a.onActivity {
+                    val uri=PlayerHolder.exo?.currentMediaItem?.localConfiguration?.uri
+                    android.util.Log.i("BookTest","playing narrator="+uri?.getQueryParameter("v"))
+                    assertEquals(id.toString(),uri?.getQueryParameter("v"))
+                }
+            }
+            verifyVoice(11)
+            pick("Silero 5.6","Бая",10)
+            assertTrue("Baya didn't start",playing(150000))
+            verifyVoice(10)
+            a.onActivity { PlaybackManager.pause() }
+        }
+    }
+
     @Test fun readAndListen() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
