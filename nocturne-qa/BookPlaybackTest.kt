@@ -276,7 +276,7 @@ class BookPlaybackTest {
             click("Голос",true)
             compose.onNodeWithText("Семья").performScrollTo().performClick()
             compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
-            val am=ctx.getSystemService(android.media.AudioManager::class.java)
+            val am=requireNotNull(ctx.getSystemService(android.media.AudioManager::class.java))
             val before=EdVoices.calls
             val start=SystemClock.elapsedRealtime()
             compose.onNodeWithContentDescription("Образец · Чонишвили").performScrollTo().performClick()
