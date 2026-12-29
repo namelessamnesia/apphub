@@ -1,0 +1,127 @@
+name: Nocturne 177 Android 15
+on:
+  push:
+    branches: [delivery/nocturne-176-all]
+    paths: ['.github/workflows/nocturne-177.yml','nocturne-qa/BookPlaybackTest.kt','nocturne-books/src/main/java/app/nocturne/books/VoicePicker.kt']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+            /nocturne-voices/
+            /nocturne-profiles/
+            /nocturne-qa/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ru-v56.pt
+          key: silero-04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-fonts
+          key: fonts-d50d12f162efc7bde4ce60f64b03949c56c9f317
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Reuse verified offline assets and build
+        run: |
+          curl -fsSL --retry 3 https://github.com/namelessamnesia/apphub/releases/download/nocturne-books-176-all/Nocturne-Books-176.apk -o previous.apk
+          echo '5e24f0f9ce4fa888b8e5d534db09cad5497ee4cb3cad0ae0da60860b2baa8ec7  previous.apk' | sha256sum -c -
+          sed '/^bash nocturne-books\/voices.sh/,$d' nocturne-books/prepare.sh > nocturne-books/layout.sh
+          bash nocturne-books/layout.sh
+          unzip -qo previous.apk 'assets/*' -d nocturne/app/src/main
+          sed '/^get .*speech.tar.bz2/,$d' nocturne-books/voices.sh > nocturne-books/aar.sh
+          bash nocturne-books/aar.sh nocturne
+          bash nocturne-books/fonts.sh nocturne
+          { echo 'set -euo pipefail'; echo 'tmp=$(mktemp -d)'; echo 'dir="$HOME/.cache/nocturne-voices"'; echo 'mkdir -p "$dir"'; sed -n '/^aar=nocturne/,/isolate_ort.py/p' nocturne-voices/build.sh; } > nocturne-voices/runtime.sh
+          bash nocturne-voices/runtime.sh
+          mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          (cd nocturne && GITHUB_RUN_NUMBER=57 gradle --no-daemon --console=plain assembleDebug assembleDebugAndroidTest testDebugUnitTest)
+          cp nocturne/app/build/outputs/apk/debug/app-debug.apk Nocturne-Books-177.apk
+          cp nocturne/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk test.apk
+          bt=$ANDROID_HOME/build-tools/35.0.0
+          "$bt/apksigner" verify --print-certs Nocturne-Books-177.apk | grep -F e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25
+          "$bt/aapt" dump badging Nocturne-Books-177.apk | grep "package: name='app.nocturne.debug' versionCode='177'"
+          python3 - <<'PY'
+          import zipfile
+          def assets(path):
+              return {f.filename:(f.CRC,f.file_size) for f in zipfile.ZipFile(path).infolist() if f.filename.startswith('assets/') and f.file_size}
+          a,b=assets('previous.apk'),assets('Nocturne-Books-177.apk')
+          assert a==b
+          print('same assets',len(b),'backgrounds',sum('backgrounds/' in f for f in b),'ed',sum('/ed/' in f for f in b))
+          PY
+          sha256sum Nocturne-Books-177.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocturne-177
+          path: Nocturne-Books-177.apk
+          compression-level: 0
+      - name: Prepare Android test
+        run: |
+          sudo chmod 666 /dev/kvm
+          cat > check.sh <<'EOF'
+          set -eo pipefail
+          adb install -r -g --no-incremental previous.apk
+          adb install -r -g --no-incremental Nocturne-Books-177.apk
+          adb install -r -t --no-incremental test.apk
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+          adb shell wm size 1080x2400
+          adb shell wm density 480
+          adb shell settings put system font_scale 1.15
+          sleep 3
+          adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#pickerSwitch' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee result
+          adb logcat -d -s BookTest:I AndroidRuntime:E | tail -40
+          adb pull /sdcard/Android/data/app.nocturne.debug/files/qa || true
+          grep -q 'OK (1 test)' result
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 8G
+          cores: 2
+          disable-animations: true
+          script: bash check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Picker
+          path: qa/*.png
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nocturne-177
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create nocturne-books-177-all Nocturne-Books-177.apk --prerelease --latest=false --target "$GITHUB_SHA" --title 'Nocturne Books 177' --notes "Выбор голоса закреплён сверху, все параметры прокручиваются. Полный APK с шестью профилями и 57 фонами. $(sha256sum Nocturne-Books-177.apk)"
+          gh release download nocturne-books-177-all -p Nocturne-Books-177.apk -D verify
+          cmp Nocturne-Books-177.apk verify/Nocturne-Books-177.apk
