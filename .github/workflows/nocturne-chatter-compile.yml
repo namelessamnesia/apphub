@@ -1,0 +1,46 @@
+name: Compile Chatterbox Android integration
+on:
+  push:
+    branches: [research/chatterbox-family]
+    paths: ['.github/workflows/nocturne-chatter-compile.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /nocturne.zip
+            /nocturne-books/
+            /nocturne-voices/
+            /nocturne-qa/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/nocturne-voices/ort-1.22.0.aar
+          key: android-ort-04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile production and test code
+        run: |
+          set -eu
+          sed '/^bash nocturne-books\/voices.sh/,$d' nocturne-books/prepare.sh > nocturne-books/layout.sh
+          bash nocturne-books/layout.sh
+          sed '/^get .*speech.tar.bz2/,$d' nocturne-books/voices.sh > nocturne-books/aar.sh
+          bash nocturne-books/aar.sh nocturne
+          { echo 'set -euo pipefail'; echo 'tmp=$(mktemp -d)'; echo 'dir="$HOME/.cache/nocturne-voices"'; echo 'mkdir -p "$dir"'; sed -n '/^aar=nocturne/,/isolate_ort.py/p' nocturne-voices/build.sh; } > nocturne-voices/runtime.sh
+          bash nocturne-voices/runtime.sh
+          mkdir -p nocturne/app/src/androidTest/java/app/nocturne/books
+          cp nocturne-qa/*.kt nocturne/app/src/androidTest/java/app/nocturne/books/
+          (cd nocturne && GITHUB_RUN_NUMBER=59 gradle --no-daemon --console=plain compileDebugKotlin compileDebugJavaWithJavac compileDebugAndroidTestKotlin testDebugUnitTest)
