@@ -203,6 +203,82 @@ class BookPlaybackTest {
         return book
     }
 
+
+    // Regression: choose the actual family narrator and play text from a cold process.
+    // Do not pre-render a sample or prime the cache first.
+    @Test fun coldChonishvili() {
+        val b=loadFixture()
+        val prefs=ctx.getSharedPreferences("nocturne",0)
+        // Stock family mode, no role overrides or accelerated tempo.
+        prefs.edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+            .putBoolean("ed.distinct.v1",false).commit()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            click("Голос",true)
+            compose.onNodeWithText("Семья").performScrollTo().performClick()
+            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
+            compose.onNodeWithText("Проба на тексте книги").performScrollTo()
+            val button=requireNotNull(device.wait(Until.findObject(By.text("Выбрать")),5000))
+            device.click(button.visibleCenter.x,button.visibleCenter.y)
+            compose.waitForIdle()
+            expectText("Аа")
+            a.onActivity {
+                assertEquals(15,AppState.book(b.id)!!.voice)
+                android.util.Log.i("FamilyTrace","selected 15 ED="+EdVoices.enabled(ctx)+" matches="+
+                    (FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true))
+            }
+            val before=EdVoices.calls
+            val start=SystemClock.elapsedRealtime()
+            click("Озвучить",true)
+            var last=0L
+            val heard=mutableSetOf<Int>()
+            var first=-1L
+            var failure:String?=null
+            while(SystemClock.elapsedRealtime()-start<300000 && heard.size<2 && failure==null) {
+                val elapsed=SystemClock.elapsedRealtime()-start
+                a.onActivity {
+                    val p=PlayerHolder.exo
+                    val uri=p?.currentMediaItem?.localConfiguration?.uri
+                    val playing=p?.isPlaying==true
+                    if(p!=null && playing && uri?.getQueryParameter("v")=="15" && p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()){
+                        if(first<0)first=elapsed
+                        heard.add(p.currentPeriodIndex)
+                    }
+                    failure=p?.playerError?.errorCodeName
+                    if(elapsed-last>=10000 || failure!=null) {
+                        android.util.Log.i("FamilyTrace","elapsed="+elapsed+" state="+p?.playbackState+
+                            " ready="+p?.playWhenReady+" playing="+playing+" voice="+uri?.getQueryParameter("v")+
+                            " busy="+AppState.speechBusy+" period="+p?.currentPeriodIndex+" buffered="+
+                            p?.totalBufferedDuration+" calls="+(EdVoices.calls-before)+" error="+failure)
+                        last=elapsed
+                    }
+                }
+                SystemClock.sleep(200)
+            }
+            android.util.Log.i("FamilyTrace","end first="+first+" periods="+heard+" calls="+(EdVoices.calls-before)+" error="+failure)
+            assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=2)
+            assertTrue("No actual ED calls",EdVoices.calls>before)
+            a.onActivity { PlaybackManager.pause() }
+        }
+    }
+
+    @Test fun coldChonishviliDirect() {
+        ctx.getSharedPreferences("speech-terms",0).edit().putBoolean("speech-14",true).commit()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("ed.enabled.1",true)
+            .putBoolean("ed.distinct.v1",false).commit()
+        FamilyProfiles.load(ctx)
+        assertTrue("ED not matched",FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true)
+        val before=EdVoices.calls
+        val start=SystemClock.elapsedRealtime()
+        val wave=Speech.render(ctx,15,"Где твой плащ?")
+        android.util.Log.i("FamilyTrace","direct ms="+(SystemClock.elapsedRealtime()-start)+" bytes="+wave.size+
+            " calls="+(EdVoices.calls-before))
+        assertTrue(wave.size>16000 && EdVoices.calls>before)
+        Speech.release()
+    }
+
     @Test fun pickerSwitch() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
