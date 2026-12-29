@@ -236,7 +236,10 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                 val parts = uri.pathSegments
                 val book = requireNotNull(uri.host).toLong()
                 val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
-                SpokenChapter.render(app,uri,line)
+                val began=android.os.SystemClock.elapsedRealtime()
+                val slot=uri.getQueryParameter("v")
+                android.util.Log.i("ChatterTrace","player source request v=$slot part=${parts[1]}")
+                SpokenChapter.render(app,uri,line).also { android.util.Log.i("ChatterTrace","player PCM ready v=$slot bytes=${it.size} ms=${android.os.SystemClock.elapsedRealtime()-began}") }
             } catch (e: InterruptedIOException) { throw e }
             catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
             catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }

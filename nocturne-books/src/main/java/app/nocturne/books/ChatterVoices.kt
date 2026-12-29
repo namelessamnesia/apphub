@@ -111,12 +111,20 @@ internal object ChatterVoices {
         require(index in 0..5)
         val m=manifest(c)?:throw IOException("Chatterbox недоступен")
         if(!enabled(c))throw IOException("Chatterbox выключен")
-        val engine=active?:ChatterCore(materialize(c,m),3).also{active=it}
+        val began=android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("ChatterTrace","render request slot=$index warm=${active!=null}")
+        val engine=active?:run {
+            val path=materialize(c,m)
+            android.util.Log.i("ChatterTrace","assets ready ms=${android.os.SystemClock.elapsedRealtime()-began}")
+            ChatterCore(path,3) { message -> android.util.Log.i("ChatterTrace",message) }.also{active=it}
+        }
+        android.util.Log.i("ChatterTrace","engine ready slot=$index ms=${android.os.SystemClock.elapsedRealtime()-began}")
         // A failed direct synthesis is not an instruction to play Aidar instead.
         return try {
             engine.render(index,text,english).also {
                 calls++
                 slotCalls[index]++
+                android.util.Log.i("ChatterTrace","render done slot=$index ms=${android.os.SystemClock.elapsedRealtime()-began}")
             }
         } catch(e:InterruptedIOException) { throw e }
         catch(e:Exception) {

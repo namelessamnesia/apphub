@@ -16,6 +16,7 @@ final class ChatterCore implements AutoCloseable {
     private final ChatterTokenizer tokenizer;
     private final VoicePrompt[] prompts=new VoicePrompt[6];
     private final int threads;
+    private final java.util.function.Consumer<String> trace;
     private static final class VoicePrompt {
         final int rows,featRows;
         final float[] cond,voice,feat;
@@ -36,13 +37,18 @@ final class ChatterCore implements AutoCloseable {
             float[] a=new float[n];for(int i=0;i<n;i++){a[i]=b.getFloat();if(!Float.isFinite(a[i]))throw new IOException("Non-finite prompt");}return a;
         }
     }
-    ChatterCore(File root,int threads)throws Exception{
+    ChatterCore(File root,int threads)throws Exception{this(root,threads,message->{});}
+    ChatterCore(File root,int threads,java.util.function.Consumer<String> trace)throws Exception{
+        this.trace=trace;
+        long began=System.nanoTime();
         this.root=root;this.threads=Math.max(1,Math.min(4,threads));
         tokenizer=new ChatterTokenizer(new File(root,"tokenizer.json"));
         for(int i=0;i<6;i++)prompts[i]=new VoicePrompt(new File(root,"slot"+i+".bin"));
         try {
             embed=open("embed_tokens.onnx",OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            trace.accept("embed opened ms="+(System.nanoTime()-began)/1000000);
             lm=open("language_model_q4.onnx",OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            trace.accept("lm opened ms="+(System.nanoTime()-began)/1000000);
             if(lm.getInputNames().size()!=2+LAYERS*2||lm.getOutputNames().size()!=1+LAYERS*2)throw new IOException("Unexpected Chatterbox LM graph");
         }catch(Exception|LinkageError e){close();throw e;}
     }
@@ -74,7 +80,9 @@ final class ChatterCore implements AutoCloseable {
     long[] codec(int slot,String text,boolean english)throws Exception{
         if(slot<0||slot>=6)throw new IOException("Profile unavailable");
         interrupt();VoicePrompt p=prompts[slot];
+        long began=System.nanoTime();
         long[] ids=tokenizer.encode(text,english);
+        trace.accept("codec start slot="+slot+" textTokens="+ids.length);
         if(ids.length<7||ids.length>900)throw new IOException("Invalid Chatterbox text length");
         long[] pos=new long[ids.length];for(int i=0;i<ids.length;i++)pos[i]=ids[i]>=START?0:i-1;
         // Dynamic limit prevents silently dropping the ending of a long phrase.
@@ -86,6 +94,7 @@ final class ChatterCore implements AutoCloseable {
         try {
             for(int step=0;step<cap;step++){
                 interrupt();int token;
+                if(step%20==0)trace.accept("codec slot="+slot+" step="+step+" ms="+(System.nanoTime()-began)/1000000);
                 try(OnnxTensor id=l(ids,1,ids.length);OnnxTensor position=l(pos,1,pos.length);
                     OnnxTensor expressive=f(new float[]{.5f},1);
                     OrtSession.Result e=embed.run(feed("input_ids",id,"position_ids",position,"exaggeration",expressive))){
@@ -120,6 +129,7 @@ final class ChatterCore implements AutoCloseable {
                 if(token==STOP){
                     if(tokens.size()<=2)throw new IOException("Chatterbox ended too early");
                     long[] answer=new long[tokens.size()-1];for(int i=1;i<tokens.size();i++)answer[i-1]=tokens.get(i);
+                    trace.accept("codec complete slot="+slot+" tokens="+answer.length+" ms="+(System.nanoTime()-began)/1000000);
                     return answer;
                 }
                 if(token>=START)throw new IOException("Unexpected speech token "+token);
@@ -131,10 +141,12 @@ final class ChatterCore implements AutoCloseable {
     }
     float[] render(int slot,String text,boolean english)throws Exception{
         long[] codes=codec(slot,text,english);interrupt();
+        long began=System.nanoTime();
         VoicePrompt p=prompts[slot];
         if(decoder==null){
             boolean ort=new File(root,"decoder.ort").isFile();
             decoder=open(ort?"decoder.ort":"decoder.onnx",ort?OrtSession.SessionOptions.OptLevel.NO_OPT:OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            trace.accept("decoder opened ms="+(System.nanoTime()-began)/1000000);
         }
         long[] speech=new long[p.prefix.length+codes.length];System.arraycopy(p.prefix,0,speech,0,p.prefix.length);System.arraycopy(codes,0,speech,p.prefix.length,codes.length);
         try(OnnxTensor st=l(speech,1,speech.length);OnnxTensor voice=f(p.voice,1,192);
@@ -145,6 +157,7 @@ final class ChatterCore implements AutoCloseable {
             float[] output=new float[b.remaining()];b.get(output);float peak=0;
             for(float x:output){if(!Float.isFinite(x))throw new IOException("Invalid waveform");peak=Math.max(peak,Math.abs(x));}
             if(peak<0.0001f)throw new IOException("Silent Chatterbox result");
+            trace.accept("PCM ready slot="+slot+" samples="+output.length+" decoder ms="+(System.nanoTime()-began)/1000000);
             interrupt();return output;
         }
     }

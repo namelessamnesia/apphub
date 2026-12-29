@@ -236,6 +236,57 @@ class BookPlaybackTest {
         Speech.release()
     }
 
+    @Test fun chatterTrace() {
+        Speech.accept(ctx)
+        FamilyProfiles.load(ctx)
+        check(ChatterVoices.available(ctx))
+        ChatterVoices.switch(ctx,true)
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("seen",true).putBoolean("ink-tip",true)
+            .putBoolean("roles",false).apply()
+        val f=File(ctx.cacheDir,"Проверка.txt")
+        f.writeText("Да, я тут.\n\nМой ёж спит.")
+        val book=runBlocking {BookImport.load(ctx,Uri.fromFile(f),20)}
+        LibraryStore.saveBooks(ctx,listOf(book))
+        ctx.getSharedPreferences("nocturne",0).edit().putLong("current",book.id).apply()
+        f.delete()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            for(id in listOf(20)) {
+                val before=ChatterVoices.callsForSlot(id-15)
+                a.onActivity{
+                    android.util.Log.i("ChatterTrace","changeVoice requested v=$id")
+                    PlaybackManager.changeVoice(book.id,id,true)
+                }
+                val deadline=SystemClock.elapsedRealtime()+480000
+                var nextLog=0L
+                var beganPlaying=false
+                while(SystemClock.elapsedRealtime()<deadline && !beganPlaying) {
+                    a.onActivity {
+                        val p=PlayerHolder.exo
+                        beganPlaying=AppState.playing && p?.isPlaying==true
+                        val now=SystemClock.elapsedRealtime()
+                        if(now>=nextLog || beganPlaying) {
+                            android.util.Log.i("ChatterTrace","player state=${p?.playbackState} playWhenReady=${p?.playWhenReady} playing=${p?.isPlaying} errorCode=${p?.playerError?.errorCode} uriVoice=${p?.currentMediaItem?.localConfiguration?.uri?.getQueryParameter("v")}")
+                            nextLog=now+15000
+                        }
+                    }
+                    if(!beganPlaying)SystemClock.sleep(250)
+                }
+                assertTrue("HD reader still not ready after 480 s",beganPlaying)
+                a.onActivity {
+                    val uri=PlayerHolder.exo?.currentMediaItem?.localConfiguration?.uri
+                    assertEquals(id.toString(),uri?.getQueryParameter("v"))
+                }
+                assertTrue("Chatterbox not used for $id",ChatterVoices.callsForSlot(id-15)>before)
+                android.util.Log.i("BookTest","Live Chatterbox narrator $id")
+            }
+            a.onActivity{PlaybackManager.pause()}
+        }
+        Speech.release()
+    }
+
     @Test fun pickerSwitch() {
         val book=loadFixture()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
