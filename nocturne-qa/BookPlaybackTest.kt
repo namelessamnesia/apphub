@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.net.Uri
 import android.graphics.Bitmap
@@ -206,6 +207,14 @@ class BookPlaybackTest {
 
     // Regression: choose the actual family narrator and play text from a cold process.
     // Do not pre-render a sample or prime the cache first.
+    private fun openColdVoicePicker() {
+        compose.waitUntil(timeoutMillis=15000) {
+            compose.onAllNodesWithContentDescription("Голос").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Голос").performClick()
+        compose.waitForIdle()
+    }
+
     @Test fun coldChonishvili() = coldFamilyRead(true)
     @Test fun coldChonishviliOld() = coldFamilyRead(false)
     private fun coldFamilyRead(ed:Boolean) {
@@ -218,7 +227,7 @@ class BookPlaybackTest {
             expectText("Читать")
             compose.onNodeWithText("Читать").performClick()
             expectText("Аа")
-            click("Голос",true)
+            openColdVoicePicker()
             compose.onNodeWithText("Семья").performScrollTo().performClick()
             compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
             compose.onNodeWithText("Проба на тексте книги").performScrollTo()
@@ -233,7 +242,7 @@ class BookPlaybackTest {
             }
             val before=EdVoices.calls
             val start=SystemClock.elapsedRealtime()
-            click("Озвучить",true)
+            compose.onNodeWithContentDescription("Озвучить").performClick()
             var last=0L
             val heard=mutableSetOf<Int>()
             var first=-1L
@@ -284,7 +293,7 @@ class BookPlaybackTest {
             expectText("Читать")
             compose.onNodeWithText("Читать").performClick()
             expectText("Аа")
-            click("Голос",true)
+            openColdVoicePicker()
             compose.onNodeWithText("Семья").performScrollTo().performClick()
             compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
             val am=requireNotNull(ctx.getSystemService(android.media.AudioManager::class.java))
