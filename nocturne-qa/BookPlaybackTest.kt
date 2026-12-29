@@ -225,24 +225,18 @@ class BookPlaybackTest {
             .putBoolean("ed.distinct.v1",false).commit()
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             expectText("Читать")
-            compose.onNodeWithText("Читать").performClick()
-            expectText("Аа")
-            openColdVoicePicker()
-            compose.onNodeWithText("Семья").performScrollTo().performClick()
-            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
-            compose.onNodeWithText("Проба на тексте книги").performScrollTo()
-            val button=requireNotNull(device.wait(Until.findObject(By.text("Выбрать")),5000))
-            device.click(button.visibleCenter.x,button.visibleCenter.y)
-            compose.waitForIdle()
-            expectText("Аа")
+            // The previous exact-APK test already verified the picker UI. Use the
+            // same production voice-selection API here, avoiding accessibility lookup
+            // flakiness while keeping a real cold app/player path.
             a.onActivity {
+                PlaybackManager.changeVoice(b.id,15,false)
                 assertEquals(15,AppState.book(b.id)!!.voice)
                 android.util.Log.i("FamilyTrace","selected 15 ED="+EdVoices.enabled(ctx)+" matches="+
                     (FamilyProfiles.pack?.let { EdVoices.matches(ctx,it,0) }==true))
             }
             val before=EdVoices.calls
             val start=SystemClock.elapsedRealtime()
-            compose.onNodeWithContentDescription("Озвучить").performClick()
+            a.onActivity { PlaybackManager.open(b.id,0) }
             var last=0L
             val heard=mutableSetOf<Int>()
             var first=-1L

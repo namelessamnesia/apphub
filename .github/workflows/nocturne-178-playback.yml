@@ -1,4 +1,4 @@
-name: Nocturne 178 preview cancel regression (no release)
+name: Nocturne 178 optimized core and preview cancel (no release)
 on:
   push:
     branches: [research/nocturne-178-playback]
@@ -88,10 +88,13 @@ jobs:
           adb logcat -v threadtime -s FamilyTrace:I FamilyStage:I BookTest:I EdVoices:W AndroidRuntime:E MediaCodec:E > family.log &
           p=$!
           set +e
+          timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishvili' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee live-result.txt
+          adb shell am force-stop app.nocturne.debug
           timeout 420 adb shell am instrument -w -e class 'app.nocturne.books.BookPlaybackTest#coldChonishviliPreviewCancel' app.nocturne.debug.test/androidx.test.runner.AndroidJUnitRunner | tee preview-result.txt
           kill "$p" || true
           cat family.log
           set -e
+          grep -q 'OK (1 test)' live-result.txt
           grep -q 'OK (1 test)' preview-result.txt
           EOF
       - uses: reactivecircus/android-emulator-runner@v2
@@ -111,4 +114,5 @@ jobs:
           name: cold-family-regression-logs
           path: |
             family.log
+            live-result.txt
             preview-result.txt
