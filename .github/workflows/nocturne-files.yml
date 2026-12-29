@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34]
+        api: [35]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -46,6 +46,11 @@ jobs:
           adb shell am start -W -n app.nocturne.debug/app.nocturne.MainActivity
           sleep 6
           adb shell pidof app.nocturne.debug
+          adb shell uiautomator dump /sdcard/after.xml
+          adb shell cat /sdcard/after.xml | python3 -c 'import sys,xml.etree.ElementTree as ET; print([e.get("text") for e in ET.fromstring(sys.stdin.read()).iter("node") if e.get("text")][:20])'
+          adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER app.nocturne.debug
+          adb shell getconf PAGE_SIZE
+          adb shell df -h /data
           adb shell dumpsys activity activities |grep -E 'mResumedActivity|topResumedActivity'|head -2
           TEST
           cat >files.py <<'PY'
