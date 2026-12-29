@@ -634,6 +634,7 @@ class BookPlaybackTest {
     }
 
     @Test fun edSix() {
+        loadFixture()
         FamilyProfiles.load(ctx)
         val input=File(ctx.filesDir,"fixture.bin")
         check(input.isFile)
