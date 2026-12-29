@@ -148,6 +148,7 @@ object Speech {
                     ProfileAudio.atRate(audio.samples,audio.sampleRate,hz)
                 }
             }
+            if(Thread.currentThread().isInterrupted) throw InterruptedIOException()
             val result=if(ed && !piece.english && pack!=null) {
                 family?.release()
                 family=null
@@ -155,6 +156,10 @@ object Speech {
                     EdVoices.render(c,index,pcm,distinctMode).also { ProfileAudio.balance(it,pack.delivery[index].treble) }
                 } catch(e:InterruptedIOException) { throw e }
                 catch(e:Exception) {
+                    if(Thread.currentThread().isInterrupted || e is java.nio.channels.ClosedByInterruptException) {
+                        EdVoices.release()
+                        throw InterruptedIOException("Проба отменена").also { it.initCause(e) }
+                    }
                     android.util.Log.w("EdVoices","Offline fallback",e)
                     EdVoices.release()
                     val fallback=family ?: FamilyRenderer(c.applicationContext).also { family=it }

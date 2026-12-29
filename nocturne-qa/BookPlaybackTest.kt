@@ -242,8 +242,9 @@ class BookPlaybackTest {
             var first=-1L
             var stallSince=-1L
             var maxStall=0L
+            var nextChapter=false
             var failure:String?=null
-            while(SystemClock.elapsedRealtime()-start<300000 && heard.size<3 && failure==null) {
+            while(SystemClock.elapsedRealtime()-start<300000 && !nextChapter && failure==null) {
                 val elapsed=SystemClock.elapsedRealtime()-start
                 a.onActivity {
                     val p=PlayerHolder.exo
@@ -252,6 +253,7 @@ class BookPlaybackTest {
                     if(p!=null && playing && uri?.getQueryParameter("v")=="15" && p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()){
                         if(first<0)first=elapsed
                         heard.add(p.currentPeriodIndex)
+                        if(p.currentMediaItemIndex>=1 && p.currentPosition>=350)nextChapter=true
                         if(stallSince>=0) { maxStall=maxOf(maxStall,elapsed-stallSince);stallSince=-1 }
                     } else if(first>=0 && p!=null && p.playWhenReady && p.playbackState==androidx.media3.common.Player.STATE_BUFFERING) {
                         if(stallSince<0)stallSince=elapsed
@@ -268,14 +270,42 @@ class BookPlaybackTest {
                 }
                 SystemClock.sleep(200)
             }
-            android.util.Log.i("FamilyTrace","end first="+first+" maxStall="+maxStall+" periods="+heard+" calls="+(EdVoices.calls-before)+" error="+failure)
-            assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=3)
+            android.util.Log.i("FamilyTrace","end first="+first+" maxStall="+maxStall+" periods="+heard+" nextChapter="+nextChapter+" calls="+(EdVoices.calls-before)+" error="+failure)
+            assertTrue("Cold Chonishvili failed: first=$first periods=$heard error=$failure",first>=0 && heard.size>=3 && nextChapter)
             assertTrue("Unexpected ED path",if(ed) EdVoices.calls>before else EdVoices.calls==before)
-            if(ed) assertTrue("Audible gap after start: $maxStall ms",maxStall<=2000)
+            if(ed) {
+                assertTrue("Waiting for first audio: $first ms",first in 0L..60000L)
+                assertTrue("Audible gap after start: $maxStall ms",maxStall<=2000)
+            }
             a.onActivity { PlaybackManager.pause() }
         }
     }
 
+
+
+    @Test fun coldFamilyShortBook() {
+        loadFixture()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false)
+            .putBoolean("ed.enabled.1",true).commit()
+        val input=File(ctx.cacheDir,"Короткая проверка.txt").apply {writeText("Мой ёж спит.")}
+        val book=runBlocking { BookImport.load(ctx,Uri.fromFile(input),15) }
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            val before=EdVoices.calls
+            val start=SystemClock.elapsedRealtime()
+            a.onActivity {
+                AppState.books.add(book)
+                PlaybackManager.open(book.id,0)
+            }
+            assertTrue("Short family book stuck below prebuffer threshold",playing(90000))
+            a.onActivity {
+                assertEquals("15",PlayerHolder.exo?.currentMediaItem?.localConfiguration?.uri?.getQueryParameter("v"))
+                assertTrue(EdVoices.calls>before)
+                android.util.Log.i("FamilyTrace","short book first ms="+(SystemClock.elapsedRealtime()-start))
+                PlaybackManager.pause()
+            }
+        }
+    }
 
     @Test fun coldChonishviliPreview() = coldFamilyPreview(true)
     @Test fun coldChonishviliOldPreview() = coldFamilyPreview(false)

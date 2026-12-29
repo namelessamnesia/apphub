@@ -210,8 +210,10 @@ internal object EdVoices {
         return e
     }
     @Synchronized fun render(c:Context,i:Int,pcm:FloatArray,distinctMode:Boolean=false):FloatArray {
+        if(Thread.currentThread().isInterrupted)throw InterruptedIOException()
         val started=android.os.SystemClock.elapsedRealtime()
         val model=load(c,i,distinctMode)
+        if(Thread.currentThread().isInterrupted)throw InterruptedIOException()
         val src=ProfileAudio.atRate(pcm,ProfileAudio.RATE,16000)
         // Real left and right context, plus a silent guard for the decoder's last hop.
         val dst=FloatArray(src.size)

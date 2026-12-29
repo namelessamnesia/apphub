@@ -18,26 +18,33 @@ internal object SpeechWatermarks {
     fun aheadUs(speed:Float)=(150_000_000L*speed.coerceIn(1f,1.6f)).toLong()
     fun startUs(speed:Float,recovering:Boolean)=
         ((if(recovering) 30_000_000L else 6_000_000L)*speed.coerceIn(.5f,2.5f)).toLong()
+    // Cold family transfer needs two initial speech segments; after an underrun
+    // waiting for thirty seconds of audio unnecessarily makes an audible gap longer.
+    fun familyStartUs(speed:Float,recovering:Boolean)=
+        ((if(recovering) 8_000_000L else 12_000_000L)*speed.coerceIn(.5f,2.5f)).toLong()
 }
 
 class SpeechLoadControl : DefaultLoadControl() {
     private val period=Timeline.Period()
     private val window=Timeline.Window()
-    private fun spoken(p:LoadControl.Parameters):Boolean {
+    private fun spokenUri(p:LoadControl.Parameters):Uri? {
         val t=p.timeline
         val i=t.getIndexOfPeriod(p.mediaPeriodId.periodUid)
-        if(i==C.INDEX_UNSET)return false
+        if(i==C.INDEX_UNSET)return null
         val w=t.getPeriod(i,period).windowIndex
-        return t.getWindow(w,window).mediaItem.localConfiguration?.uri?.scheme=="nocturne"
+        return t.getWindow(w,window).mediaItem.localConfiguration?.uri?.takeIf { it.scheme=="nocturne" }
     }
     override fun shouldContinueLoading(parameters:LoadControl.Parameters):Boolean {
         val normal=super.shouldContinueLoading(parameters)
         return normal || (parameters.bufferedDurationUs<SpeechWatermarks.aheadUs(parameters.playbackSpeed) &&
-            allocator.totalBytesAllocated<16*1024*1024 && spoken(parameters))
+            allocator.totalBytesAllocated<16*1024*1024 && spokenUri(parameters)!=null)
     }
     override fun shouldStartPlayback(parameters:LoadControl.Parameters):Boolean {
-        if(!spoken(parameters))return super.shouldStartPlayback(parameters)
-        return parameters.bufferedDurationUs>=SpeechWatermarks.startUs(parameters.playbackSpeed,parameters.rebuffering) ||
+        val uri=spokenUri(parameters) ?: return super.shouldStartPlayback(parameters)
+        val family=uri.getQueryParameter("v")?.toIntOrNull()?.let { it in 15..22 }==true
+        val threshold=if(family) SpeechWatermarks.familyStartUs(parameters.playbackSpeed,parameters.rebuffering)
+                      else SpeechWatermarks.startUs(parameters.playbackSpeed,parameters.rebuffering)
+        return parameters.bufferedDurationUs>=threshold ||
             allocator.totalBytesAllocated>=12*1024*1024
     }
 }
