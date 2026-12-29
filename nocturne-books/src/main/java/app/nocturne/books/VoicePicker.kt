@@ -229,89 +229,116 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
         if (preview.sound!=id) preview.stop()
         when(role){1->cast=cast.copy(female=id);2->cast=cast.copy(male=id);else->chosen=id}
     }
-    AlertDialog(
-        onDismissRequest={ cancel() },
-        modifier=Modifier.fillMaxWidth().widthIn(max=500.dp),
-        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false),
-        title={ Text("Кто читает?") },
-        text={
-            Column {
+    fun confirm() {
+            val refresh=expressive!=prefs.getBoolean("intonation",true) || Speech.casting(ctx)!=cast || familyVersion!=initialFamily || diction!=prefs.getBoolean("diction",true)
+            val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
+            preview.stop()
+            prefs.edit().putBoolean("intonation",expressive).putBoolean("diction",diction).putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
+                .apply { if(settings) putInt("book_voice",chosen) }.apply()
+            if(book!=null) PlaybackManager.changeVoice(book.id,chosen,wasPlaying && AppState.currentBookId==book.id,refresh)
+            val cur=AppState.currentBook
+            if(refresh && cur!=null && cur.isText && cur.id!=book?.id)
+                PlaybackManager.changeVoice(cur.id,cur.voice,wasPlaying,true)
+            else if(preview.pausedId!=book?.id) preview.resume()
+            dismiss()
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest={cancel()},
+        properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)
+    ) {
+        Surface(
+            modifier=Modifier.safeDrawingPadding().imePadding().padding(8.dp).widthIn(max=500.dp).fillMaxWidth(),
+            shape=RoundedCornerShape(24.dp),color=m.surface
+        ) {
+            Column(Modifier.padding(horizontal=16.dp,vertical=8.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    TempoButton(book){preview.stop()}
-                    Text("По ролям",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                    Switch(cast.enabled,{preview.stop();cast=cast.copy(enabled=it);role=0;model=Voices.group(chosen)},modifier=Modifier.semantics {contentDescription="Читать по ролям"})
+                    IconButton(onClick={cancel()}) { InkIcon(Icons.Outlined.Close,"Отмена") }
+                    Column(Modifier.weight(1f)) {
+                        Text("Кто читает?",style=MaterialTheme.typography.titleMedium)
+                        Text("Выбран · "+Voices.get(selectedId).name,style=MaterialTheme.typography.bodySmall,
+                            maxLines=1,overflow=TextOverflow.Ellipsis,color=m.primary)
+                    }
+                    Button(enabled=!rescanning,onClick={confirm()},contentPadding=PaddingValues(horizontal=12.dp)) {
+                        Text("Выбрать",maxLines=1)
+                    }
                 }
-                if(cast.enabled) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        listOf("Автор","Она","Он").forEachIndexed {i,title ->
-                            val id=when(i){1->cast.female;2->cast.male;else->chosen}
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if(role==i)m.primaryContainer else m.surface)
-                                .clickable {preview.stop();role=i;model=if(i==0)Voices.group(id) else 3}.padding(vertical=7.dp),
-                                horizontalAlignment=Alignment.CenterHorizontally) {
-                                val ink=if(role==i)m.onPrimaryContainer else m.onSurface
-                                Text(title,color=ink,style=MaterialTheme.typography.labelLarge)
-                                Text(Voices.get(id).name,color=ink,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                HorizontalDivider()
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        TempoButton(book){preview.stop()}
+                        Text("По ролям",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                        Switch(cast.enabled,{preview.stop();cast=cast.copy(enabled=it);role=0;model=Voices.group(chosen)},modifier=Modifier.semantics {contentDescription="Читать по ролям"})
+                    }
+                    if(cast.enabled) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            listOf("Автор","Она","Он").forEachIndexed {i,title ->
+                                val id=when(i){1->cast.female;2->cast.male;else->chosen}
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .background(if(role==i)m.primaryContainer else m.surface)
+                                    .clickable {preview.stop();role=i;model=if(i==0)Voices.group(id) else 3}.padding(vertical=7.dp),
+                                    horizontalAlignment=Alignment.CenterHorizontally) {
+                                    val ink=if(role==i)m.onPrimaryContainer else m.onSurface
+                                    Text(title,color=ink,style=MaterialTheme.typography.labelLarge)
+                                    Text(Voices.get(id).name,color=ink,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                }
                             }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable {cast=cast.copy(infer=!cast.infer)},verticalAlignment=Alignment.CenterVertically) {
-                        Checkbox(checked=cast.infer,onCheckedChange={cast=cast.copy(infer=it)})
-                        Column(Modifier.weight(1f)) {
-                            Text("По контексту",style=MaterialTheme.typography.labelLarge)
-                            Text("Для коротких ответов между знакомыми репликами. Возможны ошибки.",style=MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth().clickable {cast=cast.copy(infer=!cast.infer)},verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(checked=cast.infer,onCheckedChange={cast=cast.copy(infer=it)})
+                            Column(Modifier.weight(1f)) {
+                                Text("По контексту",style=MaterialTheme.typography.labelLarge)
+                                Text("Для коротких ответов между знакомыми репликами. Возможны ошибки.",style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if(chosen==cast.female || chosen==cast.male)
+                            Text("Один из голосов совпадает с рассказчиком.",style=MaterialTheme.typography.labelSmall,color=m.primary)
+                    } else Text(if(settings)"Выберите рассказчика для новых книг"+(if(book!=null)" и текущей книги." else ".")
+                                else "Рассказчик сохранится для этой книги. ▶ выбирает голос для пробы. Нажмите «Выбрать», чтобы применить.",
+                            style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(role!=0) {
+                            val count=Voices.all.count { if(role==1) Voices.isFemale(it.id) else Voices.isMale(it.id) }
+                            FilterChip(selected=model==3,onClick={preview.stop();model=3},label={Text("Все · $count")})
+                        }
+                        listOf("Supertonic 3", "Silero 5.6", "Семья", "", "Piper").forEachIndexed {i,title ->
+                            if(i==3 || i==4 && !Voices.piperEnabled)return@forEachIndexed
+                            if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
+                        }
+                        }
+                        if(model==1 || model==2 || model==0 && diction) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
+                            InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
                         }
                     }
-                    if(chosen==cast.female || chosen==cast.male)
-                        Text("Один из голосов совпадает с рассказчиком.",style=MaterialTheme.typography.labelSmall,color=m.primary)
-                } else Text(if(settings)"Выберите рассказчика для новых книг"+(if(book!=null)" и текущей книги." else ".")
-                            else "Рассказчик сохранится для этой книги. Нажмите ▶ для сравнения.",
-                        style=MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    if(role!=0) {
-                        val count=Voices.all.count { if(role==1) Voices.isFemale(it.id) else Voices.isMale(it.id) }
-                        FilterChip(selected=model==3,onClick={preview.stop();model=3},label={Text("Все · $count")})
-                    }
-                    listOf("Supertonic 3", "Silero 5.6", "Семья", "", "Piper").forEachIndexed {i,title ->
-                        if(i==3 || i==4 && !Voices.piperEnabled)return@forEachIndexed
-                        if(role!=1 || i!=2)FilterChip(selected=model==i,onClick={preview.stop();model=i},label={Text(title)})
-                    }
-                    }
-                    if(model==1 || model==2 || model==0 && diction) IconButton(modifier=Modifier.size(36.dp),onClick={preview.stop();dictionary=true}) {
-                        InkIcon(Icons.Outlined.MenuBook,"Ударения Silero")
-                    }
-                }
-                if(cast.enabled && book!=null && !refreshed && book.chapters.firstOrNull()?.uri?.contains("&rev=14")==false) {
-                    TextButton(enabled=!rescanning,onClick={
-                        rescanning=true
-                        preview.stop()
-                        scope.launch {
-                            try {
-                                val chapters=withContext(Dispatchers.Default) {
-                                    book.chapters.map { c->
-                                        ensureActive()
-                                        val rows=SpeechFiles.read(ctx.filesDir,book.id,android.net.Uri.parse(c.uri).lastPathSegment!!.toInt())
-                                        c.copy(uri=Recast.chapter(c.uri,rows))
+                    if(cast.enabled && book!=null && !refreshed && book.chapters.firstOrNull()?.uri?.contains("&rev=14")==false) {
+                        TextButton(enabled=!rescanning,onClick={
+                            rescanning=true
+                            preview.stop()
+                            scope.launch {
+                                try {
+                                    val chapters=withContext(Dispatchers.Default) {
+                                        book.chapters.map { c->
+                                            ensureActive()
+                                            val rows=SpeechFiles.read(ctx.filesDir,book.id,android.net.Uri.parse(c.uri).lastPathSegment!!.toInt())
+                                            c.copy(uri=Recast.chapter(c.uri,rows))
+                                        }
                                     }
-                                }
-                                val fresh=AppState.book(book.id)?:return@launch
-                                check(fresh.chapters==book.chapters)
-                                if(AppState.currentBookId==book.id && (AppState.playing || AppState.speechBusy))preview.pausedId=book.id
-                                PlaybackManager.invalidate(book.id)
-                                AppState.update(fresh.copy(chapters=chapters))
-                                AppState.persistAll()
-                                refreshed=true
-                                Toast.makeText(ctx,"Роли обновлены. Позиция и пометки сохранены.",Toast.LENGTH_SHORT).show()
-                            } catch(e:CancellationException){throw e}
-                            catch(e:Exception){Toast.makeText(ctx,"Не удалось обновить разметку книги",Toast.LENGTH_SHORT).show()}
-                            finally {rescanning=false}
-                        }
-                    }) {Text(if(rescanning)"Проверяю главы…" else "Обновить роли старой книги")}
-                }
-                key(role,model) {
-                    Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
+                                    val fresh=AppState.book(book.id)?:return@launch
+                                    check(fresh.chapters==book.chapters)
+                                    if(AppState.currentBookId==book.id && (AppState.playing || AppState.speechBusy))preview.pausedId=book.id
+                                    PlaybackManager.invalidate(book.id)
+                                    AppState.update(fresh.copy(chapters=chapters))
+                                    AppState.persistAll()
+                                    refreshed=true
+                                    Toast.makeText(ctx,"Роли обновлены. Позиция и пометки сохранены.",Toast.LENGTH_SHORT).show()
+                                } catch(e:CancellationException){throw e}
+                                catch(e:Exception){Toast.makeText(ctx,"Не удалось обновить разметку книги",Toast.LENGTH_SHORT).show()}
+                                finally {rescanning=false}
+                            }
+                        }) {Text(if(rescanning)"Проверяю главы…" else "Обновить роли старой книги")}
+                    }
+                    key(role,model) {
                         if(model==0) {
                             Row(Modifier.fillMaxWidth().clickable { preview.stop();diction=!diction }.padding(horizontal=8.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
@@ -348,7 +375,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                     Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
                                 }
                                 if (selected && theatre) Text("✓",color=m.primary)
-                                IconButton(onClick={preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction,expressive)}) {
+                                IconButton(onClick={choose(v.id);preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction,expressive)}) {
                                     if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
                                     else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                         "Образец · ${v.name}")
@@ -401,35 +428,21 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                         if(model>=1) TextButton(onClick={preview.stop();dictionary=true}) {Text("Словарь ударений")}
                         TextButton(onClick={preview.stop();terms=true}) {Text("Условия и лицензии")}
                     }
-                }
-                if(passage!=null) {
-                    Row(Modifier.fillMaxWidth().clickable { preview.stop();useBook=!useBook }.padding(top=8.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Проба на тексте книги",style=MaterialTheme.typography.labelLarge)
-                            Text(if(useBook) passage.orEmpty() else if(editing && custom.isNotBlank()) "Свой текст" else "Одинаковая фраза для сравнения",
-                                style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(passage!=null) {
+                        Row(Modifier.fillMaxWidth().clickable { preview.stop();useBook=!useBook }.padding(top=8.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Проба на тексте книги",style=MaterialTheme.typography.labelLarge)
+                                Text(if(useBook) passage.orEmpty() else if(editing && custom.isNotBlank()) "Свой текст" else "Одинаковая фраза для сравнения",
+                                    style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            Switch(useBook,{preview.stop();useBook=it})
                         }
-                        Switch(useBook,{preview.stop();useBook=it})
                     }
                 }
             }
-        },
-        confirmButton={Button(enabled=!rescanning,onClick={
-            val refresh=expressive!=prefs.getBoolean("intonation",true) || Speech.casting(ctx)!=cast || familyVersion!=initialFamily || diction!=prefs.getBoolean("diction",true)
-            val wasPlaying=AppState.playing || AppState.speechBusy || preview.pausedId!=null
-            preview.stop()
-            prefs.edit().putBoolean("intonation",expressive).putBoolean("diction",diction).putBoolean("roles",cast.enabled).putBoolean("infer",cast.infer).putInt("female",cast.female).putInt("male",cast.male)
-                .apply { if(settings) putInt("book_voice",chosen) }.apply()
-            if(book!=null) PlaybackManager.changeVoice(book.id,chosen,wasPlaying && AppState.currentBookId==book.id,refresh)
-            val cur=AppState.currentBook
-            if(refresh && cur!=null && cur.isText && cur.id!=book?.id)
-                PlaybackManager.changeVoice(cur.id,cur.voice,wasPlaying,true)
-            else if(preview.pausedId!=book?.id) preview.resume()
-            dismiss()
-        }) {Text("Выбрать")}},
-        dismissButton={TextButton(onClick={cancel()}) {Text("Отмена")}},
-    )
+        }
+    }
 }
 
 @Composable
