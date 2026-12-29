@@ -78,7 +78,9 @@ private class Preview(private val ctx: Context) {
     private var player: MediaPlayer? = null
     private var file: File? = null
     fun stop() {
+        if(busy!=null) android.util.Log.i("FamilyStage","preview cancel voice="+busy)
         task?.cancel()
+        task=null
         player?.release()
         player=null
         file?.delete()
@@ -105,7 +107,7 @@ private class Preview(private val ctx: Context) {
             try {
                 val start=android.os.SystemClock.elapsedRealtime()
                 android.util.Log.i("FamilyStage","preview start voice="+voice+" chars="+sample.length)
-                val bytes=withContext(Dispatchers.Default) { Speech.render(ctx,voice,sample,diction,expressive) }
+                val bytes=runInterruptible(Dispatchers.IO) { Speech.render(ctx,voice,sample,diction,expressive) }
                 ensureActive()
                 android.util.Log.i("FamilyStage","preview pcm voice="+voice+" bytes="+bytes.size+" ms="+(android.os.SystemClock.elapsedRealtime()-start))
                 val tmp=File.createTempFile("voice-", ".wav", ctx.cacheDir)
@@ -132,6 +134,7 @@ private class Preview(private val ctx: Context) {
                 p.prepareAsync()
             } catch (e: CancellationException) { throw e }
             catch (e: Throwable) {
+                ensureActive()
                 stop()
                 val detail=when(e) {
                     is LinkageError -> "Не удалось загрузить модуль синтеза"
@@ -229,7 +232,7 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
     }
     val selectedId=when(role){1->cast.female;2->cast.male;else->chosen}
     fun choose(id:Int) {
-        if (preview.sound!=id) preview.stop()
+        if (preview.sound!=id && preview.busy!=id) preview.stop()
         when(role){1->cast=cast.copy(female=id);2->cast=cast.copy(male=id);else->chosen=id}
     }
     fun confirm() {
@@ -376,10 +379,11 @@ fun VoicePicker(book: Book?, settings:Boolean=false, dismiss: () -> Unit) {
                                 Column(Modifier.padding(horizontal=8.dp).weight(1f)) {
                                     Text(v.name,style=MaterialTheme.typography.titleMedium,color=if(selected)m.primary else m.onSurface)
                                     Text(v.profile,style=MaterialTheme.typography.bodySmall,color=m.onSurfaceVariant)
+                                    if(preview.busy==v.id) Text("Готовим образец · справа отмена",style=MaterialTheme.typography.labelSmall,color=m.onSurfaceVariant)
                                 }
                                 if (selected && theatre) Text("✓",color=m.primary)
                                 IconButton(onClick={choose(v.id);preview.play(scope,v.id, if(useBook) passage ?: Speech.SAMPLE else custom.takeIf { editing && it.isNotBlank() } ?: Speech.SAMPLE,diction,expressive)}) {
-                                    if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth=2.dp)
+                                    if (preview.busy==v.id) CircularProgressIndicator(Modifier.size(21.dp).semantics {contentDescription="Отменить пробу · ${v.name}"}, strokeWidth=2.dp)
                                     else InkIcon(if(preview.sound==v.id) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                         "Образец · ${v.name}")
                                 }

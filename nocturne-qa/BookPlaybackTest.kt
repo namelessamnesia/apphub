@@ -318,6 +318,42 @@ class BookPlaybackTest {
         }
     }
 
+
+    @Test fun coldChonishviliPreviewCancel() {
+        loadFixture()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false).putBoolean("ed.enabled.1",true)
+            .putBoolean("ed.distinct.v1",false).commit()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            expectText("Читать")
+            compose.onNodeWithText("Читать").performClick()
+            expectText("Аа")
+            openColdVoicePicker()
+            compose.onNodeWithText("Семья").performScrollTo().performClick()
+            compose.onNodeWithText("Чонишвили").performScrollTo().performClick()
+            val am=requireNotNull(ctx.getSystemService(android.media.AudioManager::class.java))
+            val play="Образец · Чонишвили"
+            val cancel="Отменить пробу · Чонишвили"
+            fun exists(desc:String)=compose.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty()
+            compose.onNodeWithContentDescription(play).performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis=8000){exists(cancel)}
+            compose.onNodeWithContentDescription(cancel).performClick()
+            compose.waitUntil(timeoutMillis=8000){exists(play) && !exists(cancel)}
+            SystemClock.sleep(1500)
+            assertFalse("Cancelled preview started playback",am.isMusicActive)
+            val start=SystemClock.elapsedRealtime()
+            val before=EdVoices.calls
+            compose.onNodeWithContentDescription(play).performClick()
+            compose.waitUntil(timeoutMillis=8000){exists(cancel)}
+            var started=false
+            while(SystemClock.elapsedRealtime()-start<300000 && !started) {
+                started=am.isMusicActive && EdVoices.calls>before
+                SystemClock.sleep(200)
+            }
+            android.util.Log.i("FamilyTrace","preview cancel/restart elapsed="+(SystemClock.elapsedRealtime()-start)+" started="+started)
+            assertTrue("Preview did not recover after cancel",started)
+        }
+    }
+
     @Test fun coldChonishviliDirect() = coldFamilyDirect(true)
     @Test fun coldChonishviliOldDirect() = coldFamilyDirect(false)
     private fun coldFamilyDirect(ed:Boolean) {
