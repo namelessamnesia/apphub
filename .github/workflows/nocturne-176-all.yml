@@ -1,0 +1,212 @@
+name: Publish Nocturne 176 all-in-one
+on:
+  push:
+    branches: [delivery/nocturne-176-all]
+    paths: ['.github/workflows/nocturne-176-all.yml']
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      APK: Nocturne-Books-176.apk
+      TAG: nocturne-books-176-all
+    steps:
+      - name: Restore signed build from staged GitHub blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir parts
+          cat >blobs <<'BLOBS'
+          e1ab2699b4296243897f9ad9e3c258355c49b780
+          6053040b2747c221cea7fc9b1b9611bf7ee71b38
+          4e2b84af037fe21070c7b4c96b542a2d54f15ef2
+          e2499703f65c89e375b425375ee6b0155d99a254
+          408bf88067f2ac3d03e51776b92bb882b447c9f9
+          4f8bb239aeddcf784f2753f4ce898ed9b2223435
+          c1a02932fbd8e83e182b8a0a98b20b8cd091a1f2
+          39b38cac229f084c70c373d88f4f7b1ac414871e
+          ffc0e75216eea6d28df57a0536ca56b66931448a
+          2b391e7b344720cc315615fb1194810c4ae0c4ac
+          e2def38512eae9a8745f0a81fe649c178bc85cbb
+          0cfb5807cea12fcdce71b13ce696302cc83f1d8d
+          6c7d027285cb43c9abe53684af910a1ed089c01f
+          bbfbaac41e33e36c46a0fa9fb638e251395657e9
+          9a723692126853c4bcabe1420b656c52c68efbae
+          6df7e094f4a789f0bd63425d0cfb6e926802e626
+          d7a8f3103b5aaba0c2089877d33737a44fafa3bf
+          037500f224ff6b6aa9b4eff99b17562b43e418c3
+          523200eaee7d2ec57c27d68a50758a212ff2f689
+          50ca9d365156dc31a9acf4ec7ff34fbadf819cfb
+          917a5502e41a62cb0b2e0b6a20ddc3c42228f55f
+          edd41a9f88b3fa52e8ede0cac101e59f9f349c0f
+          afc145be5ea9ed0cd4dbe1f027e82094dda4969e
+          0e15b9b2b4819fbe9076a09a21fc43a72ec06d0b
+          01986a3a86ec93ac46be168932c0fdc9c2ddef13
+          9845ccc62396f1c25a5a37f14a8d29eaf98b9af9
+          269ad86360d3c6426d0e81e0ac888d7e5d344273
+          4c81a88492bea994908206f1ade39a9da7e764ef
+          bab7152e336a8ef8fa6a4be90da8882808fd82d2
+          fe5b41a144229344b0abcad6c7cf8702c40df1bb
+          22e0b3dff42d55cdb46f4cb9b74bb3ac96cfccd4
+          9b9ab8851087d16c0c94c2a55d417ef9fc91cf7e
+          d93490c2dbb5586e9762c8da784bfe3ef62a1c83
+          83f04c3bae6000328fdcf5fe433be5e29d82d22f
+          d624a7f6c00e53ba39fd2b6ef0caf85a3219a388
+          3caae75b9a550fee89aeb9be872450ced0e48fa3
+          6d3a2336e39fd413dd8e5d45aa71444b2cb96142
+          67dd3e146b48f591913b11ecc1bbac4b5d7de593
+          ced4525e9d4ea96b14172a505a8f5e9c2069a945
+          e6c54a8f27a9d608a9093f05504564fe8d82849d
+          66d585a7f2c80d1d5ed17fff143df0299e1fc5d5
+          6efff00e5b9f6f933c1af38c5fb6aa724087cf73
+          d7b73a655ef10258e96489414dcb7e4b87614784
+          5c58f51cfb68b92d929557434007a742683134b2
+          ec46bb3b725bd52b416df2fd9ff197a2cef39e72
+          f48c44686d377239614846e47eb598e9200f69b1
+          2455b7b88424ab9762f1fd88d0008352d13029ce
+          f7eb07bc4ee8933187c0a8c9c0a287539025b59a
+          3f8c08d0456399156363a26d7bf7ba18bcaf25b3
+          e057f2a66cb5dae23f3a696aebe4bce3df4ea0d0
+          e5b8b49d408a3a7022e58138e34f57e78199903b
+          7652a0860d813bbd4813122180107b7810f6f19f
+          88be82ed3b165197b3c62d93005de6acb140a363
+          214276c97e87bdfdef4ed8eddfcbe8f49b804f1d
+          456e413deff2ed99af67a939314710b6221331c3
+          0442fcfeeb47d3bebc8809a2ff7e77a0be869f07
+          d06e3128a5685a239d486f0e4797273733589dda
+          dbf78dda943f16c9ce90b2e10f7c8ad75e41690b
+          91e42754f0fa2ef000538dfc8c286610433d380c
+          80105c4aadcf7175ab993d458ab435340c81d1f7
+          253f3c692b20a001e12cae79b09afcecbc92e39c
+          bae152b4ae9d698a33667d97020801955fcf0abb
+          60e47142952bebc37f3f53a21b1c590191228aba
+          ab2f2258a87553d0a9f978f02118ff74e62f4b0d
+          3e87e8201e8017666246d22a48c35b3615e8b020
+          564895c05db9b03e0de5252ec44b0b399f470f00
+          fa132b8a96874d6126266cb8ce4df4e1d745d797
+          6faf717c6560891e903e7ff0fed7d7ff2145ea85
+          f3bf88efa76ec9096baaecf3943fb827c627219c
+          3a92e1632746a2c2bd7c61de63293e04e000bead
+          ee7ee553e1f7a847ea4b7b61e1b309450fcfe23d
+          72f65fde849c516d08a43cd20c32fe97262dabfd
+          4dcc1e17a3c16e243de58d5ca6d5235c1b624bf3
+          f5d4582222a4038e66e4d457cb4556212cdc7d93
+          9a43a32ef9ee58cba21a8deb5e67afe79ac1b239
+          41635ec6ed555ce32defcc557563ed0241f2b3d3
+          cdd101918151fa3ae142da3480c826eafe8883be
+          32cd4738afd3bb58d57662b17670b54bb898ecb4
+          054a38bdc51bedba90f336c81813d0cf0437a52c
+          ea5819ac5fcd71dc6939a435533c082e1c9b1f73
+          901ef4c7720652599228ae7b81993a4584e708cd
+          66e7bb41f7ee830c72cf0492913fc1255ba54537
+          7bafb4cb43a9a1ab55d5131c9ba89309a8430ea6
+          30fb0f46b02eda0ab9c3f9e6642119202628ab71
+          d4e34ca717fdcb0ea6de084ebde6578e57749093
+          bdf1913a155d24629f6ad5f8b6289adc14faf08d
+          fe4969e89d92d5937081ed802f0efe406cc29fcb
+          c58181eb85dfeb43d30970bcb36d0b5eeff485a4
+          599b60f94483b2c63cf45aab7c1749390f1526be
+          fef9c61b151066cf625dc8d9e45acdbd5f309471
+          7b2924448c6453c3308bc75020018a1b2a7df52d
+          fbe06161959f127b9d1df5ab16d9fbc23a0a9c77
+          d6360fe6f9e1e6e7ab51c969853c5f9cd6b2189b
+          2df38c065328f32a3007e8e544b19b412c73c15f
+          1c94a9ca7ae626a29739eee4797c81e4f01a0ca2
+          d65991c9339c88543f0957de58b2eac790042a90
+          bc9acefcec784a6be57e672b7736cf9c2138f779
+          1bb9be3f2075555101281e3f88effe5944d30b1e
+          b7c58badfd6f87d9cef03ec5d7ec1cf9e7c94209
+          7e46ba5d426fd5d62abe83571a49c0c3b34beb6a
+          3710fada04f873726ec2e8fd23e400a4064a76c5
+          f881e93d356aeb254da206bf843cc45b203a590b
+          a7518512581b3195cc5280007940d598514377a8
+          1bcc342f6b42ce3726b5bb58cb6bf35eb87eb0c0
+          5358c7246a54d6614e485a405fab181179a438dc
+          b36ea5288d712c59d9113a685b470c3c31634333
+          59b02d6257415f966769f6c56853b11cb975a51d
+          89e94bd6c5b5ea9d79a9bd80b4032696edcf9fce
+          5d0e9ce1b22e003d702337c5a47be76604f2ad97
+          a39432346a36f67d1a240857ca6d48b1dec01dac
+          b039d602ad17b6c5cf05073ebb504986c678f172
+          fa5987e4d4dcf75013d78186d3379ffe7991732e
+          0f9a4a9cbf8c6971aa1d5da89914b88e20b9d889
+          964e4b3887413ee459131a9b9356ee5b4255eb7a
+          5b15585f73a924203c52194dd6049e86e23de653
+          ad005dd2dee5b94bf28f12da38e8d30f36551c57
+          cbd6a0315838a5dd5ce54eb0ae99446f8c2877a4
+          f06889438d6c2a8296f69c92c8fc1682b28211be
+          58eb47c23f3c54d909bcd28c6f8c97ef56e22620
+          9151f066c945328d1fc7fb67d54c13a7f42f6b38
+          a999da2f978a629c1c79aadd6553354038549646
+          fca6f680193c452f32057f0e5d7dc4d95e0b773d
+          61a9490a911a7e5fa091db0763cabf79e0ee7eca
+          1e4658aa8dfd942da777c86a9022b70be509730f
+          211d581722accb54696e694e41ca17b20358f68e
+          bbfa06a52aaeb28ee0ef439b360cf285cacb84ce
+          f460e671bbe4ad3e43c89a3e63cbbbcc4a5e26d7
+          a1e89735bdb0768a13bbe121b78b0d17f6cf94ef
+          1118210961d049fd37ec74e536a2eef493d00342
+          1dbb6d9c37418a18193cb7e247a0f11472dd1e09
+          35d583d0e5cb4de9dfb9145091ffdb2336daedd8
+          90461806e982606889bfe650dbe90e8c1df446ef
+          e7b5b9bc3b785c2009dfa9f5059fe82448a79563
+          f434da13192e3502713e663900096cf3480765df
+          ae2ca06e388566e5d661a291a6da80b48c127578
+          51cc3f39a79eef523aa75e62a295ecf521d77f0f
+          6cb731ef6a60ae6edc60161781cadfda55841d1c
+          b1313c866f1d8ecaece482fbd84bac8921728751
+          81f0518e0735c2daee10c74edd5e6af70ae8b284
+          6c2be5417a0a5344baed616654a8527706339b22
+          bc39276313c0a3fa536aca4e459dde0ccd47c96e
+          7c48382cb444e6ef372da9a02f93b87e9c7f0785
+          052847e2434004d14a0d1a75c7c3023036e56cda
+          ff60936ed757d3ff4938462b54d8ae2f7ea1a78c
+          a48c526852e803edea2f3a44ccacc62fd8d84e12
+          c1d37d0298838fd1516863131096ed9423d26d1c
+          1daf8e6968a4f24853cfb76594104dbcfaefb73d
+          d9d772326762cc12078b740d54e79fbe0c0dc49a
+          BLOBS
+          fetch_part() {
+            local sha="$1"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+            for pause in 0 3 10 25; do
+              sleep "$pause"
+              if gh api "repos/$GH_REPO/git/blobs/$sha" --header 'Accept: application/vnd.github.raw+json' > "parts/$sha" &&
+                 [ "$(git hash-object "parts/$sha")" = "$sha" ]; then
+                return 0
+              fi
+            done
+            echo "Missing or corrupt GitHub blob $sha"
+            return 1
+          }
+          export -f fetch_part
+          xargs -P 4 -n 1 bash -c 'fetch_part "$1"' _ <blobs
+          while read -r sha; do cat "parts/$sha" >> "$APK"; done <blobs
+          test "$(stat -c %s "$APK")" = 905456385
+          echo "5e24f0f9ce4fa888b8e5d534db09cad5497ee4cb3cad0ae0da60860b2baa8ec7  $APK" | sha256sum -c -
+          python3 - "$APK" <<'PY'
+          from zipfile import ZipFile
+          import sys
+          with ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert sum(f.filename.startswith('assets/backgrounds/') and f.file_size>0 for f in z.infolist())==57
+              assert all(z.getinfo('assets/ed/slot'+str(i)).file_size>0 for i in range(6))
+          PY
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner|sort -V|tail -1)
+          "$signer" verify --print-certs "$APK" |grep -F 'e89ad8dd23bae85b827d9c56048c7cdc0fa7edcec45dcf5546cb02614f42cb25'
+      - name: Publish separate prerelease without replacing stable builds
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Nocturne Books · 176 · E+D" \
+            --notes "Полная тестовая сборка Android. В комплекте 57 фонов и шесть дополнительных голосовых профилей E+D для ARM64. Подпись совпадает со сборкой 175. APK устанавливается без отдельного импорта. Голоса синтезированы. Для личного некоммерческого использования.
+
+          SHA-256 · 5e24f0f9ce4fa888b8e5d534db09cad5497ee4cb3cad0ae0da60860b2baa8ec7"
+          mkdir check
+          gh release download "$TAG" -p "$APK" --dir check
+          cmp "$APK" "check/$APK"
