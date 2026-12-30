@@ -1,0 +1,164 @@
+--- a/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackManager.kt
+@@ -39,6 +39,7 @@
+     private var tickCount = 0
+     private var msAcc = 0
+     private var lastIdx = -1
++    private var startupSerial = 0
+ 
+     private val shake = ShakeDetector { onShake() }
+     private var sleepEnd = 0L
+@@ -87,6 +88,47 @@
+         if (mc.isPlaying) startTick()
+     }
+ 
++    // Media3 play() alone cannot start an IDLE player; a source load may
++    // have been cancelled while the initial model was being opened. Keep one
++    // bounded recovery for an explicit play request, never switch narrators.
++    fun cancelSpeechStartup() { startupSerial++ }
++    private fun watchSpeechStartup(mc:MediaController,bookId:Long) {
++        val serial=++startupSerial
++        val deadline=SystemClock.elapsedRealtime()+120000L
++        var retried=false
++        val watch=object:Runnable {
++            override fun run() {
++                if(serial!=startupSerial || !mc.isConnected ||
++                    AppState.currentBookId!=bookId || !mc.playWhenReady ||
++                    mc.currentMediaItem?.mediaId?.substringBefore(':')!=bookId.toString())return
++                val p=PlayerHolder.exo ?: return
++                if(p.currentMediaItem?.mediaId?.substringBefore(':')!=bookId.toString() || !p.playWhenReady)return
++                if(p.isPlaying || p.playbackState==Player.STATE_ENDED)return
++                if(p.playbackState==Player.STATE_IDLE && p.playerError==null && mc.playerError==null) {
++                    if(!retried) {
++                        retried=true
++                        android.util.Log.w("SpeechPlayer","initial idle: prepare again")
++                        AppLog.add("W","player","Начальный запуск вернулся в ожидание; повтор подготовки")
++                        p.prepare()
++                        handler.postDelayed(this,2200)
++                        return
++                    }
++                    android.util.Log.e("SpeechPlayer","initial idle persists after retry")
++                    p.pause()
++                    loadedBookId=null
++                    AppState.speechBusy=false
++                    toast("Не удалось запустить озвучку. Нажмите воспроизведение для повтора или подготовьте главу.")
++                    return
++                }
++                // A valid slow render is not discarded. The real buffer counter
++                // remains visible, and the user can cancel or prepare a chapter.
++                if(SystemClock.elapsedRealtime()<deadline && p.playbackState==Player.STATE_BUFFERING)
++                    handler.postDelayed(this,1000)
++            }
++        }
++        handler.postDelayed(watch,1200)
++    }
++
+     private val listener = object : Player.Listener {
+         override fun onEvents(player: Player, events: Player.Events) {
+             AppState.speechBusy = AppState.currentBook?.isText == true &&
+@@ -132,6 +174,8 @@
+         }
+ 
+         override fun onPlayerError(error: PlaybackException) {
++            cancelSpeechStartup()
++            android.util.Log.e("SpeechPlayer","controller "+error.errorCodeName+" cause="+error.cause?.javaClass?.simpleName)
+             val uri = controller?.currentMediaItem?.localConfiguration?.uri
+             AppLog.add("E", "player", "${error.errorCodeName}: ${error.message} | файл: $uri", error)
+             if (AppState.currentBook?.isText == true) {
+@@ -220,7 +264,7 @@
+         AppState.currentBookId = bookId
+         withController { mc ->
+             val rewind = if (startSec == null) rewindFor(book) else 0
+-            if (loadedBookId != bookId || mc.mediaItemCount == 0) {
++            if (loadedBookId != bookId || mc.mediaItemCount == 0 || mc.playbackState==Player.STATE_IDLE) {
+                 val items = book.chapters.mapIndexed { i, c ->
+                     val mb = MediaItem.Builder()
+                         .setUri(if (book.isText) "${c.uri}&v=${book.voice}" else c.uri)
+@@ -252,18 +296,22 @@
+                 seekToSec(startSec)
+             }
+             PlayerHolder.applySettings()
+-            if (play) mc.play()
++            if (play) {
++                mc.play()
++                if(book.isText)watchSpeechStartup(mc,bookId) else cancelSpeechStartup()
++            } else cancelSpeechStartup()
+         }
+     }
+ 
+     fun toggle() {
+         val cur = AppState.currentBook ?: return
+         val mc = controller?.takeIf { it.isConnected }
+-        if (mc == null || loadedBookId != cur.id || mc.mediaItemCount == 0) {
++        if (mc == null || loadedBookId != cur.id || mc.mediaItemCount == 0 || mc.playbackState==Player.STATE_IDLE) {
+             open(cur.id)
+             return
+         }
+         if (mc.isPlaying || (cur.isText && mc.playWhenReady && mc.playbackState == Player.STATE_BUFFERING)) {
++            cancelSpeechStartup()
+             mc.pause()
+         } else {
+             if (mc.playbackState == Player.STATE_ENDED) seekToSec(0)
+@@ -272,6 +320,7 @@
+                 if (r > 0) seekToSec(cur.positionSec - r)
+             }
+             mc.play()
++            if(cur.isText)watchSpeechStartup(mc,cur.id)
+         }
+     }
+ 
+@@ -312,6 +361,7 @@
+     }
+ 
+     fun pause() {
++        cancelSpeechStartup()
+         controller?.takeIf { it.isConnected }?.pause()
+     }
+ 
+@@ -354,6 +404,7 @@
+     /** Порядок глав изменили вручную — перезагрузить плейлист при следующем запуске. */
+     fun invalidate(bookId: Long) {
+         if (loadedBookId == bookId) {
++            cancelSpeechStartup()
+             controller?.takeIf { it.isConnected }?.run { pause(); clearMediaItems() }
+             loadedBookId = null
+             AppState.speechBusy = false
+@@ -362,6 +413,7 @@
+ 
+     /** После восстановления из копии список книг другой: остановить и забыть загруженный плейлист. */
+     fun resetAfterRestore() {
++        cancelSpeechStartup()
+         controller?.takeIf { it.isConnected }?.run { pause(); clearMediaItems() }
+         loadedBookId = null
+         cancelSleep()
+--- a/app/src/main/java/app/nocturne/playback/PlaybackService.kt
++++ b/app/src/main/java/app/nocturne/playback/PlaybackService.kt
+@@ -51,6 +51,13 @@
+             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                 PlayerHolder.applySettings()
+             }
++            override fun onPlaybackStateChanged(state:Int) {
++                if(player.currentMediaItem?.localConfiguration?.uri?.scheme=="nocturne")
++                    android.util.Log.i("SpeechPlayer","state="+state+" ready="+player.playWhenReady+" periods="+player.mediaItemCount)
++            }
++            override fun onPlayerError(error:androidx.media3.common.PlaybackException) {
++                android.util.Log.e("SpeechPlayer","engine "+error.errorCodeName+" cause="+error.cause?.javaClass?.simpleName)
++            }
+             override fun onAudioSessionIdChanged(audioSessionId: Int) { AudioFx.attach(audioSessionId) }
+         })
+         AudioFx.attach(player.audioSessionId)
+@@ -63,7 +70,13 @@
+             CommandButton.Builder().setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                 .setIconResId(app.nocturne.R.drawable.ic_seek_forward).setDisplayName("Вперёд").build(),
+         )
+-        session = MediaSession.Builder(this, player).setSessionActivity(open).setCustomLayout(layout).build()
++        session = MediaSession.Builder(this, player).setSessionActivity(open).setCustomLayout(layout)
++            .setCallback(object:MediaSession.Callback {
++                override fun onPlayerCommandRequest(session:MediaSession,controller:MediaSession.ControllerInfo,playerCommand:Int):Int {
++                    if(playerCommand==Player.COMMAND_STOP)PlaybackManager.cancelSpeechStartup()
++                    return androidx.media3.session.SessionResult.RESULT_SUCCESS
++                }
++            }).build()
+     }
+ 
+     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

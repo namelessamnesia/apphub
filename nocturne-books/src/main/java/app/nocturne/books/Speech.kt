@@ -228,9 +228,16 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                         SpeechPace.note(book.toString(),parts[0],parts[1].toInt(),now-started,durationMs,now)
                     }
                 }
-            } catch (e: InterruptedIOException) { throw e }
-            catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
-            catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }
+            } catch (e: InterruptedIOException) {
+                android.util.Log.w("SpeechPlayer","fragment interrupted flag="+Thread.currentThread().isInterrupted)
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("SpeechPlayer","fragment failed type="+e.javaClass.simpleName)
+                throw IOException("Сбой чтения фрагмента", e)
+            } catch (e: LinkageError) {
+                android.util.Log.e("SpeechPlayer","fragment linkage failed type="+e.javaClass.simpleName)
+                throw IOException("Модуль речи недоступен", e)
+            }
         }) },
         ExtractorsFactory { arrayOf(WavExtractor()) },
     )

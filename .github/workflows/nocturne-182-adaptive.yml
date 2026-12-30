@@ -130,7 +130,7 @@ jobs:
           adb shell wm density 480
           adb shell settings put system font_scale 1.15
           adb logcat -c
-          adb logcat -v threadtime -s FamilyTrace:I FamilyStage:I BookTest:I EdVoices:W AndroidRuntime:E > family.log &
+          adb logcat -v threadtime -s FamilyTrace:I FamilyStage:I BookTest:I SpeechPlayer:I ExoPlayerImplInternal:E MediaSessionService:W EdVoices:W AndroidRuntime:E > family.log &
           p=$!
           trap 'kill "$p" || true; tail -n 220 family.log' EXIT
           failed=0
@@ -151,11 +151,16 @@ jobs:
               runcheck "read-15" releaseFamilyRead -e voice 15 -e pace 20
               runcheck "preview-15" releaseFamilyPreview -e voice 15
           fi
+          if [ "$API" = 34 ]; then
+              runcheck "idle-recovery" releaseIdleRecovery
+              if ! grep -q 'initial idle: prepare again' family.log; then echo 'Idle retry not exercised'; failed=1; fi
+          fi
           runcheck "cancel" coldChonishviliPreviewCancel
           runcheck "short" coldFamilyShortBook
           if grep -q 'EdVoices: Offline fallback' family.log; then echo 'Unexpected family fallback'; failed=1; fi
           if ! grep -q 'ed apk mapped bytes=421291049' family.log; then echo 'Model was not mapped directly from APK'; failed=1; fi
           adb shell "run-as app.nocturne.debug sh -c 'test ! -d code_cache/ed-assets'" || failed=1
+          if [ "$failed" != 0 ]; then adb shell run-as app.nocturne.debug cat files/nocturne.log || true; fi
           test "$failed" = 0
           EOF
       - uses: reactivecircus/android-emulator-runner@v2
@@ -182,6 +187,7 @@ jobs:
             prepare.txt
             cancel.txt
             short.txt
+            idle-recovery.txt
   publish:
     needs: [apk, device]
     runs-on: ubuntu-latest
@@ -197,6 +203,6 @@ jobs:
         run: |
           test "$(gh api repos/$GH_REPO/git/ref/heads/delivery/nocturne-182-adaptive --jq .object.sha)" = "$GITHUB_SHA"
           sha256sum -c Nocturne-Books-182.apk.sha256
-          gh release create nocturne-books-182-all Nocturne-Books-182.apk Nocturne-Books-182.apk.sha256 --prerelease --latest=false --target "$GITHUB_SHA" --title "Nocturne Books 182 · Семейная озвучка" --notes "Версия 0.21.2. Модель E+D загружается непосредственно из APK без распаковки 421 МБ; адаптивный буфер учитывает фактическую скорость синтеза, показывает запас и допускает отмену. Исправления запуска и пробы. Модели, профили, 57 фонов и остальные ресурсы не изменены. Проверки Android 14/15 x86_64, включая обновление 178, озвучивание, образцы и переходы главы; физический Moto G84 не проверен. Прямой Chatterbox HD остаётся экспериментальным, не входит в этот выпуск. SHA256: $(cat Nocturne-Books-182.apk.sha256)"
+          gh release create nocturne-books-182-all Nocturne-Books-182.apk Nocturne-Books-182.apk.sha256 --prerelease --latest=false --target "$GITHUB_SHA" --title "Nocturne Books 182 · Семейная озвучка" --notes "Версия 0.21.2. Модель E+D загружается непосредственно из APK без распаковки 421 МБ; адаптивный буфер учитывает фактическую скорость синтеза, показывает запас и допускает отмену. Однократное восстановление прерванной начальной загрузки без подмены чтеца; исправления запуска и пробы. Модели, профили, 57 фонов и остальные ресурсы не изменены. Проверки Android 14/15 x86_64, включая обновление 178, озвучивание, образцы и переходы главы; физический Moto G84 не проверен. Прямой Chatterbox HD остаётся экспериментальным, не входит в этот выпуск. SHA256: $(cat Nocturne-Books-182.apk.sha256)"
           gh release download nocturne-books-182-all -p Nocturne-Books-182.apk -D verify
           cmp Nocturne-Books-182.apk verify/Nocturne-Books-182.apk

@@ -286,6 +286,51 @@ class BookPlaybackTest {
 
 
 
+    // An interrupted initial load can leave the same selected playlist in
+    // IDLE with playWhenReady=true and no error. Simulate that exact state
+    // inside the engine (not a user/session STOP command).
+    @Test fun releaseIdleRecovery() {
+        val b=loadFixture()
+        ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false)
+            .putBoolean("ed.enabled.1",true).putBoolean("ed.distinct.v1",false)
+            .putInt("readerRate20",20).commit()
+        ActivityScenario.launch(MainActivity::class.java).use { a ->
+            expectText("Читать")
+            val before=EdVoices.calls
+            a.onActivity {
+                PlaybackManager.changeVoice(b.id,15,false)
+                PlaybackManager.open(b.id,0)
+            }
+            val deadline=SystemClock.elapsedRealtime()+10000
+            var injected=false
+            while(!injected && SystemClock.elapsedRealtime()<deadline) {
+                a.onActivity {
+                    val p=PlayerHolder.exo
+                    if(p!=null && p.playWhenReady && p.playbackState==androidx.media3.common.Player.STATE_BUFFERING &&
+                        p.currentMediaItem?.mediaId?.substringBefore(':')==b.id.toString()) {
+                        p.stop()
+                        assertEquals(androidx.media3.common.Player.STATE_IDLE,p.playbackState)
+                        assertTrue(p.playWhenReady)
+                        injected=true
+                        android.util.Log.i("FamilyTrace","injected initial idle")
+                    }
+                }
+                if(!injected)SystemClock.sleep(100)
+            }
+            assertTrue("Initial buffer never began",injected)
+            val start=SystemClock.elapsedRealtime()
+            assertTrue("Same narrator did not resume from idle",playing(60000))
+            a.onActivity {
+                assertEquals("15",PlayerHolder.exo?.currentMediaItem?.localConfiguration?.uri?.getQueryParameter("v"))
+                assertTrue(EdVoices.calls>before)
+                android.util.Log.i("FamilyTrace","idle recovery ms="+(SystemClock.elapsedRealtime()-start))
+                PlaybackManager.pause()
+            }
+            SystemClock.sleep(2500)
+            a.onActivity { assertFalse(PlayerHolder.exo?.playWhenReady==true) }
+        }
+    }
+
     @Test fun coldFamilyShortBook() {
         loadFixture()
         ctx.getSharedPreferences("nocturne",0).edit().putBoolean("roles",false)

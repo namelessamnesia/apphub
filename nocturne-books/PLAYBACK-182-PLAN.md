@@ -13,3 +13,9 @@
 - Measure release size and verify downloaded exact APK before delivery. If gates fail, do not publish.
 
 References: [181 final gate](https://github.com/namelessamnesia/apphub/actions/runs/52634200793), [OrtEnvironment direct ByteBuffer](https://onnxruntime.ai/docs/api/java/ai/onnxruntime/OrtEnvironment.html).
+
+## First 182 gate
+
+Run [52643026016](https://github.com/namelessamnesia/apphub/actions/runs/52643026016), SHA256 ce6ffb3cda8a5e8f44249fdc0af3ea24ab738ccbed0c29c7cd78713060195ecb. Build/signature/assets and JVM tests passed. Direct APK mapping 0 ms, cold model open 1.1–3.6s, PSS at open around 1.2 GiB; no second disk copy. API35 actual 16/16 tests passed (Choni 1.5x 13.632s, no stall; short 2.855s). API34 first book unexpectedly became STATE_IDLE with playWhenReady=true, no player error and zero completed render calls after opening ED; remained idle through 300s, while all three preview/cancel/short tests passed (7.548s, 6.167s, 3.149s). Not the prior 17s underrun. Publish skipped.
+
+The Media3 controller previously called prepare only when loading a different book, then play on an idle same-book player could do nothing. Add explicit same-book idle prepare, one bounded retry for a still-active explicit initial play request (no retry after app pause, MediaSession STOP, explicit invalidation, error, or successful start); log actual state and interrupted resolver failures, retain the original <=60s/<=2s gate. Add an Android 14 test injecting the observed engine-only idle state during initial buffering, requiring same selected voice resume and actual E+D calls; verify pause prevents reactivation. No claim of root cause of the interrupted load until diagnosed by logs. 

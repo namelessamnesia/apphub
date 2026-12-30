@@ -7,6 +7,9 @@ unzip -q nocturne.zip
 if [ -f nocturne-books/integration.patch ]; then
   (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/integration.patch)
   (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/playback.patch)
+  if [ -f nocturne-books/startup-recovery.patch ]; then
+    (cd nocturne && patch -p1 --batch --fuzz=0 < ../nocturne-books/startup-recovery.patch)
+  fi
   cp -R nocturne-books/src/. nocturne/app/src/
 fi
 bash nocturne-books/voices.sh nocturne
