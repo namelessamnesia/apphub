@@ -58,7 +58,7 @@
                  TextButton(onClick={onRead(book.id)}){Text("К тексту")}
              }
 -            if(AppState.speechBusy) Text("Готовлю голос…",style=MaterialTheme.typography.labelMedium)
-+            if(AppState.speechBusy) TextButton(onClick={dialog=1}) { Text("Подготовка речи…  •  Подготовить главу") }
++            if(AppState.speechBusy) SpeechBufferStatus(book.id){dialog=1}
          }
          Spacer(Modifier.height(6.dp))
          Text(

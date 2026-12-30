@@ -93,3 +93,23 @@ fun TempoDialog(book:Book?,dismiss:()->Unit,allowPrepare:Boolean=true) {
         }
     },confirmButton={TextButton(onClick=dismiss){Text(if(running)"Отменить" else "Готово")}})
 }
+
+
+/** Actual buffer counter while the player waits. The prepared chapter mode
+ * remains an explicit alternative when the phone cannot sustain real time. */
+@Composable
+fun SpeechBufferStatus(bookId:Long,onPrepare:()->Unit) {
+    val state by SpeechBufferProgress.state.collectAsState()
+    val active=state.takeIf { it.book==bookId }
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+        Text(if(active==null || active.readySec==0) "Загрузка модели и первые фразы…"
+            else "Готово ${active.readySec} с аудио · запас ${active.targetSec} с",
+            style=MaterialTheme.typography.labelMedium)
+        if(active?.slow==true) Text("Синтез медленнее чтения. Накапливаем запас.",
+            style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick=onPrepare) { Text("Подготовить главу") }
+            TextButton(onClick={PlaybackManager.pause()}) { Text("Отменить") }
+        }
+    }
+}

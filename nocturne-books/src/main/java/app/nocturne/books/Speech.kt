@@ -218,7 +218,16 @@ class BookSources(context: Context, private val audio: MediaSource.Factory = Def
                 val parts = uri.pathSegments
                 val book = requireNotNull(uri.host).toLong()
                 val line = SpeechFiles.read(app.filesDir, book, parts[0].toInt())[parts[1].toInt()]
-                SpokenChapter.render(app,uri,line)
+                val started=android.os.SystemClock.elapsedRealtime()
+                SpokenChapter.render(app,uri,line).also { pcm ->
+                    // The WAV header is 44 bytes, mono 16-bit 22050 Hz for family profiles.
+                    val voice=parts[2].removeSuffix(".wav").toInt()
+                    if(voice in 15..22 && pcm.size>44) {
+                        val now=android.os.SystemClock.elapsedRealtime()
+                        val durationMs=(pcm.size-44)*1000L/(ProfileAudio.RATE*2L)
+                        SpeechPace.note(book.toString(),parts[0],parts[1].toInt(),now-started,durationMs,now)
+                    }
+                }
             } catch (e: InterruptedIOException) { throw e }
             catch (e: Exception) { throw IOException("Сбой чтения фрагмента", e) }
             catch (e: LinkageError) { throw IOException("Модуль речи недоступен", e) }

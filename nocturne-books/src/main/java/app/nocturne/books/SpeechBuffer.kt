@@ -12,16 +12,65 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.io.IOException
 
-/** Times are media time. Only the initial/recovery thresholds scale with tempo.
- * A finite allocator limit and ExoPlayer's end-of-queue escape protect short books. */
+/** Times are media time; the observed render ratio is wall time / media time. */
 internal object SpeechWatermarks {
     fun aheadUs(speed:Float)=(150_000_000L*speed.coerceIn(1f,1.6f)).toLong()
     fun startUs(speed:Float,recovering:Boolean)=
         ((if(recovering) 30_000_000L else 6_000_000L)*speed.coerceIn(.5f,2.5f)).toLong()
-    // Cold family transfer needs two initial speech segments; after an underrun
-    // waiting for thirty seconds of audio unnecessarily makes an audible gap longer.
-    fun familyStartUs(speed:Float,recovering:Boolean)=
-        ((if(recovering) 8_000_000L else 12_000_000L)*speed.coerceIn(.5f,2.5f)).toLong()
+    // Two completed segments establish a pace. The initial model open is not
+    // counted as sustained throughput. Slow production needs a longer runway;
+    // fast or cached renders retain the original low-latency start.
+    fun familyStartUs(speed:Float,recovering:Boolean,ratio:Double?=null):Long {
+        val tempo=speed.coerceIn(.5f,2.5f)
+        val pressure=(ratio ?: 0.0)*tempo
+        val extra=when {
+            pressure<=.95 -> 0.0
+            pressure<=1.25 -> 4.0
+            pressure<=1.75 -> 8.0
+            else -> 12.0
+        }
+        val seconds=(if(recovering) 8.0+extra*.67 else 12.0+extra)
+        return (seconds*tempo*1_000_000L).toLong()
+    }
+}
+
+/** Track the last three completed *playback* segments for each chapter. Never
+ * measure preview or look-ahead work. Snapshot reads are non-blocking w.r.t.
+ * inference, and an old/seeked chapter cannot retain a stale slow estimate. */
+internal object SpeechPace {
+    private data class Entry(var part:Int=-1,var at:Long=0,val ratios:ArrayDeque<Double> = ArrayDeque(),var count:Int=0)
+    private val entries=LinkedHashMap<String,Entry>()
+    private fun key(book:String,chapter:String)=book+"/"+chapter
+    @Synchronized fun note(book:String,chapter:String,part:Int,wallMs:Long,mediaMs:Long,now:Long) {
+        val id=key(book,chapter)
+        val e=entries.getOrPut(id){Entry()}
+        if(part<=e.part || now-e.at>90000L) {
+            e.count=0;e.ratios.clear()
+        }
+        e.part=part;e.at=now;e.count++
+        if(e.count>1 && mediaMs>0) {
+            if(e.ratios.size==3)e.ratios.removeFirst()
+            e.ratios.addLast((wallMs.toDouble()/mediaMs).coerceIn(0.0,8.0))
+        }
+        while(entries.size>24)entries.remove(entries.keys.first())
+    }
+    @Synchronized fun ratio(book:String,chapter:String,now:Long):Double? {
+        val e=entries[key(book,chapter)] ?: return null
+        return e.ratios.takeIf {now-e.at<=90000L && it.isNotEmpty()}?.average()
+    }
+}
+
+/** A changing, real amount of rendered audio, not a fake percent or timer. */
+internal data class SpeechBufferSnapshot(val book:Long=-1,val readySec:Int=0,val targetSec:Int=12,val slow:Boolean=false)
+internal object SpeechBufferProgress {
+    private val mutable=kotlinx.coroutines.flow.MutableStateFlow(SpeechBufferSnapshot())
+    val state:kotlinx.coroutines.flow.StateFlow<SpeechBufferSnapshot> = mutable
+    fun update(book:String?,ready:Long,target:Long,speed:Float,slow:Boolean) {
+        val id=book?.toLongOrNull() ?: return
+        val tempo=speed.coerceAtLeast(.1f)
+        mutable.value=SpeechBufferSnapshot(id,(ready/tempo/1_000_000L).toInt().coerceAtLeast(0),
+            (target/tempo/1_000_000L).toInt().coerceAtLeast(1),slow)
+    }
 }
 
 class SpeechLoadControl : DefaultLoadControl() {
@@ -41,9 +90,12 @@ class SpeechLoadControl : DefaultLoadControl() {
     }
     override fun shouldStartPlayback(parameters:LoadControl.Parameters):Boolean {
         val uri=spokenUri(parameters) ?: return super.shouldStartPlayback(parameters)
-        val family=uri.getQueryParameter("v")?.toIntOrNull()?.let { it in 15..22 }==true
-        val threshold=if(family) SpeechWatermarks.familyStartUs(parameters.playbackSpeed,parameters.rebuffering)
+        val ratio=SpeechPace.ratio(uri.host.orEmpty(),uri.lastPathSegment.orEmpty(),android.os.SystemClock.elapsedRealtime())
+        val family=uri.getQueryParameter("v")?.toIntOrNull()?.let { it in 15..22 }==true || ratio!=null
+        val threshold=if(family) SpeechWatermarks.familyStartUs(parameters.playbackSpeed,parameters.rebuffering,ratio)
                       else SpeechWatermarks.startUs(parameters.playbackSpeed,parameters.rebuffering)
+        SpeechBufferProgress.update(uri.host,parameters.bufferedDurationUs,threshold,parameters.playbackSpeed,
+            ratio!=null && ratio*parameters.playbackSpeed>1.25)
         return parameters.bufferedDurationUs>=threshold ||
             allocator.totalBytesAllocated>=12*1024*1024
     }
@@ -141,7 +193,7 @@ internal object ChapterReserve {
             progress(0,lines.size)
             for(i in lines.indices) {
                 currentCoroutineContext().ensureActive()
-                withContext(Dispatchers.IO) {
+                runInterruptible(Dispatchers.IO) {
                     SpokenChapter.render(c,route.segment(i),lines[i],next::append)
                 }
                 progress(i+1,lines.size)

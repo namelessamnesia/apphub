@@ -117,6 +117,7 @@ internal object EdVoices {
     }
     private val env by lazy { OrtEnvironment.getEnvironment() }
     private var session:OrtSession?=null
+    private var mappedModel:ByteBuffer?=null
     private var current=-1
     private var bank:OnnxTensor?=null
     private var params:OnnxTensor?=null
@@ -127,6 +128,7 @@ internal object EdVoices {
         bank?.close();bank=null
         params?.close();params=null
         session?.close();session=null
+        mappedModel=null
     }
     private const val DISTINCT="ed.distinct.v1"
     private var enhanced=false
@@ -135,46 +137,65 @@ internal object EdVoices {
         prefs(c).edit().putBoolean(DISTINCT,on).apply()
         FamilyProfiles.load(c)
     }
+    // Embedded model is signed APK data. Mapping its uncompressed asset avoids a
+    // 421 MB extraction/second on-disk copy at every code-cache invalidation.
+    // Imported legacy packs still use their verified private files.
+    private fun embeddedModel(c:Context,opts:OrtSession.SessionOptions):OrtSession {
+        val fd=try { c.assets.openFd("ed/ed.onnx") } catch(_:IOException) {
+            return env.createSession(File(runtimeDir(c),"ed.onnx").absolutePath,opts)
+        }
+        val start=android.os.SystemClock.elapsedRealtime()
+        return fd.use { asset ->
+            require(asset.length==421291049L) { "Неверный размер встроенной модели" }
+            asset.createInputStream().use { stream ->
+                val mapped=stream.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,asset.startOffset,asset.length)
+                mapped.order(ByteOrder.nativeOrder())
+                android.util.Log.i("FamilyStage","ed apk mapped bytes="+asset.length+" ms="+(android.os.SystemClock.elapsedRealtime()-start))
+                env.createSession(mapped,opts).also { mappedModel=mapped }
+            }
+        }
+    }
     private fun load(c:Context,i:Int,requested:Boolean):OrtSession {
-        val t0=android.os.SystemClock.elapsedRealtime()
-        val root=runtimeDir(c)
-        android.util.Log.i("FamilyStage","ed assets ms="+(android.os.SystemClock.elapsedRealtime()-t0))
-        val open=android.os.SystemClock.elapsedRealtime()
         val model=session ?: OrtSession.SessionOptions().use { opts ->
             opts.setIntraOpNumThreads(2)
             opts.setInterOpNumThreads(1)
             opts.setCPUArenaAllocator(false)
             opts.setMemoryPatternOptimization(false)
             opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
-            env.createSession(File(root,"ed.onnx").absolutePath,opts).also {session=it; android.util.Log.i("FamilyStage","ed model open ms="+(android.os.SystemClock.elapsedRealtime()-open))}
+            val open=android.os.SystemClock.elapsedRealtime()
+            val next=if(embedded()) embeddedModel(c,opts)
+                     else env.createSession(File(runtimeDir(c),"ed.onnx").absolutePath,opts)
+            next.also {session=it; android.util.Log.i("FamilyStage","ed model open ms="+(android.os.SystemClock.elapsedRealtime()-open)+" pssKB="+android.os.Debug.getPss())}
         }
         val use=requested && "weight" in model.inputNames
         if(current!=i || enhanced!=use) {
             current=-1
             bank?.close();bank=null
             params?.close();params=null
-            File(root,"slot"+i).inputStream().use { f ->
-                val size=f.channel.size()
-                val n=(size-81920)/4104
-                require(n in 4L..3800L && size==81920+4104*n)
-                fun read(count:Int):FloatBuffer {
-                    val buf=ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN)
-                    while(buf.hasRemaining())require(f.channel.read(buf)>0)
-                    buf.rewind()
-                    return buf.asFloatBuffer()
-                }
-                val rows=read(81920)
-                if(use) {
-                    // Offset only the destination mean, in the model's permuted feature order.
-                    val strength=floatArrayOf(.40f,.20f,0f,.16f,.35f,.55f)[i]
-                    for(j in 0 until 1024) {
-                        val target=rows[3072+j]
-                        rows.put(3072+j,target+strength*(target-rows[2048+j]))
-                    }
-                }
-                params=OnnxTensor.createTensor(env,rows,longArrayOf(20,1024))
-                bank=OnnxTensor.createTensor(env,read((4104*n).toInt()),longArrayOf(n,1026))
+            // Only the selected bank is read. No copy of all six slots to disk.
+            val raw=if(embedded()) c.assets.open("ed/slot"+i).use { it.limited(16000000) }
+                    else File(runtimeDir(c),"slot"+i).inputStream().use { it.limited(16000000) }
+            val size=raw.size.toLong()
+            val n=(size-81920)/4104
+            require(n in 4L..3800L && size==81920+4104*n)
+            var offset=0
+            fun read(count:Int):FloatBuffer {
+                val buf=ByteBuffer.allocateDirect(count).order(ByteOrder.LITTLE_ENDIAN)
+                buf.put(raw,offset,count)
+                offset+=count
+                buf.flip()
+                return buf.asFloatBuffer()
             }
+            val rows=read(81920)
+            if(use) {
+                val strength=floatArrayOf(.40f,.20f,0f,.16f,.35f,.55f)[i]
+                for(j in 0 until 1024) {
+                    val target=rows[3072+j]
+                    rows.put(3072+j,target+strength*(target-rows[2048+j]))
+                }
+            }
+            params=OnnxTensor.createTensor(env,rows,longArrayOf(20,1024))
+            bank=OnnxTensor.createTensor(env,read((4104*n).toInt()),longArrayOf(n,1026))
             enhanced=use
             current=i
         }
