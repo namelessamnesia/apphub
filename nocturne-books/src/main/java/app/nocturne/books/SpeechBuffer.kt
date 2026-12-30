@@ -20,7 +20,7 @@ internal object SpeechWatermarks {
     // Two completed segments establish a pace. The initial model open is not
     // counted as sustained throughput. Slow production needs a longer runway;
     // fast or cached renders retain the original low-latency start.
-    fun familyStartUs(speed:Float,recovering:Boolean,ratio:Double?=null):Long {
+    fun familyStartUs(speed:Float,recovering:Boolean,ratio:Double?=null,waitingMs:Long=0L):Long {
         val tempo=speed.coerceIn(.5f,2.5f)
         val pressure=(ratio ?: 0.0)*tempo
         val extra=when {
@@ -29,7 +29,13 @@ internal object SpeechWatermarks {
             pressure<=1.75 -> 8.0
             else -> 12.0
         }
-        val seconds=(if(recovering) 8.0+extra*.67 else 12.0+extra)
+        val reserve=if(recovering) 8.0+extra*.67 else 12.0+extra
+        // Do not spend another 15–20 seconds chasing a larger startup buffer
+        // after a slow cold model. Between 30 and 45s, cap additional reserve
+        // progressively to 18s (still 50% over the fast 12s target).
+        // Recovery after playback starts retains the throughput-based rule.
+        val budgetCap=24.0-((waitingMs-30000L)/2500.0).coerceIn(0.0,6.0)
+        val seconds=if(recovering) reserve else minOf(reserve,budgetCap)
         return (seconds*tempo*1_000_000L).toLong()
     }
 }
@@ -38,7 +44,8 @@ internal object SpeechWatermarks {
  * measure preview or look-ahead work. Snapshot reads are non-blocking w.r.t.
  * inference, and an old/seeked chapter cannot retain a stale slow estimate. */
 internal object SpeechPace {
-    private data class Entry(var part:Int=-1,var at:Long=0,val ratios:ArrayDeque<Double> = ArrayDeque(),var count:Int=0)
+    private data class Entry(var part:Int=-1,var at:Long=0,var began:Long=0,val ratios:ArrayDeque<Double> = ArrayDeque(),var count:Int=0)
+    data class Snapshot(val ratio:Double?=null,val waitedMs:Long=0L)
     private val entries=LinkedHashMap<String,Entry>()
     private fun key(book:String,chapter:String)=book+"/"+chapter
     @Synchronized fun note(book:String,chapter:String,part:Int,wallMs:Long,mediaMs:Long,now:Long) {
@@ -47,6 +54,7 @@ internal object SpeechPace {
         if(part<=e.part || now-e.at>90000L) {
             e.count=0;e.ratios.clear()
         }
+        if(e.count==0)e.began=now-wallMs.coerceAtLeast(0L)
         e.part=part;e.at=now;e.count++
         if(e.count>1 && mediaMs>0) {
             if(e.ratios.size==3)e.ratios.removeFirst()
@@ -54,10 +62,12 @@ internal object SpeechPace {
         }
         while(entries.size>24)entries.remove(entries.keys.first())
     }
-    @Synchronized fun ratio(book:String,chapter:String,now:Long):Double? {
-        val e=entries[key(book,chapter)] ?: return null
-        return e.ratios.takeIf {now-e.at<=90000L && it.isNotEmpty()}?.average()
+    @Synchronized fun snapshot(book:String,chapter:String,now:Long):Snapshot {
+        val e=entries[key(book,chapter)] ?: return Snapshot()
+        if(now-e.at>90000L)return Snapshot()
+        return Snapshot(e.ratios.takeIf {it.isNotEmpty()}?.average(),(now-e.began).coerceAtLeast(0L))
     }
+    fun ratio(book:String,chapter:String,now:Long):Double? = snapshot(book,chapter,now).ratio
 }
 
 /** A changing, real amount of rendered audio, not a fake percent or timer. */
@@ -90,9 +100,10 @@ class SpeechLoadControl : DefaultLoadControl() {
     }
     override fun shouldStartPlayback(parameters:LoadControl.Parameters):Boolean {
         val uri=spokenUri(parameters) ?: return super.shouldStartPlayback(parameters)
-        val ratio=SpeechPace.ratio(uri.host.orEmpty(),uri.lastPathSegment.orEmpty(),android.os.SystemClock.elapsedRealtime())
+        val pace=SpeechPace.snapshot(uri.host.orEmpty(),uri.lastPathSegment.orEmpty(),android.os.SystemClock.elapsedRealtime())
+        val ratio=pace.ratio
         val family=uri.getQueryParameter("v")?.toIntOrNull()?.let { it in 15..22 }==true || ratio!=null
-        val threshold=if(family) SpeechWatermarks.familyStartUs(parameters.playbackSpeed,parameters.rebuffering,ratio)
+        val threshold=if(family) SpeechWatermarks.familyStartUs(parameters.playbackSpeed,parameters.rebuffering,ratio,pace.waitedMs)
                       else SpeechWatermarks.startUs(parameters.playbackSpeed,parameters.rebuffering)
         SpeechBufferProgress.update(uri.host,parameters.bufferedDurationUs,threshold,parameters.playbackSpeed,
             ratio!=null && ratio*parameters.playbackSpeed>1.25)
