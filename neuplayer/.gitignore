@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+app/src/main/assets/aimp_playlists.json
+app/debug.keystore
+local.properties
+app/src/main/assets/track_filters.json
+app/src/main/res/
+app/src/main/assets/*/
