@@ -1,0 +1,43 @@
+name: NeuPlayer verification
+on:
+  push:
+    branches: [neuplayer-next]
+    paths:
+      - 'neuplayer-filters.zip'
+      - '.github/workflows/neuplayer-check.yml'
+      - 'neuplayer/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: neuplayer-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare project
+        run: |
+          unzip -q neuplayer-filters.zip -d _src
+          if [ -d neuplayer ]; then cp -R neuplayer/. _src/neuplayer/; fi
+      - name: Unit tests, APK and catalog
+        working-directory: _src/neuplayer
+        run: |
+          gradle --no-daemon testDebugUnitTest assembleDebug
+          python3 tools/check_catalog.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neuplayer-check
+          path: _src/neuplayer/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
