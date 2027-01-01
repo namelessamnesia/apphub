@@ -69,6 +69,8 @@ class PlayerController(private val app: Context) {
         private set
 
     private val prefs = app.getSharedPreferences("neu", Context.MODE_PRIVATE)
+    internal val tools = LibraryTools(app)
+    internal val libraryContext get() = app
 
     init {
         LongPlay.init(app)
@@ -1649,6 +1651,47 @@ class PlayerController(private val app: Context) {
     private fun bumpPlay(id: Long) {
         val old = stats[id]
         stats = stats + (id to PlayStat((old?.count ?: 0) + 1, System.currentTimeMillis()))
+        saveStats()
+    }
+
+    internal fun mergeBackup(b: RestoredLibrary) {
+        val combined = playlists.toMutableList()
+        val listMap = mutableMapOf<Long, Long>()
+        for (pl in b.playlists) {
+            val index = combined.indexOfFirst { it.name.equals(pl.name, true) }
+            if (index < 0) {
+                var key = pl.id
+                while (combined.any { it.id == key }) key++
+                combined.add(pl.copy(id = key))
+                listMap[pl.id] = key
+            } else {
+                val old = combined[index]
+                combined[index] = old.copy(trackIds = (old.trackIds + pl.trackIds).distinct())
+                listMap[pl.id] = old.id
+            }
+        }
+        playlists = combined
+        savePlaylists()
+        saveFavorites(favorites + b.favorites)
+        stats = stats + b.stats.mapValues { (id, item) ->
+            val old = stats[id]
+            PlayStat(maxOf(old?.count ?: 0, item.count), maxOf(old?.last ?: 0, item.last))
+        }
+        saveStats()
+        val past = b.brain
+        remember(brain.copy(
+            history = (brain.history + past.history.filterNot { it in brain.history }).take(Brain.HISTORY_MAX),
+            blockedTracks = brain.blockedTracks + past.blockedTracks,
+            blockedArtists = brain.blockedArtists + past.blockedArtists,
+            skips = past.skips + brain.skips, buckets = past.buckets + brain.buckets
+        ))
+        LongPlay.merge(b.positions)
+        webLists.mergeImported(b.web)
+        tools.restore(b.tools, listMap, b.paths)
+        if (!onlineOnly) rescan()
+    }
+
+    private fun saveStats() {
         val o = JSONObject()
         stats.forEach { (k, v) -> o.put(k.toString(), JSONArray().put(v.count).put(v.last)) }
         prefs.edit().putString("stats", o.toString()).apply()

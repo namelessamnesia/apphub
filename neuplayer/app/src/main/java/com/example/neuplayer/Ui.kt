@@ -1124,6 +1124,7 @@ fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
         pickFor?.let { tr ->
             PickPlaylistDialog(tr, c) { pickFor = null }
         }
+        LibraryToolsHost(c)
         if (sleepOpen) SleepDialog(c) { sleepOpen = false }
         if (Look.sheetOpen) LookSheet { Look.sheetOpen = false }
         UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))

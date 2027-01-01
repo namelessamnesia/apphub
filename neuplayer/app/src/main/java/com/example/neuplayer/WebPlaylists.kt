@@ -136,8 +136,12 @@ class WebPlaylistStore(ctx: Context) {
     private fun load(): List<WebPlaylist> = try {
         if (!file.exists()) emptyList()
         else {
-            val arr = JSONArray(file.readText())
-            (0 until arr.length()).mapNotNull { i ->
+            decodeLists(JSONArray(file.readText()))
+        }
+    } catch (_: Exception) { emptyList() }
+
+    internal fun decodeLists(arr: JSONArray): List<WebPlaylist> =
+        (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val tr = o.optJSONArray("tracks") ?: JSONArray()
                 val sk = o.optJSONArray("skipped") ?: JSONArray()
@@ -148,13 +152,26 @@ class WebPlaylistStore(ctx: Context) {
                     (0 until sk.length()).map { sk.optString(it) },
                     (0 until sc.length()).map { sc.optString(it) }
                 )
+        }
+
+    internal fun mergeImported(add: List<WebPlaylist>) {
+        val out = lists.toMutableList()
+        for (p in add) {
+            val i = out.indexOfFirst { cur -> cur.id == p.id && (isSpecial(p.id) || cur.name == p.name) }
+            if (i < 0) {
+                var key = p.id
+                while (out.any { it.id == key }) key++
+                out.add(p.copy(id = key))
+            } else {
+                val prev = out[i]
+                val combined = (prev.tracks + p.tracks).distinctBy { it.url.ifBlank { "file:" + it.localId } }
+                out[i] = prev.copy(tracks = if (p.id == RECENT_ID) combined.take(RECENT_MAX) else combined)
             }
         }
-    } catch (_: Exception) {
-        emptyList()
+        commit(out)
     }
 
-    private fun write(all: List<WebPlaylist>) {
+    internal fun encodeLists(all: List<WebPlaylist>): JSONArray {
         val arr = JSONArray()
         for (p in all) {
             arr.put(
@@ -164,6 +181,11 @@ class WebPlaylistStore(ctx: Context) {
                     .put("src", JSONArray().also { a -> p.src.forEach { a.put(it) } })
             )
         }
+        return arr
+    }
+
+    private fun write(all: List<WebPlaylist>) {
+        val arr = encodeLists(all)
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(arr.toString())
         if (!tmp.renameTo(file)) {

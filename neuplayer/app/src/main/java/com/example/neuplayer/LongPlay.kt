@@ -76,6 +76,11 @@ class LongStore(
         onChange()
     }
 
+    fun merge(rows: Map<Long, LongState>) {
+        for ((id, value) in rows) if ((map[id]?.at ?: 0) < value.at) map[id] = value
+        persist()
+    }
+
     fun get(id: Long): LongState? = map[id]
 
     /** Запомнить место. Дослушанное почти до конца (меньше 15 с) забывается. */
@@ -144,6 +149,7 @@ object LongPlay {
         )
     }
 
+    fun merge(rows: Map<Long, LongState>) { store?.merge(rows) }
     fun get(id: Long): LongState? = store?.get(id)
     fun speedFor(id: Long): Float = store?.speedFor(id) ?: 1f
     fun resumePos(id: Long): Long = store?.resumePos(id) ?: 0L

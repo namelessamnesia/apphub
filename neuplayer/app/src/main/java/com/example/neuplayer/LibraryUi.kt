@@ -638,6 +638,11 @@ fun LibraryPage(
     var newPlaylist by remember { mutableStateOf(false) }
     var renameFor by remember { mutableStateOf<Playlist?>(null) }
     var deleteFor by remember { mutableStateOf<Playlist?>(null) }
+    var confirmImport by remember { mutableStateOf(false) }
+    if (confirmImport) ConfirmDialog("Дополнить одноимённые списки и избранное из AIMP? При первом обновлении могут вернуться удалённые вручную записи.", "Дополнить", { confirmImport = false }) {
+        confirmImport = false
+        c.importAimp()
+    }
 
     // переход «из плеера в плейлист/альбом»: открываем нужный список и нужную вкладку
     LaunchedEffect(pendingDetail) {
@@ -1069,6 +1074,11 @@ fun LibraryPage(
     if (menu) {
         NeuSheet(onDismiss = { menu = false }, title = if (openPlaylist != null) openPlaylist.name else "Меню") {
             if (openPlaylist != null) {
+                SheetItem(Icons.Rounded.PlaylistAdd, "Экспорт M3U8") {
+                    menu = false
+                    c.tools.exportList = openPlaylist
+                    c.tools.page = "backup"
+                }
                 SheetItem(Icons.Rounded.Edit, "Переименовать") { menu = false; renameFor = openPlaylist }
                 SheetItem(Icons.Rounded.Delete, "Удалить плейлист", danger = true) { menu = false; deleteFor = openPlaylist }
             } else {
@@ -1084,8 +1094,9 @@ fun LibraryPage(
                 SheetItem(Icons.Rounded.Cloud, "Плейлист по ссылке", sub = "Spotify, Apple Music, Deezer, Яндекс Музыка → бесплатные источники") { menu = false; onOpenWebLists() }
                 SheetItem(Icons.Rounded.Download, "Скачать по ссылке", sub = "YouTube, SoundCloud") { menu = false; onOpenDownload() }
                 SheetItem(Icons.Rounded.Add, "Новый плейлист") { menu = false; newPlaylist = true }
-                SheetItem(Icons.Rounded.LibraryMusic, "Импорт плейлистов из AIMP") { menu = false; c.importAimp() }
+                SheetItem(Icons.Rounded.LibraryMusic, "Импорт плейлистов из AIMP") { menu = false; confirmImport = true }
                 SheetSection("Библиотека")
+                SheetItem(Icons.Rounded.LibraryMusic, "Резервная копия и перенос") { menu = false; c.tools.page = "backup" }
                 SheetItem(Icons.Rounded.Tune, "Подборка по фильтрам") { menu = false; onOpenSmart() }
                 if (c.onlineOnly) SheetItem(Icons.Rounded.LibraryMusic, "Подключить музыку телефона") {
                     menu = false

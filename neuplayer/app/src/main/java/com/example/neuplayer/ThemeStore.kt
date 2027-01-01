@@ -379,6 +379,13 @@ object ThemeStore {
         return o.toString(1)
     }
 
+    internal fun importText(ctx: Context, text: String, backup: Boolean = false): Colorway {
+        val parsed = requireNotNull(parse(text)) { "Неверный файл темы" }
+        val c = parsed.colors
+        if (backup) custom.firstOrNull { it.key == c.key }?.let { return it }
+        return save(ctx, c.copy(key = if (backup) c.key else newId()), parsed.look)
+    }
+
     private class Parsed(val colors: Colorway, val look: LookSet, val created: Long)
 
     private fun parse(text: String): Parsed? {
