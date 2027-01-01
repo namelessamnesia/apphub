@@ -992,6 +992,8 @@ fun SquareBtn(icon: ImageVector, tint: Color, onClick: () -> Unit) {
 
 @Composable
 fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
+    c.requestLibrary = requestPerm
+    androidx.compose.runtime.DisposableEffect(c) { onDispose { c.requestLibrary = null } }
     var pickFor by remember { mutableStateOf<Track?>(null) }
     var overlay by remember { mutableStateOf(0) } // 0 — нет, 1 — очередь, 2 — эквалайзер, 3 — подборка, 4 — радио, 5 — «Что ещё послушать», 6 — «Моя музыка», 7 — «Онлайн», 8 — «Клип», 9 — «Онлайн-плейлисты»
     val webNav = remember { WebNav() }
@@ -1022,7 +1024,7 @@ fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
             .dotsFrame()
             .deerFrame()
     ) {
-        if (!hasPerm) {
+        if (!hasPerm && !c.onlineOnly) {
             Column(
                 Modifier.fillMaxSize().padding(40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1034,6 +1036,8 @@ fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
                 )
                 Spacer(Modifier.height(24.dp))
                 NeuPrimaryButton("Разрешить") { requestPerm() }
+                Spacer(Modifier.height(16.dp))
+                NeuPrimaryButton("Только онлайн") { c.useOnlineOnly() }
             }
         } else {
             // страницы: 0 — текст песни, 1 — плеер, 2 — библиотека

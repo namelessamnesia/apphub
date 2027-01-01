@@ -38,6 +38,9 @@ import java.text.Normalizer
 class PlayerController(private val app: Context) {
     companion object {
         var kept: PlayerController? = null
+            private set
+        @Synchronized fun obtain(ctx: Context): PlayerController =
+            kept ?: PlayerController(ctx.applicationContext).also { kept = it }
     }
 
     private var preloadedKey: String? = null
@@ -165,8 +168,11 @@ class PlayerController(private val app: Context) {
         private set
     private var albumJob: Job? = null
     private var enrichJob: Job? = null
-    private var countedFor: Long? = null
-    private var countedWeb: String? = null
+    private val clock = ListenClock()
+    private var playingItem: MediaItem? = null
+    private var playingDuration = 0L
+    private var savedQueue: List<String>? = null
+    private var variantPlayer: androidx.media3.exoplayer.ExoPlayer? = null
 
     // ── «умный» режим: всё считается на телефоне ──
     var brain by mutableStateOf(Brain.load(app))
@@ -287,7 +293,26 @@ class PlayerController(private val app: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var future: ListenableFuture<MediaController>? = null
-    private var controller: MediaController? = null
+    // The service owns the actual player. A screen only holds a binding to that service.
+    private var controller: Player? = null
+    private var clients = 0
+    private var restoreReady = false
+    private var scanJob: Job? = null
+    var onlineOnly by mutableStateOf(prefs.getBoolean("online_only", false))
+        private set
+    var requestLibrary: (() -> Unit)? = null
+    fun useOnlineOnly() {
+        onlineOnly = true
+        prefs.edit().putBoolean("online_only", true).apply()
+        withoutLibrary()
+    }
+
+    fun withoutLibrary() {
+        scanJob?.cancel()
+        tracks = emptyList()
+        restoreReady = true
+        tryRestore()
+    }
 
     // ── скачивание по ссылке (YouTube, SoundCloud) ──
     var dlBusy by mutableStateOf(false)
@@ -611,6 +636,7 @@ class PlayerController(private val app: Context) {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            account(player)
             sync(player)
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) refreshQueue(player)
             if (events.containsAny(
@@ -646,14 +672,18 @@ class PlayerController(private val app: Context) {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // переключили в первые 15 секунд — считаем пропуском (currentId здесь ещё прежний)
-            val prev = currentId
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && prev != null && positionMs in 1L..15_000L) {
+            val player = controller ?: return
+            account(player, stop = true)
+            val prev = playingItem?.mediaId?.toLongOrNull()
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && prev != null && clock.heard in 1L..15_000L) {
                 remember(Brain.skipped(brain, prev))
             }
+            clock.reset()
+            playingItem = mediaItem
+            playingDuration = 0L
             if (sleepAfterTrack) {
                 sleepAfterTrack = false
-                controller?.pause()
+                player.pause()
             }
             // авто-эквалайзер: пресет по жанру нового трека (радио — id не число — пропускаем)
             if (AudioFx.auto) {
@@ -748,30 +778,51 @@ class PlayerController(private val app: Context) {
         queueIndex = p.currentMediaItemIndex
     }
 
+    fun attachEngine(p: Player) {
+        controller = p
+        restored = false
+        savedQueue = null
+        p.addListener(listener)
+        playingItem = p.currentMediaItem
+        sync(p)
+        refreshQueue(p)
+        tryRestore()
+    }
+
+    fun detachEngine(p: Player) {
+        if (p !== controller) return
+        account(p, stop = true)
+        clock.reset()
+        playingItem = null
+        saveState()
+        cancelSleep()
+        p.removeListener(listener)
+        controller = null
+        isPlaying = false
+        preloadJob?.cancel()
+    }
+
     fun connect() {
+        clients++
         if (future != null) return
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()
         future = f
         f.addListener({
-            try {
-                val c = f.get()
-                controller = c
-                c.addListener(listener)
-                sync(c)
-                refreshQueue(c)
-                tryRestore()
-            } catch (_: Exception) {
+            if (future === f) runCatching { f.get() }.onFailure {
+                future = null
+                Toast.makeText(app, "Не удалось подключить плеер", Toast.LENGTH_SHORT).show()
             }
         }, ContextCompat.getMainExecutor(app))
     }
 
     fun release() {
-        releasePreviewPlayer()
-        scope.cancel()
-        future?.let { MediaController.releaseFuture(it) }
+        clients = (clients - 1).coerceAtLeast(0)
+        if (clients > 0) return
+        stopPreview(true)
+        val old = future
         future = null
-        controller = null
+        if (old != null) MediaController.releaseFuture(old)
     }
 
     /** Всё скачанное приложением (папка Music/NeuPlayer) само попадает в плейлист «Download». */
@@ -873,10 +924,22 @@ class PlayerController(private val app: Context) {
     }
 
     fun rescan() {
-        scope.launch {
+        scanJob?.cancel()
+        scanJob = scope.launch {
             val scanned = withContext(Dispatchers.IO) {
-                try { Library.scan(app) } catch (_: Exception) { emptyList() }
+                try { Library.scan(app) } catch (_: Exception) { null }
             }
+            if (scanned == null) {
+                Toast.makeText(app, "Не удалось обновить библиотеку. Проверь доступ к музыке", Toast.LENGTH_LONG).show()
+                restoreReady = true
+                tryRestore()
+                return@launch
+            }
+            if (onlineOnly) {
+                onlineOnly = false
+                prefs.edit().putBoolean("online_only", false).apply()
+            }
+            restoreReady = true
             val parsedSongs = if (parseNames && scanned.isNotEmpty()) {
                 withContext(Dispatchers.Default) {
                     try { FileNames.fixAll(scanned) } catch (_: Exception) { scanned }
@@ -894,27 +957,33 @@ class PlayerController(private val app: Context) {
     }
 
     fun tick() {
-        val c = controller ?: return
-        if (c.isPlaying) {
-            positionMs = c.currentPosition
-            if (positionMs < 5000) { countedFor = null; countedWeb = null }
-            // онлайн-трек: после 20 секунд попадает в «Недавно слушал онлайн»
-            val w = web
-            if (w != null && countedWeb != w.url && positionMs >= 20_000) {
-                countedWeb = w.url
-                webLists.recordPlayed(w)
-            }
-            val playingId = currentId
-            if (playingId != null && countedFor != playingId && positionMs >= 30_000) {
-                countedFor = playingId
-                bumpPlay(playingId)
-                remember(Brain.played(brain, playingId, Brain.bucketNow()))
-            }
-            val now = System.currentTimeMillis()
-            if (now - lastSave > 15000) {
-                lastSave = now
-                saveState()
-            }
+        controller?.let { if (it.isPlaying) positionMs = it.currentPosition }
+    }
+
+    private fun account(p: Player, stop: Boolean = false) {
+        val item = playingItem ?: return
+        val id = item.mediaId
+        if (!stop) playingDuration = p.duration
+        if (!clock.update(android.os.SystemClock.elapsedRealtime(), !stop && p.isPlaying,
+                playingDuration, id.startsWith("web:"))) return
+        val local = id.toLongOrNull()
+        if (local != null) {
+            bumpPlay(local)
+            remember(Brain.played(brain, local, Brain.bucketNow()))
+        } else if (id.startsWith("web:")) webLists.recordPlayed(WebTrack.fromItem(item))
+    }
+
+    fun serviceTick(p: Player) {
+        if (p !== controller) return
+        account(p)
+        if (p.playbackState == Player.STATE_ENDED && sleepAfterTrack) {
+            sleepAfterTrack = false
+            p.pause()
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (p.isPlaying && now - lastSave >= 15_000) {
+            lastSave = now
+            saveState()
         }
     }
 
@@ -923,19 +992,19 @@ class PlayerController(private val app: Context) {
     fun saveState() {
         val c = controller ?: return
         if (radio != null) return // очередь библиотеки не затираем радиостанцией
-        val n = c.mediaItemCount
-        if (n == 0) return
-        val sb = StringBuilder()
-        val webJson = JSONObject() // данные онлайн-треков: по одному id из очереди не восстановить название и обложку
-        for (i in 0 until n) {
-            if (i > 0) sb.append(',')
-            val item = c.getMediaItemAt(i)
-            sb.append(item.mediaId)
-            if (item.mediaId.startsWith("web:")) webJson.put(item.mediaId, WebTrack.fromItem(item).toJson())
+        val e = prefs.edit()
+        if (c.mediaItemCount == 0) {
+            if (savedQueue != null) e.remove("q_ids").remove("q_web").remove("q_idx").remove("q_pos").apply()
+            savedQueue = null
+            return
         }
-        prefs.edit()
-            .putString("q_ids", sb.toString())
-            .putString("q_web", webJson.toString())
+        if (savedQueue !== queueIds) {
+            val webJson = JSONObject()
+            webQueue.forEach { (key, value) -> webJson.put(key, value.toJson()) }
+            e.putString("q_ids", queueIds.joinToString(",")).putString("q_web", webJson.toString())
+            savedQueue = queueIds
+        }
+        e
             .putInt("q_idx", c.currentMediaItemIndex)
             .putLong("q_pos", c.currentPosition)
             .putBoolean("q_shuf", c.shuffleModeEnabled)
@@ -946,7 +1015,7 @@ class PlayerController(private val app: Context) {
     private fun tryRestore() {
         if (restored) return
         val c = controller ?: return
-        if (tracks.isEmpty()) return
+        if (!restoreReady) return
         restored = true
         if (c.mediaItemCount > 0) return
         val s = prefs.getString("q_ids", null) ?: return
@@ -956,7 +1025,7 @@ class PlayerController(private val app: Context) {
         val ids = s.split(',').filter { it.isNotEmpty() }
         val savedIdx = prefs.getInt("q_idx", 0)
         val items = ArrayList<MediaItem>()
-        var newIdx = 0
+        val available = ArrayList<Int>()
         ids.forEachIndexed { i, key ->
             val item: MediaItem? =
                 if (key.startsWith("web:")) {
@@ -965,7 +1034,7 @@ class PlayerController(private val app: Context) {
                     key.toLongOrNull()?.let { byId[it] }?.toMediaItem()
                 }
             if (item != null) {
-                if (i == savedIdx) newIdx = items.size
+                available.add(i)
                 items.add(item)
             }
         }
@@ -973,10 +1042,11 @@ class PlayerController(private val app: Context) {
         c.shuffleModeEnabled = prefs.getBoolean("q_shuf", false)
         c.repeatMode = prefs.getInt("q_rep", Player.REPEAT_MODE_OFF)
         // у длинной записи место знает сервис (он пишет его и когда приложение закрыто)
+        val newIdx = restoreIndex(available, savedIdx)
         val startItem = items[newIdx]
         val startId = startItem.mediaId.toLongOrNull()
         val longPos = if (startId != null && LongPlay.isLongItem(startItem) && LongPlay.get(startId) != null) LongPlay.resumePos(startId) else null
-        c.setMediaItems(items, newIdx, longPos ?: prefs.getLong("q_pos", 0L))
+        c.setMediaItems(items, newIdx, longPos ?: if (available[newIdx] == savedIdx) prefs.getLong("q_pos", 0L) else 0L)
         c.prepare()
     }
 
@@ -1126,7 +1196,8 @@ class PlayerController(private val app: Context) {
         val q = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
         val ids = list.map { it.id.toString() }
         // exact — нужен именно этот порядок (после смены сортировки)
-        val same = if (exact) q == ids else q.size == ids.size && q.toSet() == ids.toSet()
+        val same = q == ids
+        if (exact) c.shuffleModeEnabled = false
         if (same) {
             val idx = q.indexOf(t.id.toString())
             if (idx >= 0) {
@@ -1148,7 +1219,7 @@ class PlayerController(private val app: Context) {
         if (list.isEmpty()) return
         stopPreview(false)
         updateSource(src)
-        if (shuffleOn) c.shuffleModeEnabled = true
+        c.shuffleModeEnabled = shuffleOn
         val start = if (shuffleOn) list.indices.random() else 0
         c.setMediaItems(list.map { it.toMediaItem() }, start, startAt(list[start]))
         c.prepare()
@@ -1205,6 +1276,7 @@ class PlayerController(private val app: Context) {
         if (at < 0) at = items.lastIndex // выбранный и все после него играть нечем: берём последний из того, что есть
         stopPreview(false)
         updateSource(null)
+        c.shuffleModeEnabled = false
         c.setMediaItems(items, at, locs[at]?.let { startAt(it) } ?: 0L)
         c.prepare()
         c.play()
@@ -1260,6 +1332,44 @@ class PlayerController(private val app: Context) {
 
     // ── 30-секундные отрывки (отдельный проигрыватель, очередь основного плеера не трогаем) ──
 
+    fun previewVariant(track: WebTrack) {
+        if (previewUrl == track.url) { stopPreview(true); return }
+        if (previewUrl != null) releasePreviewPlayer() else resumeAfterPreview = controller?.isPlaying == true
+        controller?.pause()
+        previewUrl = track.url
+        previewLoading = true
+        try {
+            val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            val upstream = androidx.media3.datasource.ResolvingDataSource.Factory(
+                androidx.media3.datasource.DefaultDataSource.Factory(app, http), WebResolver())
+            val player = androidx.media3.exoplayer.ExoPlayer.Builder(app)
+                .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(WebCacheSource.Factory(app, upstream)))
+                .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+                .setHandleAudioBecomingNoisy(true).build()
+            variantPlayer = player
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (variantPlayer !== player) return
+                    previewLoading = state == Player.STATE_BUFFERING
+                    if (state == Player.STATE_ENDED) stopPreview(true)
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    if (variantPlayer !== player) return
+                    Toast.makeText(app, "Не удалось прослушать вариант", Toast.LENGTH_SHORT).show()
+                    stopPreview(true)
+                }
+            })
+            player.setMediaItem(track.toMediaItem().buildUpon()
+                .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(30_000).build()).build())
+            player.prepare()
+            player.play()
+        } catch (_: Exception) { stopPreview(true) }
+    }
+
+    fun stopVariantPreview() {
+        if (variantPlayer != null) stopPreview(true)
+    }
+
     fun togglePreview(url: String) {
         if (previewUrl == url) {
             stopPreview(true)
@@ -1312,6 +1422,9 @@ class PlayerController(private val app: Context) {
     }
 
     private fun releasePreviewPlayer() {
+        val variant = variantPlayer
+        variantPlayer = null
+        variant?.release()
         val m = previewPlayer
         previewPlayer = null
         if (m != null) {
@@ -1495,20 +1608,32 @@ class PlayerController(private val app: Context) {
                 return@launch
             }
             val existing = playlists.map { it.name.lowercase() }.toSet()
+            var additions = 0
+            val old = prefs.getStringSet("aimp_seen", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+            if (prefs.getBoolean("aimp_imported", false)) {
+                val source = res.lists.associateBy { it.name.lowercase() }
+                playlists = playlists.map { pl ->
+                    val raw = source[pl.name.lowercase()] ?: return@map pl
+                    val merged = newAimpIds(pl.trackIds, old, raw.ids)
+                    additions += merged.size - pl.trackIds.size
+                    pl.copy(trackIds = merged)
+                }
+            }
             val base = System.currentTimeMillis()
             val add = res.lists
                 .filter { it.ids.isNotEmpty() && it.name.lowercase() !in existing }
                 .mapIndexed { i, l -> Playlist(base + i, l.name, l.ids) }
             playlists = playlists + add
             savePlaylists()
-            favorites = favorites + res.fav
+            favorites = favorites + (res.fav - old)
             prefs.edit()
                 .putStringSet("fav", favorites.map { it.toString() }.toSet())
+                .putStringSet("aimp_seen", (old + res.lists.flatMap { it.ids } + res.fav).map { it.toString() }.toSet())
                 .putBoolean("aimp_imported", true)
                 .apply()
             Toast.makeText(
                 app,
-                "Из AIMP: плейлистов ${add.size}, треков найдено ${res.matched} из ${res.total}",
+                "Из AIMP: новых списков ${add.size}, дополнено $additions, найдено ${res.matched} из ${res.total}",
                 Toast.LENGTH_LONG
             ).show()
         }

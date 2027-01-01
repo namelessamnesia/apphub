@@ -1087,7 +1087,10 @@ fun LibraryPage(
                 SheetItem(Icons.Rounded.LibraryMusic, "Импорт плейлистов из AIMP") { menu = false; c.importAimp() }
                 SheetSection("Библиотека")
                 SheetItem(Icons.Rounded.Tune, "Подборка по фильтрам") { menu = false; onOpenSmart() }
-                SheetItem(Icons.Rounded.Refresh, "Обновить библиотеку") { menu = false; c.rescan() }
+                if (c.onlineOnly) SheetItem(Icons.Rounded.LibraryMusic, "Подключить музыку телефона") {
+                    menu = false
+                    c.requestLibrary?.invoke()
+                } else SheetItem(Icons.Rounded.Refresh, "Обновить библиотеку") { menu = false; c.rescan() }
                 SheetSection("Вид")
                 SheetItem(Icons.Rounded.Palette, "Оформление", sub = "Цвета и шрифт") { menu = false; Look.sheetOpen = true }
                 LibDiscToggles()

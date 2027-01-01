@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +104,9 @@ internal fun VariantDialog(
     onSearchOnline: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    androidx.compose.runtime.DisposableEffect(c) {
+        onDispose { c.stopVariantPreview() }
+    }
     val want = target.want
     var query by remember { mutableStateOf(WebVariants.initialQuery(want)) }
     var results by remember { mutableStateOf<List<WebTrack>>(emptyList()) }
@@ -199,9 +203,9 @@ internal fun VariantDialog(
                             Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(22.dp))
-                                .clickable { c.playWeb(listOf(t), 0) },
+                                .clickable { c.previewVariant(t) },
                             contentAlignment = Alignment.Center
-                        ) { DuoIcon(Icons.Rounded.PlayArrow, 24.dp) }
+                        ) { DuoIcon(if (c.previewUrl == t.url) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 24.dp) }
                     }
                 }
             }

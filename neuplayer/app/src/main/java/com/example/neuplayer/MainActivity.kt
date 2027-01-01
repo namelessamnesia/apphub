@@ -42,7 +42,8 @@ class MainActivity : ComponentActivity() {
         )
         Look.load(applicationContext) // тема и шрифт — до первого кадра
         // пока идёт скачивание, контроллер переживает закрытие экрана
-        ctrl = PlayerController.kept ?: PlayerController(applicationContext).also { PlayerController.kept = it; it.connect() }
+        ctrl = PlayerController.obtain(applicationContext)
+        ctrl.connect()
         handleShare(intent)
 
         setContent {
@@ -51,10 +52,10 @@ class MainActivity : ComponentActivity() {
                 ActivityResultContracts.RequestMultiplePermissions()
             ) {
                 granted = audioGranted()
-                if (granted) ctrl.rescan()
+                if (granted) ctrl.rescan() else ctrl.withoutLibrary()
             }
             LaunchedEffect(Unit) {
-                if (granted) ctrl.rescan() else launcher.launch(permsToAsk())
+                if (granted) ctrl.rescan() else if (ctrl.onlineOnly) ctrl.withoutLibrary() else launcher.launch(permsToAsk())
             }
             NeuTheme {
                 ScreenFxHost { App(ctrl, granted) { launcher.launch(permsToAsk()) } }
@@ -85,10 +86,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (!ctrl.dlBusy) {
-            ctrl.release()
-            PlayerController.kept = null
-        }
+        ctrl.release()
         super.onDestroy()
     }
 }

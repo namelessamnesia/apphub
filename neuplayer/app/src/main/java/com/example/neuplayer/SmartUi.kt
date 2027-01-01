@@ -178,7 +178,7 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
             "year" -> list.sortedWith(
                 compareBy<TrackInfo>({ if (it.year == 0) 9999 else it.year }, { it.t.artist.lowercase() })
             )
-            "artist" -> list.sortedBy { it.t.artist.lowercase() + "|" + it.t.album.lowercase() + "|" + it.t.trackNo }
+            "artist" -> list.sortedWith(smartArtistOrder)
             else -> list.shuffled(java.util.Random(seed.toLong()))
         }
         if (f.limit > 0) sorted.take(f.limit) else sorted

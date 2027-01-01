@@ -17,6 +17,15 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private lateinit var controller: PlayerController
+    private val pulse = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val p = session?.player ?: return
+            controller.serviceTick(p)
+            pulse.postDelayed(this, if (p.isPlaying) 250L else 1000L)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -82,6 +91,9 @@ class PlaybackService : MediaSessionService() {
             }
         }, 2000)
         session = MediaSession.Builder(this, player).build()
+        controller = PlayerController.obtain(applicationContext)
+        controller.attachEngine(player)
+        pulse.post(tick)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -92,7 +104,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        pulse.removeCallbacks(tick)
         session?.run {
+            controller.detachEngine(player)
             player.release()
             release()
         }
