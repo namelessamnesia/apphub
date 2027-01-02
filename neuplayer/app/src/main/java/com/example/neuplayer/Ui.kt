@@ -1,4 +1,5 @@
 package com.example.neuplayer
+import androidx.compose.runtime.mutableIntStateOf
 
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,11 +156,14 @@ fun fmt(ms: Long): String {
 
 // ───────────────────────── обложки ─────────────────────────
 
+internal var artRevision by mutableIntStateOf(0)
+internal fun forgetArt(id: Long) { artCache.remove(id); artRevision++ }
 private val artCache = LruCache<Long, Bitmap>(32)
 
 internal suspend fun loadArt(ctx: android.content.Context, t: Track): Bitmap? {
     artCache.get(t.id)?.let { return it }
     val local = withContext(Dispatchers.IO) {
+        customArt(ctx,t).takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } ?:
         try { ctx.contentResolver.loadThumbnail(t.uri, Size(600, 600), null) } catch (e: Exception) { null }
     }
     return (local ?: if (Online.coversEnabled) Online.cover(ctx, t) else null)?.also { artCache.put(t.id, it) }
@@ -181,7 +185,7 @@ fun ArtImage(track: Track?, modifier: Modifier = Modifier, current: Boolean = fa
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(
         initialValue = track?.let { artCache.get(it.id) },
-        track?.id,
+        track?.id, artRevision,
         Online.coversEnabled
     ) {
         val t = track
@@ -902,6 +906,7 @@ fun PlayerPage(
                     sub = if (c.sleepEndsAt > 0 || c.sleepAfterTrack) "активен" else null
                 ) { menu = false; onSleep() }
                 if (t != null) {
+                    SheetItem(Icons.Rounded.Edit, "Уточнить данные и обложку") { menu = false; c.tools.target = t; c.tools.page = "edit" }
                     SheetItem(Icons.Rounded.Radio, "Радио по треку") { menu = false; c.radioFrom(t) }
                     SheetItem(Icons.Rounded.Block, if (t.id in c.brain.blockedTracks) "Снова предлагать" else "Не предлагать") { menu = false; c.toggleBlocked(t) }
                     val blockName = artistOf(t)

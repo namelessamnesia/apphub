@@ -28,7 +28,10 @@ data class SmartFilter(
     val quality: String = "",
     val query: String = "",
     val limit: Int = 0,
-    val sort: String = "rand"
+    val sort: String = "rand",
+    val a: Long = 0, val b: Long = 0, val op: String = "minus",
+    val exclude: String = "", val minutes: Int = 0,
+    val bpmMin: Int = 0, val bpmMax: Int = 0
 )
 
 private val splitRe = Regex("""\s+(?:feat\.?|ft\.?|featuring|vs\.?|with)\s+|\s*[;,]\s*""", RegexOption.IGNORE_CASE)
@@ -197,6 +200,7 @@ object Smart {
                 "fav" -> i.t.id in favs
                 "new30" -> i.t.addedSec * 1000 >= now - 30L * 86_400_000
                 "unplayed" -> st == null || st.count == 0
+                "six" -> st != null && st.last > 0 && st.last < now - 180L * 86_400_000
                 "stale" -> st != null && st.last > 0 && st.last < now - 60L * 86_400_000
                 "often" -> st != null && st.count >= 3
                 else -> true

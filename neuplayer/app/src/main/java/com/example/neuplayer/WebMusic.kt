@@ -53,7 +53,9 @@ data class WebTrack(
     /** Альбом Bandcamp в результатах поиска: сам не играет, по нажатию открывает список треков. В очередь не попадает. */
     val isAlbum: Boolean = false,
     /** Трек из своей библиотеки (id в MediaStore): плейлист, собранный при импорте из файлов на устройстве. Тогда url пустой. */
-    val localId: Long = 0L
+    val localId: Long = 0L,
+    val sourceLabel: String = "",
+    val matchPercent: Int = 0
 ) {
     /** Только файл на устройстве, ссылки в сети нет: скачать и открыть в браузере нечего. */
     val isLocalOnly: Boolean get() = url.isBlank() && localId > 0
@@ -90,12 +92,13 @@ data class WebTrack(
     fun toJson(): JSONObject = JSONObject()
         .put("u", url).put("t", title).put("a", artist).put("p", artUrl).put("d", durationMs)
         .also { if (localId > 0) it.put("l", localId) }
+        .also { if (sourceLabel.isNotEmpty()) it.put("source", sourceLabel).put("match",matchPercent) }
 
     companion object {
         fun fromJson(o: JSONObject): WebTrack =
             WebTrack(
                 o.optString("u"), o.optString("t"), o.optString("a"), o.optString("p"), o.optLong("d", 0L),
-                localId = o.optLong("l", 0L)
+                localId = o.optLong("l", 0L), sourceLabel=o.optString("source"), matchPercent=o.optInt("match")
             )
 
         /** Из элемента очереди (mediaId вида `web:...`). */

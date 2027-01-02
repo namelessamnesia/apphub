@@ -435,10 +435,11 @@ class PlayerController(private val app: Context) {
 
     /** Индекс библиотеки для поиска по названию; пересобирается, когда список треков заменился. */
     @Synchronized
+    internal fun resetLocalMatches() { ix = null; localMemo.clear() }
     fun localIndex(): LocalIndex {
         val cur = tracks
         ix?.let { if (ixFor === cur) return it }
-        return LocalIndex(cur).also { ix = it; ixFor = cur }
+        return LocalIndex(tools.preferredFirst(cur)).also { ix = it; ixFor = cur }
     }
 
     private var memoIx: LocalIndex? = null
@@ -519,8 +520,13 @@ class PlayerController(private val app: Context) {
         if (l.isNotEmpty()) downloadWebAll(l, skipOwned = false)
     }
 
+    internal fun continueWebQueue() {
+        if (dlQueue.isEmpty()) tools.notice("Очередь пуста") else pumpWebQueue()
+    }
+
     private fun pumpWebQueue() {
         if (dlBusy || dlQueue.isEmpty()) return
+        if (!canDownload()) { dlStatus = "Ожидает Wi-Fi"; tools.notice(dlStatus); return }
         dlBusy = true
         dlProgress = 0f
         dlStatus = "Подключаюсь…"
@@ -529,6 +535,7 @@ class PlayerController(private val app: Context) {
             var inRow = 0
             try {
                 while (dlQueue.isNotEmpty()) {
+                    if (!canDownload()) return@launch
                     val w = dlQueue.removeAt(0)
                     dlCurrent = w
                     saveDlQueue()
@@ -604,6 +611,7 @@ class PlayerController(private val app: Context) {
         var lastError = ""
         try {
             for ((i, url) in info.urls.withIndex()) {
+                if (!canDownload()) { dlStatus = "Остановлено без Wi-Fi"; tools.notice(dlStatus); return }
                 try {
                     val r = LinkDownload.download(
                         app, url, { dlStatus = "${i + 1}/$n · $it" }, { dlProgress = (i + it) / n }, skipExisting = true
@@ -854,7 +862,7 @@ class PlayerController(private val app: Context) {
     private fun cachedSongs(input: List<Track>) = input.map { t ->
         val key = RecordingLookup.cacheKey(t)
         val song = RecordingLookup.apply(t, songCache.getString(key, null))
-        ReleaseLookup.apply(song, releaseCache.getString(key, null))
+        tools.correct(ReleaseLookup.apply(song, releaseCache.getString(key, null)))
     }
 
     fun toggleSongCheck(releases: Boolean = false) {

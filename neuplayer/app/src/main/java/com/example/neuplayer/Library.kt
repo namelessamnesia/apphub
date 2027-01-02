@@ -27,7 +27,8 @@ data class Track(
     val bitrate: Int = 0,
     /** Исполнитель и название определены по имени файла (в тегах их не было). */
     val guessed: Boolean = false,
-    val recording: Recording = Recording()
+    val recording: Recording = Recording(),
+    val relativeFile: String = ""
 ) {
     val isBook: Boolean
         get() {
@@ -145,6 +146,7 @@ object Library {
                         trackNo = c.getInt(iTrack),
                         durationMs = c.getLong(iDur),
                         pathKey = pathKey,
+                        relativeFile = rel + fileName,
                         recording = recording ?: Recording(),
                         genre = (if (iGenre >= 0) c.getString(iGenre) else null) ?: "",
                         year = if (iYear >= 0) c.getInt(iYear) else 0,

@@ -272,22 +272,28 @@ class WebPlaylistStore(ctx: Context) {
     fun replaceTrack(id: Long, index: Int, w: WebTrack) = commit(
         lists.map { p ->
             if (p.id == id && index in p.tracks.indices) {
-                p.copy(tracks = p.tracks.mapIndexed { i, t -> if (i == index) w else t })
+                p.copy(tracks = p.tracks.mapIndexed { i, t -> if (i == index) w.copy(sourceLabel=t.sourceLabel,matchPercent=100) else t })
             } else p
         }
     )
 
-    /** Трек, который не нашёлся при импорте, подобран вручную: уходит из «не нашлось» в плейлист (в конец). */
+    /** Трек, который не нашёлся при импорте, подобран вручную: уходит из «не нашлось» в плейлист на исходное место. */
     fun resolveSkipped(id: Long, label: String, w: WebTrack) = commit(
         lists.map { p ->
             val at = p.skipped.indexOf(label)
             if (p.id != id || at < 0) p
             else p.copy(
                 skipped = p.skipped.filterIndexed { i, _ -> i != at },
-                tracks = if (p.tracks.any { sameTrack(it, w) }) p.tracks else p.tracks + w
+                tracks = if (p.tracks.any { sameTrack(it, w) }) p.tracks else insertResolved(p,w,label)
             )
         }
     )
+
+    private fun insertResolved(p: WebPlaylist,w: WebTrack,label: String): List<WebTrack> {
+        val pos = p.src.indexOf(label)
+        val index = if (pos < 0) -1 else p.tracks.indexOfFirst { p.src.indexOf(it.sourceLabel) > pos }
+        return p.tracks.toMutableList().apply { add(if (index < 0) size else index,w.copy(sourceLabel=label,matchPercent=100)) }
+    }
 
     // ── источники для подбора ──
 
@@ -350,7 +356,7 @@ class WebPlaylistStore(ctx: Context) {
                             } catch (_: Exception) {
                                 null
                             }
-                            got[i] = m?.track
+                            got[i] = m?.let { it.track.copy(matchPercent=(100 * it.score).toInt().coerceIn(1,100)) }
                             job.done += 1
                             if (m != null) job.found += 1
                         }
@@ -363,7 +369,7 @@ class WebPlaylistStore(ctx: Context) {
         val seen = HashSet<String>()
         list.items.forEachIndexed { i, item ->
             val t = got[i]
-            if (t == null) skipped.add(item.label) else if (seen.add(if (t.localId > 0) "L${t.localId}" else t.url)) out.add(t)
+            if (t == null) skipped.add(item.label) else if (seen.add(if (t.localId > 0) "L${t.localId}" else t.url)) out.add(t.copy(sourceLabel=item.label))
         }
         return Resolved(out, skipped, list.items.map { it.label })
     }
@@ -731,8 +737,24 @@ fun WebPlaylistsScreen(c: PlayerController, onClose: () -> Unit, onOpenPlayer: (
                     }
                 }
                 item(key = "dl") { DownloadLine(c) }
+                item(key = "availability") {
+                    val files = remember(cur,c.tracks) { cur.tracks.filter { c.localFor(it) != null } }
+                    val review = cur.tracks.withIndex().filter { it.value.matchPercent in 1..89 }
+                    if (cur.tracks.isNotEmpty()) SheetItem(Icons.Rounded.LibraryMusic,
+                        "На устройстве · ${files.size} из ${cur.tracks.size}", "Играть только доступное без сети") {
+                        if (files.isEmpty()) c.tools.notice("Сначала скачай музыку") else c.playWeb(files,0)
+                    }
+                    if (review.isNotEmpty()) SheetItem(Icons.Rounded.Tune, "Проверить совпадения · ${review.size}",
+                        "Сначала наименее похожее. Выбери подходящую версию.") {
+                        val r = review.minBy { it.value.matchPercent }
+                        variant = VariantTarget.fromTrack(r.index,r.value)
+                    }
+                }
                 itemsIndexed(cur.tracks, key = { i, w -> "t$i" + w.url }) { i, w ->
                     val loc = c.localFor(w)
+                    if (w.matchPercent in 1..89) Text("Сходство ${w.matchPercent}% · " + w.sourceLabel,
+                        modifier=Modifier.fillMaxWidth().clickable { variant = VariantTarget.fromTrack(i,w) }.padding(horizontal=24.dp,vertical=6.dp),
+                        color=Neu.accent,fontSize=12.sp)
                     val move: (String) -> Unit = { how ->
                         val to = when (how) {
                             "top" -> 0

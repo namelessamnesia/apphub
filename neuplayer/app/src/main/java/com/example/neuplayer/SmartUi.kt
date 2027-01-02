@@ -172,16 +172,14 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
     }
 
     val now = System.currentTimeMillis()
-    val result = remember(infos, f, c.favorites, c.stats, seed) {
-        val list = infos.filter { Smart.matches(it, f, c.favorites, c.stats, now) }
-        val sorted = when (f.sort) {
-            "year" -> list.sortedWith(
-                compareBy<TrackInfo>({ if (it.year == 0) 9999 else it.year }, { it.t.artist.lowercase() })
-            )
-            "artist" -> list.sortedWith(smartArtistOrder)
-            else -> list.shuffled(java.util.Random(seed.toLong()))
-        }
-        if (f.limit > 0) sorted.take(f.limit) else sorted
+    var live by remember { mutableStateOf(false) }
+    val favs = combinedFavorites(c)
+    val tempos = c.tools.tempos(c.tracks)
+    val result by produceState(emptyList<TrackInfo>(),infos,f,favs,c.stats,c.playlists,seed,tempos) {
+        value = emptyList()
+        val stats = c.stats
+        val lists = c.playlists
+        value = withContext(Dispatchers.Default) { f.select(infos,lists,favs,stats,now,seed.toLong(),tempos) }
     }
     val resultTracks = result.map { it.t }
 
@@ -208,6 +206,7 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
+            RuleControls(c, f, { f = it }, { live = true })
             Text(
                 "Страна относится к исполнителю. Совместные проекты могут входить в несколько стран. ≈ означает оценку жанра. Год ремастера указан перед годом оригинала в скобках.",
                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = Neu.textFaint, fontSize = 12.sp
@@ -388,6 +387,7 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
                     "new30" to "Новые (30 дней)",
                     "unplayed" to "Не слушал",
                     "stale" to "Давно не слушал (60+ дн.)",
+                    "six" to "Не слушал полгода",
                     "often" to "Часто слушаю (3+)"
                 ),
                 { it in f.flags },
@@ -432,7 +432,7 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
             )
             ChipGroup(
                 "ПОРЯДОК",
-                listOf("rand" to "Вперемешку", "year" to "По году", "artist" to "По исполнителю"),
+                listOf("rand" to "Вперемешку", "year" to "По году", "artist" to "По исполнителю", "up" to "Разгон BPM", "down" to "Спад BPM"),
                 { f.sort == it },
                 { k ->
                     if (k == "rand") seed++
@@ -530,6 +530,10 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
         }
     }
 
+    if (live) NameDialog("Живая подборка",autoName(f),"Сохранить",{ live = false }) { name ->
+        c.tools.saveRule(name.trim(),f)
+        live = false
+    }
     if (saving) {
         NameDialog("Сохранить подборку", autoName(f), "Сохранить", { saving = false }) { name ->
             c.createPlaylistWith(name, resultTracks.map { it.id })

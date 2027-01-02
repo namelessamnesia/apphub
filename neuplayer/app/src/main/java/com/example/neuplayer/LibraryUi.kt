@@ -420,6 +420,7 @@ fun TrackRow(
             }
             if (menu) {
                 NeuSheet(onDismiss = { menu = false }, title = t.title) {
+                    SheetItem(Icons.Rounded.Edit, "Уточнить данные и обложку") { menu = false; c.tools.target = t; c.tools.page = "edit" }
                     SheetItem(Icons.Rounded.SkipNext, "Играть следующим") { menu = false; c.playNext(t) }
                     SheetItem(Icons.Rounded.PlaylistAdd, "В плейлист…") { menu = false; onAdd() }
                     SheetItem(
@@ -1097,6 +1098,7 @@ fun LibraryPage(
                 SheetItem(Icons.Rounded.LibraryMusic, "Импорт плейлистов из AIMP") { menu = false; confirmImport = true }
                 SheetSection("Библиотека")
                 SheetItem(Icons.Rounded.LibraryMusic, "Резервная копия и перенос") { menu = false; c.tools.page = "backup" }
+                SheetItem(Icons.Rounded.LibraryMusic,"Коллекция и дубли") { menu = false; c.tools.page = "collection" }
                 SheetItem(Icons.Rounded.Tune, "Подборка по фильтрам") { menu = false; onOpenSmart() }
                 if (c.onlineOnly) SheetItem(Icons.Rounded.LibraryMusic, "Подключить музыку телефона") {
                     menu = false

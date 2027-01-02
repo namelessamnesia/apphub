@@ -69,6 +69,11 @@ internal fun LibraryToolsHost(c: PlayerController) {
     val x = c.tools
     when (x.page) {
         "backup" -> BackupSheet(c)
+        "rules" -> RulesSheet(c)
+        "collection" -> CollectionSheet(c)
+        "edit" -> x.target?.let { EditSong(c,it) }
+        "dupes" -> DuplicatesSheet(c)
+        "favorites" -> UnifiedFavorites(c)
     }
 }
 
@@ -171,7 +176,7 @@ private fun m3u(c: PlayerController, pl: Playlist): String {
         for (id in pl.trackIds) {
             val t = byId[id] ?: continue
             appendLine("#EXTINF:" + (t.durationMs / 1000) + "," + line(t.artist + " - " + t.title))
-            appendLine(line(t.pathKey.substringAfter('|')))
+            appendLine(line(t.relativeFile.ifBlank { t.pathKey.substringAfter('|') }))
         }
     }
 }

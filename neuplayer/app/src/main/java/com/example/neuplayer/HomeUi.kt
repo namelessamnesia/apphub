@@ -102,6 +102,12 @@ fun HomeTab(c: PlayerController, onOpenPlayer: () -> Unit, onOpenMyMusic: () -> 
                 NeuChip(Icons.Rounded.Refresh, "Обновить", Modifier.weight(1f)) { seed = System.currentTimeMillis() }
             }
         }
+        item(key = "tools") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeuChip(Icons.Rounded.LibraryMusic, "Подборки", Modifier.weight(1f)) { c.tools.page = "rules" }
+                NeuChip(Icons.Rounded.LibraryMusic, "Коллекция", Modifier.weight(1f)) { c.tools.page = "collection" }
+            }
+        }
         item(key = "long_continue") { ContinueShelf(c) }
         // ключ не "fresh": так зовётся полка «Новое в библиотеке» из Brain, и два одинаковых ключа в LazyColumn роняют приложение
         item(key = "releases") { NewReleasesShelf(c) }
