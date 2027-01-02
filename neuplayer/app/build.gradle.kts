@@ -12,8 +12,9 @@ android {
         applicationId = "com.example.neuplayer"
         minSdk = 28
         targetSdk = 35
-        versionCode = maxOf(113, 1 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
-        versionName = "1.2.0"
+        versionCode = maxOf(114, 1 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
+        versionName = "1.2.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     // Фиксированный ключ подписи, чтобы новые сборки ставились поверх старых
@@ -22,6 +23,14 @@ android {
             storeFile = file("debug.keystore")
         }
     }
+    buildTypes {
+        getByName("release") {
+            isDebuggable = false
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    testBuildType = "release"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -33,6 +42,8 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     val media3 = "1.7.1"
