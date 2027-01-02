@@ -1025,7 +1025,6 @@ class PlayerController(private val app: Context) {
                 onlineOnly = false
                 prefs.edit().putBoolean("online_only", false).apply()
             }
-            restoreReady = true
             val parsedSongs = if (parseNames && scanned.isNotEmpty()) {
                 withContext(Dispatchers.Default) {
                     try { FileNames.fixAll(scanned) } catch (_: Exception) { scanned }
@@ -1034,6 +1033,7 @@ class PlayerController(private val app: Context) {
             val list = withContext(Dispatchers.Default) { cachedSongs(parsedSongs) }
             val index = withContext(Dispatchers.Default) { LocalIndex(tools.preferredFirst(list)) }
             tracks = list
+            restoreReady = true
             ixFor = tracks
             ix = index
             refreshArtistTheme() // библиотека загрузилась позже, чем стал известен играющий трек
@@ -1431,10 +1431,13 @@ class PlayerController(private val app: Context) {
     // ── 30-секундные отрывки (отдельный проигрыватель, очередь основного плеера не трогаем) ──
 
     fun previewVariant(track: WebTrack) {
-        if (previewUrl == track.url) { stopPreview(true); return }
+        val local = if (track.isLocalOnly) localIndex().byId(track.localId) ?: return else null
+        val sourceKey = if (local == null) track.url else "file:" + local.id
+        if (sourceKey.isBlank()) return
+        if (previewUrl == sourceKey) { stopPreview(true); return }
         if (previewUrl != null) releasePreviewPlayer() else resumeAfterPreview = controller?.isPlaying == true
         controller?.pause()
-        previewUrl = track.url
+        previewUrl = sourceKey
         previewLoading = true
         try {
             val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
@@ -1457,7 +1460,7 @@ class PlayerController(private val app: Context) {
                     stopPreview(true)
                 }
             })
-            player.setMediaItem(track.toMediaItem().buildUpon()
+            player.setMediaItem((local?.toMediaItem() ?: track.toMediaItem()).buildUpon()
                 .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(30_000).build()).build())
             player.prepare()
             player.play()

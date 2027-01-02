@@ -12,7 +12,6 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.util.Size
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
@@ -150,9 +149,8 @@ class PlayerWidget : AppWidgetProvider() {
             coverJob?.cancel()
             coverJob = scope.launch {
                 val id = item.mediaId.toLongOrNull() ?: return@launch
-                var b: Bitmap? = try {
-                    app.contentResolver.loadThumbnail(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id), Size(320, 320), null)
-                } catch (_: Exception) { null }
+                val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id)
+                var b: Bitmap? = localCover(app,uri,320)
                 if (b == null && app.getSharedPreferences("neu", Context.MODE_PRIVATE).getBoolean("online_covers", true)) {
                     val md = item.mediaMetadata
                     val artist = md.artist?.toString().orEmpty()

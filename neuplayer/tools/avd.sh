@@ -56,6 +56,7 @@ run_case() {
 run_case NoPermissionTest
 adb shell pm clear-permission-flags "$pkg" "$perm" user-set user-fixed
 adb shell pm grant "$pkg" "$perm"
+if [[ "$sdk" -eq 28 ]]; then adb shell pm grant "$pkg" android.permission.WRITE_EXTERNAL_STORAGE; fi
 run_case PlayerDeviceTest
 run_case RestartDeviceTest
 adb logcat -d -b crash -v brief > "$RUNNER_TEMP/crashes"

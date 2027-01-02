@@ -6,6 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.neuplayer"
+    val legacyEmulator = providers.gradleProperty("legacyEmulator").orNull == "true"
     compileSdk = 35
 
     defaultConfig {
@@ -15,7 +16,7 @@ android {
         versionCode = maxOf(114, 1 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0))
         versionName = "1.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += listOf(if (legacyEmulator) "x86_64" else "arm64-v8a") }
     }
     // Фиксированный ключ подписи, чтобы новые сборки ставились поверх старых
     signingConfigs {

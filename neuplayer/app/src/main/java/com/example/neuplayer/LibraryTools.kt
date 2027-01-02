@@ -163,7 +163,7 @@ internal class FileMatcher(tracks: List<Track>) {
 private const val FORMAT = "neuplayer-1"
 private const val MAX_BYTES = 32 * 1024 * 1024
 
-private fun backup(c: PlayerController,positions: Map<Long,LongState>): String {
+internal fun backup(c: PlayerController,positions: Map<Long,LongState>): String {
     val brain = c.brain
     val rows = JSONArray()
     val stats = c.stats
@@ -235,7 +235,7 @@ internal fun readBackup(tracks: List<Track>, o: JSONObject, selected: Map<Long,L
         o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,conflicts,ids,o)
 }
 
-private fun m3u(c: PlayerController, pl: Playlist): String {
+internal fun m3u(c: PlayerController, pl: Playlist): String {
     val byId = c.tracks.associateBy { it.id }
     fun line(s: String) = s.replace('\n',' ').replace('\r',' ')
     return buildString {

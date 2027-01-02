@@ -1,5 +1,6 @@
 package com.example.neuplayer
 
+import androidx.compose.ui.graphics.toArgb
 import android.content.ContentValues
 import android.content.Intent
 import android.os.SystemClock
@@ -92,6 +93,17 @@ class PlayerDeviceTest: DeviceCheck() {
             val level = if (n % (rate/2) < 1000) 5000 else 1100
             h.putShort((level * sin(2*Math.PI*(220+index*110)*n/rate)).toInt().toShort())
         }
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            @Suppress("DEPRECATION")
+            val music = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
+            val f = java.io.File(music,"NeuCheck/NeuCheck$index.wav")
+            f.parentFile?.mkdirs()
+            f.writeBytes(h.array())
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.media.MediaScannerConnection.scanFile(ctx,arrayOf(f.path),arrayOf("audio/wav")) { _,_ -> done.countDown() }
+            check(done.await(12,java.util.concurrent.TimeUnit.SECONDS))
+            return
+        }
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME,"NeuCheck$index.wav")
             put(MediaStore.Audio.Media.RELATIVE_PATH,"Music/NeuCheck/")
@@ -127,7 +139,21 @@ class PlayerDeviceTest: DeviceCheck() {
         eventually("seek without a false listen") { c.positionMs >= 34000 && c.stats[ids.first()] == null }
         ui { c.pause() }
         eventually("pause") { !c.isPlaying }
-        ui { c.next() }
+        val sample = WebTrack("",ts[1].title,ts[1].artist,"",ts[1].durationMs,localId=ids[1])
+        val savedPosition = c.positionMs
+        ui { c.previewVariant(sample) }
+        eventually("local preview on separate decoder") { !c.previewLoading && c.previewUrl != null }
+        ui { c.stopVariantPreview() }
+        eventually("preview leaves paused queue and seek position intact") {
+            !c.isPlaying && c.currentId == ids[0] && c.queue == ids && kotlin.math.abs(c.positionMs-savedPosition) < 500
+        }
+        ui { c.resume() }
+        eventually("resume after pause") { c.isPlaying }
+        ui { c.previewVariant(sample) }
+        eventually("preview pauses active player") { !c.previewLoading && c.previewUrl != null && !c.isPlaying }
+        ui { c.stopVariantPreview() }
+        eventually("active playback resumed in original queue") { c.isPlaying && c.currentId == ids[0] && c.queue == ids }
+        ui { c.pause(); c.next() }
         eventually("next while paused") { c.currentId == ids[1] }
         ui { c.prev() }
         eventually("previous") { c.currentId == ids[0] }
@@ -139,6 +165,33 @@ class PlayerDeviceTest: DeviceCheck() {
             c.tools.put("moments|" + ts[0].pathKey,JSONObject().put("3000","Cue").toString())
             c.tools.target = ts.first()
         }
+        val copy = JSONObject(backup(c,LongPlay.snapshot()))
+        val restored = readBackup(c.tracks,copy,decodeWeb=c.webLists::decodeLists)
+        assertTrue(ts.all { restored.ids[it.id] == it.id })
+        assertTrue(ids[0] in restored.favorites)
+        assertEquals(ids.take(2),restored.playlists.single { it.name == "NeuCheckList" }.trackIds)
+        assertTrue(restored.tools.has("moments|" + ts[0].pathKey))
+        val exported = m3u(c,c.playlists.single { it.name == "NeuCheckList" })
+        assertTrue(exported.startsWith("#EXTM3U"))
+        assertTrue(exported.contains("NeuCheck1.wav",true))
+        log("PASS Android JSON backup and M3U8 export")
+        val w = WebTrack("https://example.invalid/track",ts[0].title,ts[0].artist,"",ts[0].durationMs,localId=ts[0].id)
+        ui {
+            assertEquals(ts[0],c.localFor(w))
+            c.preferStream(w,true)
+            assertNull(c.localFor(w))
+            c.preferStream(w,false)
+            assertEquals(ts[0],c.localFor(w))
+        }
+        log("PASS offline source override")
+        localCover(ctx,ts.first().uri,320)
+        val theme = ThemeStore.toJson(Look.colors,ThemeStore.currentLook())
+        ui {
+            val imported = ThemeStore.importText(ctx,theme)
+            assertEquals(Look.colors.accent.toArgb(),imported.accent.toArgb())
+            ThemeStore.delete(ctx,imported.key)
+        }
+        log("PASS cover fallback and theme round trip")
         val pages = listOf("rules" to "Живые подборки","wave" to "Моя волна","tape" to "Кассета",
             "history" to "Дневник","favorites" to "Избранное","moments" to "Моменты","dupes" to "Возможные дубли",
             "edit" to "NeuCheck","quick" to "Действия на главной","themes" to "Мои темы","sound" to "Звук и метки",

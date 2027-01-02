@@ -151,6 +151,7 @@ internal fun LibraryTools.preferredFirst(input: List<Track>): List<Track> {
 @Composable
 internal fun DuplicatesSheet(c: PlayerController) {
     val x = c.tools
+    DisposableEffect(c) { onDispose { c.stopVariantPreview() } }
     val groups by produceState<List<List<Track>>?>(null,c.tracks) {
         value = withContext(Dispatchers.Default) { duplicateGroups(c.tracks) }
     }
@@ -169,10 +170,14 @@ internal fun DuplicatesSheet(c: PlayerController) {
                     for (entry in group) x.put("prefer|" + entry.pathKey,if (!picked && t == entry) "1" else "")
                     c.resetLocalMatches()
                 }
-                SheetItem(Icons.Rounded.PlayArrow,"Послушать " + t.ext.uppercase()) { c.playList(listOf(t),false) }
+                val active = c.previewUrl == "file:" + t.id
+                SheetItem(if (active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (active) "Остановить" else "Послушать " + t.ext.uppercase(),"Фрагмент до 30 секунд") {
+                    c.previewVariant(WebTrack("",t.title,t.artist,"",t.durationMs,localId=t.id))
+                }
             }
-            if (index > 0) SheetItem(Icons.Rounded.SkipPrevious,"Предыдущая группа") { index-- }
-            if (index < list.lastIndex) SheetItem(Icons.Rounded.SkipNext,"Следующая группа") { index++ }
+            if (index > 0) SheetItem(Icons.Rounded.SkipPrevious,"Предыдущая группа") { c.stopVariantPreview(); index-- }
+            if (index < list.lastIndex) SheetItem(Icons.Rounded.SkipNext,"Следующая группа") { c.stopVariantPreview(); index++ }
         }
     }
 }

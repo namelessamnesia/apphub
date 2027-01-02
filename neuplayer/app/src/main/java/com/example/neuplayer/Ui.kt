@@ -10,7 +10,6 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Paint as AndroidPaint
 import android.util.LruCache
-import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.lerp
@@ -165,7 +164,7 @@ internal suspend fun loadArt(ctx: android.content.Context, t: Track): Bitmap? {
     artCache.get(t.id)?.let { return it }
     val local = withContext(Dispatchers.IO) {
         customArt(ctx,t).takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.path) } ?:
-        try { ctx.contentResolver.loadThumbnail(t.uri, Size(600, 600), null) } catch (e: Exception) { null }
+        localCover(ctx,t.uri,600)
     }
     return (local ?: if (Online.coversEnabled) Online.cover(ctx, t) else null)?.also { artCache.put(t.id, it) }
 }

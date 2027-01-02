@@ -15,12 +15,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var ctrl: PlayerController
+    private var granted by mutableStateOf(false)
+    private var requestedAudio = false
+
+    override fun onResume() {
+        super.onResume()
+        val allowed = audioGranted()
+        if (allowed != granted) {
+            granted = allowed
+            if (allowed) ctrl.rescan() else ctrl.withoutLibrary()
+        }
+    }
 
     private fun audioPermission(): String =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -46,19 +56,34 @@ class MainActivity : ComponentActivity() {
         ctrl.connect()
         handleShare(intent)
 
+        granted = audioGranted()
         setContent {
-            var granted by remember { mutableStateOf(audioGranted()) }
             val launcher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) {
-                granted = audioGranted()
-                if (granted) ctrl.rescan() else ctrl.withoutLibrary()
+                requestedAudio = true
+                if (audioGranted()) {
+                    if (!granted) ctrl.rescan()
+                    granted = true
+                } else {
+                    granted = false
+                    ctrl.withoutLibrary()
+                }
             }
             LaunchedEffect(Unit) {
                 if (granted) ctrl.rescan() else if (ctrl.onlineOnly) ctrl.withoutLibrary() else launcher.launch(permsToAsk())
             }
             NeuTheme {
-                ScreenFxHost { App(ctrl, granted) { launcher.launch(permsToAsk()) } }
+                ScreenFxHost {
+                    App(ctrl, granted) {
+                        if (requestedAudio && !shouldShowRequestPermissionRationale(audioPermission())) {
+                            val settings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package",packageName,null))
+                            if (settings.resolveActivity(packageManager) != null) startActivity(settings)
+                            else launcher.launch(permsToAsk())
+                        } else launcher.launch(permsToAsk())
+                    }
+                }
             }
         }
     }
