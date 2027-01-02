@@ -81,6 +81,7 @@ internal fun LibraryToolsHost(c: PlayerController) {
     when (x.page) {
         "backup" -> BackupSheet(c)
         "rules" -> RulesSheet(c)
+        "sound" -> AudioSheet(c)
         "wave" -> WaveSheet(c)
         "tape" -> TapeSheet(c)
         "history" -> ListeningSheet(c)

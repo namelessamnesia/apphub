@@ -23,7 +23,7 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             val p = session?.player ?: return
             controller.serviceTick(p)
-            pulse.postDelayed(this, if (p.isPlaying) 250L else 1000L)
+            pulse.postDelayed(this, if (!p.isPlaying) 1000L else if (controller.sound.fading || controller.sound.b >= 0) 50L else 250L)
         }
     }
 

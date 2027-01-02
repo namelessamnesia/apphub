@@ -136,6 +136,11 @@ class LibraryNav {
     var detail by mutableStateOf<Detail?>(null)
     var searchOpen by mutableStateOf(false)
     var query by mutableStateOf("")
+    private val positions = LinkedHashMap<String,androidx.compose.foundation.lazy.LazyListState>()
+    fun position(key: String) = positions.getOrPut(key) {
+        if (positions.size >= 45) positions.remove(positions.keys.first())
+        androidx.compose.foundation.lazy.LazyListState()
+    }
 }
 
 data class AlbumItem(val name: String, val artist: String, val tracks: List<Track>)
@@ -420,6 +425,8 @@ fun TrackRow(
             }
             if (menu) {
                 NeuSheet(onDismiss = { menu = false }, title = t.title) {
+                    val inLists = c.playlists.filter { t.id in it.trackIds }.joinToString(" · ") { it.name }
+                    if (inLists.isNotEmpty()) SheetItem(Icons.Rounded.LibraryMusic,"В каких плейлистах",inLists) { c.tools.notice(inLists) }
                     SheetItem(Icons.Rounded.Edit, "Уточнить данные и обложку") { menu = false; c.tools.target = t; c.tools.page = "edit" }
                     SheetItem(Icons.Rounded.SkipNext, "Играть следующим") { menu = false; c.playNext(t) }
                     SheetItem(Icons.Rounded.PlaylistAdd, "В плейлист…") { menu = false; onAdd() }
@@ -456,7 +463,8 @@ fun TrackList(
     letters: ((Int) -> String)? = null,
     /** Строки над треками (в поиске: исполнители и альбомы) и сколько их — чтобы «к играющему» попадал точно. */
     header: (LazyListScope.() -> Unit)? = null,
-    headerCount: Int = 0
+    headerCount: Int = 0,
+    scroll: androidx.compose.foundation.lazy.LazyListState? = null
 ) {
     if (list.isEmpty() && headerCount == 0) {
         Box(Modifier.fillMaxSize().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {
@@ -464,7 +472,7 @@ fun TrackList(
         }
         return
     }
-    val state = rememberLazyListState()
+    val state = scroll ?: rememberLazyListState()
     val scope = rememberCoroutineScope()
     val selecting = selection?.active == true
     Box(Modifier.fillMaxSize()) {
@@ -790,6 +798,7 @@ fun LibraryPage(
                     if (searchOpen) {
                         TrackList(
                             list = results,
+                            scroll = nav.position("q:$q"),
                             c = c,
                             empty = if (q.isEmpty()) "Начни вводить название" else if (foundFor != q) "" else "Ничего не найдено",
                             onPlay = { c.play(it, results) },
@@ -805,6 +814,7 @@ fun LibraryPage(
                             Box(Modifier.weight(1f)) {
                                 TrackList(
                                     list = sortedTracks,
+                                    scroll = nav.position("tracks"),
                                     c = c,
                                     empty = "Музыка не найдена",
                                     onPlay = {
@@ -964,6 +974,7 @@ fun LibraryPage(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     TrackList(
                         list = detailTracks,
+                        scroll = nav.position(d.encode()),
                         c = c,
                         empty = if (d is PlaylistDetail) "Плейлист пуст. Добавляй треки через ⋮ → «В плейлист…»" else "Пусто",
                         onPlay = { c.play(it, detailTracks, d) },

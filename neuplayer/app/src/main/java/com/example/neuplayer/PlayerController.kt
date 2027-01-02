@@ -70,6 +70,7 @@ class PlayerController(private val app: Context) {
 
     private val prefs = app.getSharedPreferences("neu", Context.MODE_PRIVATE)
     internal val tools = LibraryTools(app)
+    internal val sound = SoundTools(this)
     internal val libraryContext get() = app
 
     init {
@@ -697,6 +698,7 @@ class PlayerController(private val app: Context) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             account(player)
+            if (!player.isPlaying && sound.fading) sound.cancelOverlap()
             sync(player)
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) refreshQueue(player)
             if (events.containsAny(
@@ -731,6 +733,10 @@ class PlayerController(private val app: Context) {
             }
         }
 
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION && sound.fading) sound.cancelOverlap()
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val player = controller ?: return
             account(player, stop = true)
@@ -740,6 +746,7 @@ class PlayerController(private val app: Context) {
             }
             clock.reset()
             playingItem = mediaItem
+            sound.transition(player,reason)
             playingDuration = 0L
             if (sleepAfterTrack) {
                 sleepAfterTrack = false
@@ -843,6 +850,7 @@ class PlayerController(private val app: Context) {
         restored = false
         savedQueue = null
         p.addListener(listener)
+        sound.attach(p)
         playingItem = p.currentMediaItem
         sync(p)
         refreshQueue(p)
@@ -856,6 +864,7 @@ class PlayerController(private val app: Context) {
         playingItem = null
         saveState()
         cancelSleep()
+        sound.release()
         p.removeListener(listener)
         controller = null
         isPlaying = false
@@ -1039,6 +1048,7 @@ class PlayerController(private val app: Context) {
     fun serviceTick(p: Player) {
         if (p !== controller) return
         account(p)
+        sound.tick(p)
         if (p.playbackState == Player.STATE_ENDED && sleepAfterTrack) {
             sleepAfterTrack = false
             p.pause()
@@ -1173,11 +1183,11 @@ class PlayerController(private val app: Context) {
             val c = controller
             if (c != null) {
                 for (i in 1..15) {
-                    c.volume = 1f - i / 15f
+                    sound.sleep(1f - i / 15f)
                     delay(200)
                 }
                 c.pause()
-                c.volume = 1f
+                sound.sleep(1f)
             }
         }
     }
@@ -1245,7 +1255,7 @@ class PlayerController(private val app: Context) {
         sleepJob = null
         sleepEndsAt = 0L
         sleepAfterTrack = false
-        controller?.volume = 1f
+        sound.sleep(1f)
     }
 
     // ── воспроизведение ──

@@ -9,7 +9,9 @@ import kotlin.math.abs
 
 /** Темп (80–160 BPM) и смещение первой доли по первым 60 секундам трека; null, если не вышло. */
 object BeatDetect {
-    fun detect(ctx: Context, t: Track): Pair<Double, Double>? {
+    fun detect(ctx: Context, t: Track): Pair<Double, Double>? = analyze(ctx,t,null)
+
+    internal fun analyze(ctx: Context, t: Track, tone: Tonality?): Pair<Double, Double>? {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -54,7 +56,9 @@ object BeatDetect {
                     val s = buf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                     val hop = rate / 100 * ch
                     while (s.hasRemaining()) {
-                        sum += abs(s.get().toInt()).toFloat()
+                        val pcm = s.get().toInt()
+                        tone?.push(pcm,rate,ch)
+                        sum += abs(pcm).toFloat()
                         if (++n >= hop) {
                             env.add(sum / n)
                             sum = 0f

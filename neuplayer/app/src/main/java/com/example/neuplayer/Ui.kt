@@ -901,6 +901,7 @@ fun PlayerPage(
                 if (radio == null) SheetItem(Icons.Rounded.MusicNote, "Текст песни") { menu = false; onLyrics() }
                 if (radio == null) SheetItem(Icons.Rounded.OndemandVideo, "Смотреть клип", sub = "найти на YouTube и открыть здесь") { menu = false; onClip() }
                 SheetItem(Icons.Rounded.QueueMusic, "Очередь") { menu = false; onQueue() }
+                SheetItem(Icons.Rounded.GraphicEq, "Звук, BPM и метки A–B") { menu = false; c.tools.page = "sound" }
                 SheetItem(Icons.Rounded.Equalizer, "Эквалайзер") { menu = false; onEq() }
                 SheetItem(
                     Icons.Rounded.Timer, "Таймер сна",
