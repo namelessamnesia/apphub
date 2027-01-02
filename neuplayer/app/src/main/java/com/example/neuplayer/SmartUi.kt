@@ -517,13 +517,13 @@ fun SmartScreen(c: PlayerController, onClose: () -> Unit) {
             WheelBtn(Icons.Rounded.PlaylistAdd, Neu.textDim) { if (resultTracks.isNotEmpty()) saving = true }
             WheelBtn(Icons.Rounded.Shuffle, Neu.textDim) {
                 if (resultTracks.isNotEmpty()) {
-                    c.playList(resultTracks, true)
+                    c.playList(resultTracks, true,fixed=true)
                     onClose()
                 }
             }
             WheelBtn(Icons.Rounded.PlayArrow, Neu.text) {
                 if (resultTracks.isNotEmpty()) {
-                    c.playList(resultTracks, false)
+                    c.playList(resultTracks, false,fixed=true)
                     onClose()
                 }
             }

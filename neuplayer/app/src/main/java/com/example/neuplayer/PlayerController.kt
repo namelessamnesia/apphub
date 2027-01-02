@@ -84,6 +84,7 @@ class PlayerController(private val app: Context) {
         private set
 
     private fun updateSource(d: Detail?) {
+        generationReset()
         source = d
         prefs.edit().putString("q_src", d?.encode()).apply()
     }
@@ -190,30 +191,70 @@ class PlayerController(private val app: Context) {
 
     private fun remember(d: BrainData) { brain = d; Brain.save(app, d) }
 
-    private fun brainCtx() = Brain.Ctx(Smart.build(tracks, artistMeta, albumMeta), stats, favorites, brain, System.currentTimeMillis())
-
-    fun startWave() {
-        val list = Brain.pick(brainCtx(), emptyList(), emptySet(), 30, true).map { it.t }
-        if (list.isEmpty()) {
-            Toast.makeText(app, "Пока не из чего собрать волну", Toast.LENGTH_SHORT).show()
-            return
-        }
-        controller?.shuffleModeEnabled = false
-        playList(list, false)
+    @Volatile private var infoCache: InfoCache? = null
+    private fun brainCtx(): Brain.Ctx {
+        val input = tracks
+        val artists = artistMeta
+        val albums = albumMeta
+        val infos = infoCache?.takeIf { it.tracks === input && it.artists === artists && it.albums === albums }?.infos
+            ?: Smart.build(input,artists,albums).also { infoCache = InfoCache(input,artists,albums,it) }
+        return Brain.Ctx(infos,stats,favorites,brain,System.currentTimeMillis())
     }
 
-    fun radioFrom(t: Track) {
-        val c = controller ?: return
-        val ctx = brainCtx()
-        val seed = ctx.infos.firstOrNull { it.t.id == t.id } ?: return
-        val more = Brain.pick(ctx, listOf(seed), setOf(t.id), 29, false).map { it.t }
-        c.shuffleModeEnabled = false
-        if (currentId == t.id) { // играющий трек не перезапускаем, меняем только остальную очередь
-            val i = c.currentMediaItemIndex
-            c.removeMediaItems(i + 1, c.mediaItemCount)
-            c.removeMediaItems(0, i)
-            c.addMediaItems(more.map { it.toMediaItem() })
-        } else playList(listOf(t) + more, false)
+    private var waveJob: Job? = null
+    private var refillJob: Job? = null
+    private var waveRule: SmartFilter? = runCatching { JSONObject(prefs.getString("wave_rule","")!!).rule() }.getOrNull()
+    private var explanations = emptyMap<Long,String>()
+    private var fixedQueue = prefs.getBoolean("fixed_queue",false)
+    internal fun reason(id: Long) = explanations[id]
+    private fun generationReset() {
+        waveJob?.cancel()
+        refillJob?.cancel()
+        explanations = emptyMap()
+        waveRule = null
+        fixedQueue = false
+        prefs.edit().remove("wave_rule").remove("fixed_queue").apply()
+    }
+
+    private fun pick(seeds: List<Long>, exclude: Set<Long>, n: Int, mood: Boolean, rule: SmartFilter?,
+                     favs: Set<Long>): Pair<List<Track>,Map<Long,String>> {
+        val all = brainCtx()
+        val tuning = tools.tuning(tracks)
+        val infos = rule?.select(all.infos,playlists,favs,all.stats,all.now,System.nanoTime(),tuning.bpm) ?: all.infos
+        val ctx = Brain.Ctx(infos,all.stats,favs,all.brain,all.now)
+        val input = seeds.mapNotNull { id -> all.infos.firstOrNull { it.t.id == id } }
+        val why = mutableMapOf<Long,String>()
+        val batch = Brain.pick(ctx,input,exclude,n,mood,tuning,why)
+        return batch.map { it.t } to why
+    }
+
+    private fun waveFavorites() = favorites + webLists.lists.firstOrNull { it.id == WebPlaylistStore.FAV_ID }
+        ?.tracks.orEmpty().mapNotNull { localFor(it)?.id }
+
+    fun startWave() = generate(null,null)
+    internal fun waveFrom(f: SmartFilter) = generate(null,f)
+    fun radioFrom(t: Track) = generate(t,null)
+
+    private fun generate(seed: Track?,rule: SmartFilter?) {
+        val p = controller ?: return
+        waveJob?.cancel()
+        val favs = waveFavorites()
+        waveJob = scope.launch {
+            val ids = listOfNotNull(seed?.id)
+            val (batch,why) = withContext(Dispatchers.Default) { pick(ids,ids.toSet(),if (seed == null) 30 else 29,seed == null,rule,favs) }
+            if (p !== controller) return@launch
+            if (batch.isEmpty()) { tools.notice("Нет кандидатов для волны. Попробуй убрать один фильтр."); return@launch }
+            waveJob = null
+            if (seed != null && currentId == seed.id) {
+                generationReset()
+                p.shuffleModeEnabled = false
+                val i = p.currentMediaItemIndex
+                p.removeMediaItems(i+1,p.mediaItemCount)
+                p.removeMediaItems(0,i)
+                p.addMediaItems(batch.map { it.toMediaItem() })
+            } else playList(listOfNotNull(seed)+batch,false,rule=rule)
+            explanations = why
+        }
     }
 
     fun toggleBlocked(t: Track) {
@@ -243,14 +284,23 @@ class PlayerController(private val app: Context) {
     /** Очередь на последнем треке — добавляем похожие. Книги и радио не трогаем. */
     private fun extendQueue() {
         val c = controller ?: return
-        if (!autoMore || radio != null || c.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (!autoMore || radio != null || fixedQueue || c.repeatMode != Player.REPEAT_MODE_OFF || refillJob?.isActive == true) return
         if (c.mediaItemCount == 0 || c.hasNextMediaItem()) return
         val cur = currentId ?: return
-        val ctx = brainCtx()
-        val byId = ctx.infos.associateBy { it.t.id }
-        if (cur !in byId) return
-        val seeds = (listOf(cur) + queue.asReversed()).distinct().take(3).mapNotNull { byId[it] }
-        c.addMediaItems(Brain.pick(ctx, seeds, queue.toSet(), 10, false).map { it.t.toMediaItem() })
+        if (current?.isLong != false) return
+        val snapshot = queue
+        val rule = waveRule
+        val favs = waveFavorites()
+        refillJob = scope.launch {
+            val seeds = (listOf(cur)+snapshot.asReversed()).distinct().take(3)
+            val (more,why) = withContext(Dispatchers.Default) { pick(seeds,snapshot.toSet(),10,false,rule,favs) }
+            if (controller !== c || c.hasNextMediaItem() || queue != snapshot || currentId != cur ||
+                !autoMore || c.repeatMode != Player.REPEAT_MODE_OFF) return@launch
+            if (more.isNotEmpty()) {
+                explanations = explanations + why
+                c.addMediaItems(more.map { it.toMediaItem() })
+            } else if (rule != null) tools.notice("В этой подборке закончились подходящие треки")
+        }
     }
 
     /** mediaId трека, для которого уже проверяли тему артиста (см. [ArtistThemes]). */
@@ -810,6 +860,8 @@ class PlayerController(private val app: Context) {
         controller = null
         isPlaying = false
         preloadJob?.cancel()
+        waveJob?.cancel()
+        refillJob?.cancel()
     }
 
     fun connect() {
@@ -979,6 +1031,7 @@ class PlayerController(private val app: Context) {
         val local = id.toLongOrNull()
         if (local != null) {
             bumpPlay(local)
+            tools.logPlay(local)
             remember(Brain.played(brain, local, Brain.bucketNow()))
         } else if (id.startsWith("web:")) webLists.recordPlayed(WebTrack.fromItem(item))
     }
@@ -1224,11 +1277,14 @@ class PlayerController(private val app: Context) {
         c.play()
     }
 
-    fun playList(list: List<Track>, shuffleOn: Boolean, src: Detail? = null) {
+    fun playList(list: List<Track>, shuffleOn: Boolean, src: Detail? = null, fixed: Boolean = false, rule: SmartFilter? = null) {
         val c = controller ?: return
         if (list.isEmpty()) return
         stopPreview(false)
         updateSource(src)
+        fixedQueue = fixed
+        waveRule = rule
+        prefs.edit().putString("wave_rule",rule?.json("")?.toString()).putBoolean("fixed_queue",fixed).apply()
         c.shuffleModeEnabled = shuffleOn
         val start = if (shuffleOn) list.indices.random() else 0
         c.setMediaItems(list.map { it.toMediaItem() }, start, startAt(list[start]))
@@ -1695,7 +1751,7 @@ class PlayerController(private val app: Context) {
         ))
         LongPlay.merge(b.positions)
         webLists.mergeImported(b.web)
-        tools.restore(b.tools, listMap, b.paths)
+        tools.restore(b.tools, listMap, b.paths,b.ids)
         if (!onlineOnly) rescan()
     }
 

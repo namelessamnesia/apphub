@@ -1,4 +1,5 @@
 package com.example.neuplayer
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.mutableIntStateOf
 
 import androidx.compose.ui.draw.drawWithContent
@@ -907,6 +908,8 @@ fun PlayerPage(
                 ) { menu = false; onSleep() }
                 if (t != null) {
                     SheetItem(Icons.Rounded.Edit, "Уточнить данные и обложку") { menu = false; c.tools.target = t; c.tools.page = "edit" }
+                    c.reason(t.id)?.let { SheetItem(Icons.Rounded.Waves,"Почему этот трек?",it) { menu = false; c.tools.page = "wave" } }
+                    SheetItem(Icons.Rounded.SkipNext,"Пропустить сегодня") { menu = false; c.skipToday(t) }
                     SheetItem(Icons.Rounded.Radio, "Радио по треку") { menu = false; c.radioFrom(t) }
                     SheetItem(Icons.Rounded.Block, if (t.id in c.brain.blockedTracks) "Снова предлагать" else "Не предлагать") { menu = false; c.toggleBlocked(t) }
                     val blockName = artistOf(t)
@@ -997,8 +1000,10 @@ fun SquareBtn(icon: ImageVector, tint: Color, onClick: () -> Unit) {
 
 @Composable
 fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
-    c.requestLibrary = requestPerm
-    androidx.compose.runtime.DisposableEffect(c) { onDispose { c.requestLibrary = null } }
+    androidx.compose.runtime.DisposableEffect(c,requestPerm) {
+        c.requestLibrary = requestPerm
+        onDispose { c.requestLibrary = null }
+    }
     var pickFor by remember { mutableStateOf<Track?>(null) }
     var overlay by remember { mutableStateOf(0) } // 0 — нет, 1 — очередь, 2 — эквалайзер, 3 — подборка, 4 — радио, 5 — «Что ещё послушать», 6 — «Моя музыка», 7 — «Онлайн», 8 — «Клип», 9 — «Онлайн-плейлисты»
     val webNav = remember { WebNav() }

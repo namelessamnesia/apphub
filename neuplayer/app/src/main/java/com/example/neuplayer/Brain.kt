@@ -248,11 +248,12 @@ object Brain {
      * Подбирает count треков. seeds — на что опираться (последние 1–3 трека, самый свежий первым),
      * exclude — что уже в очереди, mood=true — «Моя волна» (больше вкуса и времени суток, меньше похожести).
      */
-    fun pick(ctx: Ctx, seeds: List<TrackInfo>, exclude: Set<Long>, count: Int, mood: Boolean): List<TrackInfo> {
+    fun pick(ctx: Ctx, seeds: List<TrackInfo>, exclude: Set<Long>, count: Int, mood: Boolean,
+        tuning: WaveTuning = WaveTuning(), reasons: MutableMap<Long,String>? = null): List<TrackInfo> {
         if (ctx.infos.isEmpty() || count <= 0) return emptyList()
         val taste = taste(ctx)
         val bucket = bucketNow()
-        val rnd = Random()
+        val rnd = tuning.seed?.let { Random(it) } ?: Random()
         val recentN = min(120, ctx.infos.size / 4)
         val recent = ctx.brain.history.take(recentN).toHashSet()
         val used = seeds.take(3)
@@ -266,7 +267,7 @@ object Brain {
         val scored = ArrayList<Pair<TrackInfo, Float>>()
         for (i in ctx.infos) {
             val id = i.t.id
-            if (id in exclude || id in recent) continue
+            if (id in exclude || id in recent || id in tuning.skip) continue
             if (id in ctx.brain.blockedTracks) continue
             if (ctx.brain.blockedArtists.isNotEmpty() && artistKey(i) in ctx.brain.blockedArtists) continue
             if (i.t.durationMs < 45_000L || i.t.durationMs > 15 * 60_000L) continue
@@ -279,7 +280,14 @@ object Brain {
             val freshPen = if (st != null && ctx.now - st.last < 3 * DAY) 1.0f else 0f
             val skipPen = min(ctx.brain.skips[id] ?: 0, 4) * 0.7f
             val favBonus = if (id in ctx.favs) 0.5f else 0f
-            val score = sim * simW +
+            val bpm = tuning.bpm[id] ?: 0
+            val energetic = when {
+                bpm == 0 || tuning.energy == 0 -> 0f
+                tuning.energy > 0 -> ((bpm - 110) / 25f).coerceIn(-1f, 1f)
+                else -> ((115 - bpm) / 25f).coerceIn(-1f, 1f)
+            }
+            val discovery = if (st == null) tuning.discovery * 2.5f else -tuning.discovery * 1.5f
+            val score = discovery + energetic + sim * simW +
                 taste.score(i) * tasteW +
                 timeAffinity(ctx.brain.buckets[id], bucket) * timeW +
                 favBonus - skipPen - freshPen + rnd.nextFloat() * 0.8f
@@ -288,7 +296,7 @@ object Brain {
         scored.sortByDescending { it.second }
 
         // не больше N треков одного исполнителя подряд в одной порции
-        val maxPer = if (used.size == 1 && !mood) 4 else 2
+        val maxPer = if (tuning.diverse) 1 else if (used.size == 1 && !mood) 4 else 2
         val perArtist = HashMap<String, Int>()
         val out = ArrayList<TrackInfo>(count)
         for ((i, _) in scored) {
@@ -297,6 +305,17 @@ object Brain {
             val n = perArtist[ak] ?: 0
             if (n >= maxPer) continue
             perArtist[ak] = n + 1
+            if (reasons != null) {
+                val id = i.t.id
+                val why = mutableListOf<String>()
+                if (id in ctx.favs) why.add("в избранном")
+                if (id !in ctx.stats) why.add("ещё не звучал")
+                if (used.any { similarity(it,i) > 2 }) why.add("похож на недавние треки")
+                if (timeAffinity(ctx.brain.buckets[id],bucket) > 0.3f) why.add("часто звучит в это время")
+                if (taste.score(i) > 0.5f) why.add("близок к твоим предпочтениям")
+                if (tuning.energy != 0) tuning.bpm[id]?.let { why.add("$it BPM") }
+                reasons[id] = why.joinToString(" · ").ifBlank { "разнообразие подборки" }
+            }
             out.add(i)
         }
         return out

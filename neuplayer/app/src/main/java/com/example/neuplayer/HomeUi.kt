@@ -1,4 +1,5 @@
 package com.example.neuplayer
+import androidx.compose.material.icons.rounded.*
 
 // Этап 5, вторая часть: главная вкладка с полками и экран «Моя музыка».
 // Данные считает `Brain` (полки и сводка), здесь только показ. Считается не на главном потоке (`PlayerController.homeData`).
@@ -106,6 +107,13 @@ fun HomeTab(c: PlayerController, onOpenPlayer: () -> Unit, onOpenMyMusic: () -> 
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeuChip(Icons.Rounded.LibraryMusic, "Подборки", Modifier.weight(1f)) { c.tools.page = "rules" }
                 NeuChip(Icons.Rounded.LibraryMusic, "Коллекция", Modifier.weight(1f)) { c.tools.page = "collection" }
+            }
+        }
+        item(key = "listen") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeuChip(Icons.Rounded.PlayArrow, "Кассета", Modifier.weight(1f)) { c.tools.page = "tape" }
+                NeuChip(Icons.Rounded.History, "Дневник", Modifier.weight(1f)) { c.tools.page = "history" }
+                NeuChip(Icons.Rounded.Tune, "Волна", Modifier.weight(1f)) { c.tools.page = "wave" }
             }
         }
         item(key = "long_continue") { ContinueShelf(c) }

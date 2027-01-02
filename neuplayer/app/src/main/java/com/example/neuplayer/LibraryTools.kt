@@ -38,11 +38,22 @@ internal class LibraryTools(private val ctx: Context) {
     fun array(key: String) = runCatching { JSONArray(str(key)) }.getOrDefault(JSONArray())
     fun obj(key: String) = runCatching { JSONObject(str(key)) }.getOrDefault(JSONObject())
     fun notice(message: String) = Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
-    fun export() = JSONObject(prefs.all.filterKeys { !it.startsWith("cache|") })
-    fun restore(data: JSONObject, lists: Map<Long,Long>, paths: Map<String,String>) {
+    fun keys(prefix: String): List<String> {
+        revision
+        return prefs.all.keys.filter { it.startsWith(prefix) }
+    }
+    fun export() = JSONObject(prefs.all.filterKeys { !it.startsWith("cache|") && !it.startsWith("today|") })
+    fun restore(data: JSONObject, lists: Map<Long,Long>, paths: Map<String,String>, ids: Map<Long,Long>) {
         for (k in data.keys()) {
             val value = data.opt(k) as? String ?: continue
             val type = k.substringBefore('|')
+            if (type == "log" || type == "tape") {
+                val mapped = value.split('/').joinToString("/") { section ->
+                    section.trackIds().mapNotNull { ids[it] }.joinToString(",")
+                }
+                if (str(k).isBlank()) put(k,mapped)
+                continue
+            }
             val key = when (type) {
                 "edit", "moments", "prefer", "tempo" -> type + "|" + (paths[k.substringAfter('|')] ?: continue)
                 "rules", "themes", "wave", "sound", "network" -> k
@@ -70,6 +81,9 @@ internal fun LibraryToolsHost(c: PlayerController) {
     when (x.page) {
         "backup" -> BackupSheet(c)
         "rules" -> RulesSheet(c)
+        "wave" -> WaveSheet(c)
+        "tape" -> TapeSheet(c)
+        "history" -> ListeningSheet(c)
         "collection" -> CollectionSheet(c)
         "edit" -> x.target?.let { EditSong(c,it) }
         "dupes" -> DuplicatesSheet(c)
@@ -81,7 +95,7 @@ internal data class RestoredLibrary(
     val playlists: List<Playlist>, val favorites: Set<Long>, val stats: Map<Long,PlayStat>,
     val brain: BrainData, val positions: Map<Long,LongState>, val web: List<WebPlaylist>,
     val tools: JSONObject, val paths: Map<String,String>, val themes: List<String>,
-    val found: Int, val missing: Int, val ambiguous: Int
+    val found: Int, val missing: Int, val ambiguous: Int, val ids: Map<Long,Long>
 )
 
 internal class FileMatcher(tracks: List<Track>) {
@@ -165,7 +179,7 @@ private fun readBackup(c: PlayerController, text: String): RestoredLibrary {
     val extras = o.getJSONObject("extras")
     if (extras.has("rules")) JSONArray(extras.getString("rules")).objects()
     return RestoredLibrary(lists,fav,stats,BrainData(skips,buckets,mapped(o.array("history")),blocked,
-        o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,ambiguous)
+        o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,ambiguous,ids)
 }
 
 private fun m3u(c: PlayerController, pl: Playlist): String {

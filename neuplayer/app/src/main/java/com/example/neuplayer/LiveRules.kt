@@ -154,9 +154,10 @@ internal fun RulesSheet(c: PlayerController) {
                     }
                     loading = false
                     if (tracks.isEmpty()) x.notice("Нет совпадений. Проверь фильтры и исходные плейлисты.")
-                    else { c.playList(tracks,false); close() }
+                    else { c.playList(tracks,false,fixed=true); close() }
                 }
             }
+            SheetItem(Icons.Rounded.Waves,"Волна по правилу","Фильтр действует при каждом продолжении") { c.waveFrom(f); close() }
             SheetItem(Icons.Rounded.Delete,"Убрать правило") { x.saveRule(name,null); selected = "" }
         }
         SheetItem(Icons.Rounded.LibraryMusic,"Коллекция") { x.page = "collection" }
