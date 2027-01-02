@@ -131,17 +131,7 @@ internal fun ThemeAutomationSheet(c: PlayerController) {
         if (uri != null) scope.launch {
             try {
                 val text = withContext(Dispatchers.IO) {
-                    checkNotNull(ctx.contentResolver.openInputStream(uri)).bufferedReader().use { reader ->
-                        val sb = StringBuilder()
-                        val b = CharArray(2048)
-                        while (true) {
-                            val n = reader.read(b)
-                            if (n < 0) break
-                            require(sb.length + n <= 256 * 1024)
-                            sb.append(b,0,n)
-                        }
-                        sb.toString()
-                    }
+                    checkNotNull(ctx.contentResolver.openInputStream(uri)).limitedText(256*1024)
                 }
                 choose(ThemeStore.importText(ctx,text))
             } catch (_: Exception) { x.notice("Нужен файл .neutheme до 256 КБ") }

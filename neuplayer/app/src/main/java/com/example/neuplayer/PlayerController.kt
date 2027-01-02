@@ -1116,7 +1116,10 @@ class PlayerController(private val app: Context) {
                 items.add(item)
             }
         }
-        if (items.isEmpty()) return
+        if (items.isEmpty()) {
+            restored = false
+            return
+        }
         c.shuffleModeEnabled = prefs.getBoolean("q_shuf", false)
         c.repeatMode = prefs.getInt("q_rep", Player.REPEAT_MODE_OFF)
         // у длинной записи место знает сервис (он пишет его и когда приложение закрыто)
@@ -1674,7 +1677,17 @@ class PlayerController(private val app: Context) {
     }
 
     /** Создаёт плейлисты из экспорта AIMP (файл aimp_playlists.json в приложении). Книги туда не входят. */
-    fun importAimp() {
+    internal var aimpReview by mutableStateOf<String?>(null)
+        private set
+    private var applyImport: (() -> Unit)? = null
+    internal fun finishImport(apply: Boolean) {
+        val commit = applyImport
+        applyImport = null
+        aimpReview = null
+        if (apply) commit?.invoke()
+    }
+
+    fun importAimp(review: Boolean = false) {
         val ts = tracks
         if (ts.isEmpty()) return
         scope.launch {
@@ -1688,12 +1701,16 @@ class PlayerController(private val app: Context) {
                 Toast.makeText(app, "Плейлисты AIMP: треки на телефоне не найдены", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            val existing = playlists.map { it.name.lowercase() }.toSet()
+            if (ts !== tracks) { tools.notice("Библиотека изменилась. Обнови проверку."); return@launch }
+            val before = playlists
+            val stars = favorites
+            val existing = before.map { it.name.lowercase() }.toSet()
+            var mergedLists = before
             var additions = 0
             val old = prefs.getStringSet("aimp_seen", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
             if (prefs.getBoolean("aimp_imported", false)) {
                 val source = res.lists.associateBy { it.name.lowercase() }
-                playlists = playlists.map { pl ->
+                mergedLists = before.map { pl ->
                     val raw = source[pl.name.lowercase()] ?: return@map pl
                     val merged = newAimpIds(pl.trackIds, old, raw.ids)
                     additions += merged.size - pl.trackIds.size
@@ -1704,19 +1721,24 @@ class PlayerController(private val app: Context) {
             val add = res.lists
                 .filter { it.ids.isNotEmpty() && it.name.lowercase() !in existing }
                 .mapIndexed { i, l -> Playlist(base + i, l.name, l.ids) }
-            playlists = playlists + add
-            savePlaylists()
-            favorites = favorites + (res.fav - old)
-            prefs.edit()
-                .putStringSet("fav", favorites.map { it.toString() }.toSet())
-                .putStringSet("aimp_seen", (old + res.lists.flatMap { it.ids } + res.fav).map { it.toString() }.toSet())
-                .putBoolean("aimp_imported", true)
-                .apply()
-            Toast.makeText(
-                app,
-                "Из AIMP: новых списков ${add.size}, дополнено $additions, найдено ${res.matched} из ${res.total}",
-                Toast.LENGTH_LONG
-            ).show()
+            val freshFav = res.fav - old - stars
+            val note = "Найдено ${res.matched} из ${res.total}. Новых списков ${add.size}, дополнений $additions, новых избранных ${freshFav.size}."
+            fun applyChanges() {
+                if (before !== playlists || stars != favorites || ts !== tracks) {
+                    tools.notice("Списки изменились. Проверь импорт ещё раз.")
+                    return
+                }
+                playlists = mergedLists + add
+                savePlaylists()
+                saveFavorites(stars + freshFav)
+                prefs.edit().putStringSet("aimp_seen", (old + res.lists.flatMap { it.ids } + res.fav).map { it.toString() }.toSet())
+                    .putBoolean("aimp_imported", true).apply()
+                tools.notice(note)
+            }
+            if (review) {
+                applyImport = { applyChanges() }
+                aimpReview = note + if (old.isEmpty()) " При первом обновлении могут вернуться удалённые вручную треки." else ""
+            } else applyChanges()
         }
     }
 

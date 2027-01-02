@@ -217,6 +217,12 @@ internal fun AudioSheet(c: PlayerController) {
             var manual by remember(t.id,raw) { mutableStateOf(raw.substringBefore('|')) }
             SheetSection("Темп и примерная тональность · $key")
             NeuField(manual,"BPM вручную · 35–300") { manual = it.filter(Char::isDigit).take(3) }
+            ChipGroup("КОРРЕКЦИЯ BPM",listOf("half" to "÷ 2","double" to "× 2"),{ false }) {
+                manual.toDoubleOrNull()?.let { bpm ->
+                    val n = (if (it == "half") bpm / 2 else bpm * 2).roundToInt()
+                    if (n in 35..300) manual = n.toString() else x.notice("Допустимый диапазон 35–300 BPM")
+                }
+            }
             SheetItem(Icons.Rounded.Save,"Сохранить темп") {
                 val n = manual.toIntOrNull() ?: 0
                 if (n in 35..300 || manual.isEmpty()) s.saveTempo(t,n,key) else x.notice("Проверь темп")
@@ -236,10 +242,14 @@ internal fun AudioSheet(c: PlayerController) {
                 else { s.b = c.positionMs; c.seekTo(s.a); close() }
             }
             if (s.a >= 0) SheetItem(Icons.Rounded.Close,"Снять повтор") { s.a = -1; s.b = -1 }
+            SheetItem(Icons.Rounded.Bookmark,"Все моменты") { x.page = "moments" }
+            ImportMoments(c,t)
             val markKey = "moments|" + t.pathKey
             val marks = x.obj(markKey)
             SheetItem(Icons.Rounded.Bookmark,"Метка · " + fmt(c.positionMs)) { name = c.positionMs }
-            for (ms in marks.keys().asSequence().mapNotNull { it.toLongOrNull() }.sorted()) {
+            var limit by remember(t.id) { mutableIntStateOf(25) }
+            if (marks.length() > limit) SheetItem(Icons.Rounded.Add,"Показать ещё 25 меток") { limit += 25 }
+            for (ms in marks.keys().asSequence().mapNotNull { it.toLongOrNull() }.sorted().take(limit)) {
                 val label = fmt(ms) + " · " + marks.optString("$ms")
                 SheetItem(Icons.Rounded.PlayArrow,label) { s.a = -1; s.b = -1; c.seekTo(ms); close() }
                 SheetItem(Icons.Rounded.Delete,"Удалить метку") { marks.remove("$ms"); x.put(markKey,marks.toString()) }

@@ -366,6 +366,7 @@ fun WaveSeek(
     durationMs: Long,
     playing: Boolean,
     dragging: Boolean,
+    onMark: ((Float) -> Unit)? = null,
     onChange: (Float) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier
@@ -374,6 +375,7 @@ fun WaveSeek(
     if (Look.wave == WaveStyle.ORB) { OrbSeek(progress, positionMs, durationMs, playing, onChange, onDone, modifier); return }
     val change by rememberUpdatedState(onChange)
     val done by rememberUpdatedState(onDone)
+    val mark by rememberUpdatedState(onMark)
     val prog by rememberUpdatedState(progress)
     val drag by rememberUpdatedState(dragging)
     val isPlaying by rememberUpdatedState(playing)
@@ -395,7 +397,9 @@ fun WaveSeek(
                 .height(96.dp)
                 .clipToBounds()
                 .pointerInput(Unit) {
-                    detectTapGestures { o ->
+                    detectTapGestures(onLongPress = if (onMark == null) null else { o ->
+                        mark?.invoke(seekAt(o.x, size.width.toFloat(), size.height.toFloat(), density))
+                    }) { o ->
                         change(seekAt(o.x, size.width.toFloat(), size.height.toFloat(), density))
                         done()
                     }
@@ -859,6 +863,9 @@ fun PlayerPage(
                     durationMs = dur,
                     playing = c.isPlaying,
                     dragging = dragging,
+                    onMark = if (t == null || dur <= 0) null else { fraction ->
+                        c.tools.marker = t to (fraction * dur).toLong().coerceIn(0L,dur-1)
+                    },
                     onChange = { dragging = true; dragP = it },
                     onDone = {
                         if (dragging) {

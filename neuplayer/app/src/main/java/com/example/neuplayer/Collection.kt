@@ -25,12 +25,19 @@ internal fun LibraryTools.correct(t: Track): Track {
     if (raw.isEmpty()) return t
     val o = runCatching { JSONObject(raw) }.getOrNull() ?: return t
     val r = t.recording
+    val voice = o.optString("voice")
+    val language = when {
+        voice == "inst" -> "zxx"
+        o.optString("lang").isNotEmpty() -> o.optString("lang")
+        voice.isNotEmpty() && r.language == "zxx" -> ""
+        else -> r.language
+    }
     return t.copy(recording=r.copy(
         original=o.optInt("year").takeIf { it in 1800..2100 } ?: r.original,
-        language=o.optString("lang").ifBlank { r.language },
+        language=language,
         country=o.optString("country").ifBlank { r.country },
         genre=o.optString("genre").ifBlank { r.genre },
-        voice=o.optString("voice").ifBlank { r.voice },
+        voice=voice.ifBlank { if (language == "zxx") "inst" else if (r.voice == "inst" && language.isNotEmpty()) "sung" else r.voice },
         estimated=r.estimated && o.optString("genre").isBlank()))
 }
 
@@ -74,6 +81,21 @@ internal fun EditSong(c: PlayerController,t: Track) {
     }
     NeuSheet(close,t.title) {
         SheetSection("Локальная правка. Исходный файл сохраняется.")
+        val reviewKey = "review|" + t.pathKey
+        val later = x.str(reviewKey) == "1"
+        SheetToggle("Проверить позже","Коллекция → Проверить данные",later) { x.put(reviewKey,if (later) "" else "1") }
+        val info = t.recording
+        fun origin(k: String,default: String) = if (o.optString(k).isNotBlank()) "вручную" else default
+        val fields = listOf(
+            "Жанр" to (info.genre.ifBlank { t.genre } to origin("genre", if (info.estimated) "оценка" else if (info.genre.isBlank()) "тег" else "каталог или проверка")),
+            "Год" to (info.date(t.year) to origin("year",if (info.original+info.edition == 0) "тег" else "каталог или проверка")),
+            "Язык" to (info.languageName() to origin("lang","каталог или проверка")),
+            "Вокал" to ((if (info.voice.isBlank()) "" else vocalLabel(info.voice)) to origin("voice","каталог или проверка")),
+            "Страна" to (info.country to origin("country","каталог")))
+        fields.forEach { (name,pair) ->
+            if (pair.first.isNotBlank()) Text(name + " · " + pair.first + " · " + pair.second,
+                Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=2.dp),color=Neu.textDim,fontSize=12.sp)
+        }
         Column(Modifier.padding(horizontal=22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NeuField(genre,"Жанры через | · " + t.recording.genre) { genre = it }
             NeuField(year,"Год оригинала · " + t.recording.date(t.year)) { year = it.filter(Char::isDigit).take(4) }
@@ -88,6 +110,7 @@ internal fun EditSong(c: PlayerController,t: Track) {
             else {
                 x.put(key,JSONObject().put("lang",lang).put("country",country).put("voice",voice)
                     .put("year",year).put("genre",genre.trim()).toString())
+                x.put(reviewKey,"")
                 c.rescan()
                 close()
             }
@@ -199,10 +222,12 @@ internal fun CollectionSheet(c: PlayerController) {
     NeuSheet({ x.page = "" },"Коллекция") {
         SheetItem(Icons.Rounded.Palette,"Темы и палитра обложки") { x.page = "themes" }
         SheetItem(Icons.Rounded.Waves,"Полноэкранная волна") { x.page = "full" }
+        SheetItem(Icons.Rounded.Bookmark,"Моменты") { x.page = "moments" }
         SheetItem(Icons.Rounded.GraphicEq,"Звук, BPM и метки A–B") { x.page = "sound" }
         SheetItem(Icons.Rounded.Waves,"Параметры волны") { x.page = "wave" }
         SheetItem(Icons.Rounded.Favorite,"Общее избранное","На телефоне и онлайн") { x.page = "favorites" }
         SheetItem(Icons.Rounded.LibraryMusic,"Живые подборки") { x.page = "rules" }
+        SheetItem(Icons.Rounded.Edit,"Проверить данные","Отложенные треки и избранное без языка") { x.page = "review" }
         SheetItem(Icons.Rounded.QueueMusic,"Проверить дубли","Выбор основной версии без удаления") { x.page = "dupes" }
         SheetItem(Icons.Rounded.Tune,"Быстрые действия на главной") { x.page = "quick" }
         SheetItem(Icons.Rounded.Radio,"С радио · послушать позже") { x.page = "later" }
@@ -225,5 +250,22 @@ internal fun CollectionSheet(c: PlayerController) {
                 if (result.isFailure) x.notice("Не удалось очистить кэш")
             }
         }
+    }
+}
+
+@Composable
+internal fun ReviewSheet(c: PlayerController) {
+    val x = c.tools
+    val paths = x.keys("review|").map { it.substringAfter('|') }.toSet()
+    val favorites = combinedFavorites(c)
+    val deferred = c.tracks.filter { it.pathKey in paths }
+    val list = deferred + c.tracks.filter { it.id in favorites && it.recording.language.isBlank() && it.pathKey !in paths && !it.isBook }
+    var n by remember { mutableIntStateOf(30) }
+    NeuSheet({ x.page = "collection" },"Проверить данные") {
+        SheetSection("Отложено ${deferred.size} · избранных без языка ${list.size-deferred.size}")
+        list.take(n).forEach { t ->
+            SheetItem(Icons.Rounded.Edit,t.title,t.artist + if (t.pathKey in paths) " · отложено" else "") { x.target = t; x.page = "edit" }
+        }
+        if (n < list.size) SheetItem(Icons.Rounded.Add,"Ещё") { n += 30 }
     }
 }

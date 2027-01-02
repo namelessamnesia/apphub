@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val actions = mapOf("tape" to "Кассета","history" to "Дневник","wave" to "Волна",
+private val actions = mapOf("moments" to "Моменты","tape" to "Кассета","history" to "Дневник","wave" to "Волна",
     "3" to "Фильтры","4" to "Радио","7" to "Онлайн","9" to "Импорт",
     "themes" to "Темы","sound" to "Звук","favorites" to "Любимое","later" to "С радио","backup" to "Перенос")
 

@@ -137,7 +137,7 @@ internal fun RulesSheet(c: PlayerController) {
     var loading by remember { mutableStateOf(false) }
     val close = { x.page = "" }
     NeuSheet(close,"Живые подборки") {
-        if (rules.isEmpty()) SheetSection("Библиотека → меню → Подборка по фильтрам → Сохранить как живую")
+        SheetItem(Icons.Rounded.Tune,"Создать или изменить правило","Выбери фильтры и нажми «Сохранить как живую подборку»") { close(); x.shortcut = 3 }
         for ((name,f) in rules) {
             SheetItem(Icons.Rounded.PlaylistPlay,name,if (f.minutes > 0) "До ${f.minutes} мин" else "Правила и запуск") {
                 selected = if (selected == name) "" else name

@@ -24,6 +24,7 @@ internal class LibraryTools(private val ctx: Context) {
     var localSearch by mutableStateOf("")
     var webSearch by mutableStateOf("")
     var shortcut by mutableIntStateOf(0)
+    var marker by mutableStateOf<Pair<Track,Long>?>(null)
     var target by mutableStateOf<Track?>(null)
     var exportList by mutableStateOf<Playlist?>(null)
     private val prefs = ctx.getSharedPreferences("neu_extras", 0)
@@ -58,7 +59,7 @@ internal class LibraryTools(private val ctx: Context) {
                 continue
             }
             val key = when (type) {
-                "edit", "moments", "prefer", "tempo" -> type + "|" + (paths[k.substringAfter('|')] ?: continue)
+                "review", "edit", "moments", "prefer", "tempo" -> type + "|" + (paths[k.substringAfter('|')] ?: continue)
                 "rules", "themes", "wave", "sound", "network", "later", "quick" -> k
                 else -> continue
             }
@@ -94,7 +95,16 @@ internal class LibraryTools(private val ctx: Context) {
 @Composable
 internal fun LibraryToolsHost(c: PlayerController) {
     val x = c.tools
+    x.marker?.let { (t,at) ->
+        val k = "moments|" + t.pathKey
+        NameDialog("Метка · " + t.title,fmt(at),"Сохранить",{ x.marker = null }) {
+            x.put(k,x.obj(k).put(at.toString(),it).toString())
+            x.marker = null
+            x.notice("Добавлено в «Моменты»")
+        }
+    }
     when (x.page) {
+        "moments" -> MomentsSheet(c)
         "backup" -> BackupSheet(c)
         "rules" -> RulesSheet(c)
         "sound" -> AudioSheet(c)
@@ -108,15 +118,17 @@ internal fun LibraryToolsHost(c: PlayerController) {
         "collection" -> CollectionSheet(c)
         "edit" -> x.target?.let { EditSong(c,it) }
         "dupes" -> DuplicatesSheet(c)
+        "review" -> ReviewSheet(c)
         "favorites" -> UnifiedFavorites(c)
     }
 }
 
+internal data class Conflict(val old: Long, val path: String, val choices: List<Track>)
 internal data class RestoredLibrary(
     val playlists: List<Playlist>, val favorites: Set<Long>, val stats: Map<Long,PlayStat>,
     val brain: BrainData, val positions: Map<Long,LongState>, val web: List<WebPlaylist>,
     val tools: JSONObject, val paths: Map<String,String>, val themes: List<String>,
-    val found: Int, val missing: Int, val ambiguous: Int, val ids: Map<Long,Long>
+    val found: Int, val missing: Int, val conflicts: List<Conflict>, val ids: Map<Long,Long>, val original: JSONObject
 )
 
 internal class FileMatcher(tracks: List<Track>) {
@@ -138,7 +150,7 @@ internal class FileMatcher(tracks: List<Track>) {
 private const val FORMAT = "neuplayer-1"
 private const val MAX_BYTES = 32 * 1024 * 1024
 
-private fun backup(c: PlayerController): String {
+private fun backup(c: PlayerController,positions: Map<Long,LongState>): String {
     val brain = c.brain
     val rows = JSONArray()
     val stats = c.stats
@@ -151,7 +163,7 @@ private fun backup(c: PlayerController): String {
         stats[id]?.let { row.put("count",it.count).put("last",it.last) }
         brain.skips[id]?.let { row.put("skip",it) }
         brain.buckets[id]?.let { row.put("hours",JSONArray(it)) }
-        LongPlay.get(id)?.let { row.put("pos",it.pos).put("at",it.at).put("speed",it.speed.toDouble()) }
+        positions[id]?.let { row.put("pos",it.pos).put("at",it.at).put("speed",it.speed.toDouble()) }
         rows.put(row)
     }
     return JSONObject().put("format",FORMAT).put("files",rows)
@@ -161,8 +173,7 @@ private fun backup(c: PlayerController): String {
         .put("themes",JSONArray(ThemeStore.custom.map { ThemeStore.toJson(it,ThemeStore.bundleOf(it)) })).toString()
 }
 
-private fun readBackup(c: PlayerController, text: String): RestoredLibrary {
-    val o = JSONObject(text)
+private fun readBackup(c: PlayerController, o: JSONObject, selected: Map<Long,Long> = emptyMap()): RestoredLibrary {
     require(o.getString("format") == FORMAT)
     val matcher = FileMatcher(c.tracks)
     val ids = mutableMapOf<Long, Long>()
@@ -174,12 +185,16 @@ private fun readBackup(c: PlayerController, text: String): RestoredLibrary {
     val buckets = mutableMapOf<Long,List<Int>>()
     val resume = mutableMapOf<Long,LongState>()
     var missing = 0
-    var ambiguous = 0
+    val conflicts = mutableListOf<Conflict>()
     for (r in o.getJSONArray("files").objects()) {
         val p = r.getString("p")
         val matches = matcher.candidates(p, r.getString("a"), r.getString("t"), r.getLong("d"))
-        val tr = matches.singleOrNull()
-        if (tr == null) { if (matches.isEmpty()) missing++ else ambiguous++; continue }
+        val ref = r.getLong("id")
+        val tr = matches.singleOrNull() ?: matches.find { it.id == selected[ref] }
+        if (tr == null) {
+            if (matches.isEmpty()) missing++ else conflicts.add(Conflict(ref,p,matches))
+            continue
+        }
         val id = tr.id
         ids[r.getLong("id")] = id
         if (p.isNotEmpty()) paths[p] = tr.pathKey
@@ -189,7 +204,7 @@ private fun readBackup(c: PlayerController, text: String): RestoredLibrary {
         if (r.has("skip")) skips[id] = r.getInt("skip").coerceAtLeast(0)
         if (r.array("hours").length() == 4) buckets[id] = List(4) { r.array("hours").getInt(it).coerceAtLeast(0) }
         if (r.optLong("pos") in 1 until tr.durationMs) resume[id] = LongState(r.getLong("pos"),tr.durationMs,
-            r.getLong("at"),r.getDouble("speed").toFloat().coerceIn(0.5f,3f))
+            r.getLong("at"),r.getDouble("speed").toFloat().takeIf { it in 0.5f..3f } ?: 0f)
     }
     fun mapped(a: JSONArray) = (0 until a.length()).mapNotNull { ids[a.getLong(it)] }
     val lists = o.getJSONArray("lists").objects().map { Playlist(it.getLong("id"),it.getString("name"),mapped(it.getJSONArray("ids"))) }
@@ -200,7 +215,7 @@ private fun readBackup(c: PlayerController, text: String): RestoredLibrary {
     val extras = o.getJSONObject("extras")
     if (extras.has("rules")) JSONArray(extras.getString("rules")).objects()
     return RestoredLibrary(lists,fav,stats,BrainData(skips,buckets,mapped(o.array("history")),blocked,
-        o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,ambiguous,ids)
+        o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,conflicts,ids,o)
 }
 
 private fun m3u(c: PlayerController, pl: Playlist): String {
@@ -223,6 +238,8 @@ private fun BackupSheet(c: PlayerController) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<RestoredLibrary?>(null) }
+    var selected by remember(preview) { mutableStateOf(emptyMap<Long,Long>()) }
+    var conflict by remember(preview) { mutableIntStateOf(0) }
     val close = { if (!busy) { x.exportList = null; x.page = "" } }
     fun work(block: suspend () -> Unit) {
         busy = true
@@ -233,8 +250,9 @@ private fun BackupSheet(c: PlayerController) {
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) work {
+            val positions = LongPlay.snapshot()
             withContext(Dispatchers.IO) {
-                val bytes = (x.exportList?.let { m3u(c,it) } ?: backup(c)).toByteArray()
+                val bytes = (x.exportList?.let { m3u(c,it) } ?: backup(c,positions)).toByteArray()
                 require(bytes.size <= MAX_BYTES)
                 checkNotNull(resolver.openOutputStream(uri,"wt")).use { it.write(bytes) }
             }
@@ -254,7 +272,7 @@ private fun BackupSheet(c: PlayerController) {
                         buf.write(b,0,n)
                     }
                 }
-                readBackup(c,buf.toString("UTF-8"))
+                readBackup(c,JSONObject(buf.toString("UTF-8")))
             }
         }
     }
@@ -264,13 +282,30 @@ private fun BackupSheet(c: PlayerController) {
         when {
             busy -> SheetSection("Обработка файла…")
             b != null -> {
-                SheetSection("Совпало ${b.found} · нет файла ${b.missing} · спорных ${b.ambiguous}")
+                SheetSection("Совпало ${b.found} · нет файла ${b.missing} · спорных ${b.conflicts.size} · выбрано ${selected.size}")
+                b.conflicts.getOrNull(conflict)?.let { row ->
+                    SheetSection("Уточнить файл ${conflict+1} · " + row.path)
+                    for (choice in row.choices.take(30)) {
+                        val active = selected[row.old] == choice.id
+                        SheetItem(if (active) Icons.Rounded.CheckCircle else Icons.Rounded.MusicNote,choice.title,
+                            choice.pathKey + " · " + fmt(choice.durationMs)) {
+                            selected = if (active) selected-row.old else selected+(row.old to choice.id)
+                        }
+                    }
+                    if (conflict > 0) SheetItem(Icons.Rounded.SkipPrevious,"Предыдущий файл") { conflict-- }
+                    if (conflict < b.conflicts.lastIndex) SheetItem(Icons.Rounded.SkipNext,"Дальше") { conflict++ }
+                }
                 SheetSection("Плейлистов ${b.playlists.size} · избранных ${b.favorites.size} · тем ${b.themes.size}")
                 SheetItem(Icons.Rounded.LibraryMusic,"Объединить","Неоднозначные записи пропускаются. Текущие списки и исправления сохраняются.") {
-                    c.mergeBackup(b)
-                    val failed = b.themes.count { runCatching { ThemeStore.importText(c.libraryContext,it,true) }.isFailure }
-                    x.notice(if (failed == 0) "Готово" else "Пропущено тем — $failed")
-                    close()
+                    work {
+                        val accepted = withContext(Dispatchers.Default) { readBackup(c,b.original,selected) }
+                        c.mergeBackup(accepted)
+                        val failed = accepted.themes.count { runCatching { ThemeStore.importText(c.libraryContext,it,true) }.isFailure }
+                        c.sound.settings()
+                        c.automation.update()
+                        x.notice(if (failed == 0) "Готово" else "Пропущено тем — $failed")
+                        x.page = ""
+                    }
                 }
                 SheetItem(Icons.Rounded.Close,"Отмена") { preview = null }
             }

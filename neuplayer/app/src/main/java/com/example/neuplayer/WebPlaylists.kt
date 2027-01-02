@@ -290,6 +290,17 @@ class WebPlaylistStore(ctx: Context) {
         }
     )
 
+    internal fun rememberChoice(source: String,w: WebTrack) {
+        if (source.isNotBlank() && w.url.isNotBlank()) prefs.edit().putString("choice|" + source,w.toJson().toString()).apply()
+    }
+
+    private fun chosen(item: ImportItem): WebTrack? = runCatching {
+        val raw = prefs.getString("choice|" + item.label,null) ?: return@runCatching null
+        WebTrack.fromJson(JSONObject(raw)).takeIf { w ->
+            item.durationMs <= 0 || w.durationMs <= 0 || kotlin.math.abs(item.durationMs - w.durationMs) <= 15000
+        }?.copy(matchPercent=100)
+    }.getOrNull()
+
     private fun insertResolved(p: WebPlaylist,w: WebTrack,label: String): List<WebTrack> {
         val pos = p.src.indexOf(label)
         val index = if (pos < 0) -1 else p.tracks.indexOfFirst { p.src.indexOf(it.sourceLabel) > pos }
@@ -338,6 +349,13 @@ class WebPlaylistStore(ctx: Context) {
             list.items.mapIndexed { i, item ->
                 async {
                     gate.withPermit {
+                        val saved = chosen(item)
+                        if (saved != null) {
+                            got[i] = saved
+                            job.found++
+                            job.done++
+                            return@withPermit
+                        }
                         val own = try {
                             localLookup?.invoke(item)
                         } catch (_: Exception) {

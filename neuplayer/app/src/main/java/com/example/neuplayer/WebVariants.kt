@@ -190,6 +190,7 @@ internal fun VariantDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
+                                store.rememberChoice(if (target.index >= 0) want.label else target.label,t)
                                 if (target.index >= 0) store.replaceTrack(playlistId, target.index, t)
                                 else store.resolveSkipped(playlistId, target.label, t)
                                 onDismiss()
