@@ -72,6 +72,16 @@ abstract class DeviceCheck {
 class NoPermissionTest: DeviceCheck() {
     @Test fun firstLaunch() {
         launch()
+        for (i in 1..16) {
+            val root = ins.uiAutomation.rootInActiveWindow
+            val system = root?.packageName?.toString().orEmpty()
+            if (system.contains("permissioncontroller") || system.contains("packageinstaller")) {
+                root?.findAccessibilityNodeInfosByViewId("$system:id/permission_deny_button")
+                    ?.firstOrNull()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            if (system == ctx.packageName && i > 6) break
+            Thread.sleep(250)
+        }
         visible("Только онлайн",true,20000)
         eventually("online without permission") { c.onlineOnly && c.tracks.isEmpty() }
         visible("Главная")
