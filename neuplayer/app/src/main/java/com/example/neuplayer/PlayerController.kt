@@ -478,6 +478,7 @@ class PlayerController(private val app: Context) {
     private fun rememberDownload(url: String, id: Long?) {
         if (id == null || url.isBlank()) return
         dlMap[url] = id
+        matchVersion++
         localMemo.clear()
         prefs.edit().putString("web_dl_map", JSONObject(dlMap as Map<*, *>).toString()).apply()
     }
@@ -489,7 +490,16 @@ class PlayerController(private val app: Context) {
 
     /** Индекс библиотеки для поиска по названию; пересобирается, когда список треков заменился. */
     @Synchronized
-    internal fun resetLocalMatches() { ix = null; localMemo.clear() }
+    internal fun resetLocalMatches() { ix = null; localMemo.clear(); matchVersion++ }
+    internal var matchVersion by mutableIntStateOf(0)
+        private set
+    internal fun preferStream(w: WebTrack, enabled: Boolean) {
+        if (w.url.isEmpty()) return
+        tools.put("stream|" + w.url,if (enabled) "1" else "")
+        localMemo.remove(w)
+        matchVersion++
+    }
+    @Synchronized
     fun localIndex(): LocalIndex {
         val cur = tracks
         ix?.let { if (ixFor === cur) return it }
@@ -505,6 +515,7 @@ class PlayerController(private val app: Context) {
      */
     fun localFor(w: WebTrack): Track? {
         if (w.isAlbum) return null
+        if (w.url.isNotEmpty() && tools.str("stream|" + w.url) == "1") return null
         val index = localIndex()
         if (index !== memoIx) { localMemo.clear(); memoIx = index }
         if (localMemo.containsKey(w)) return localMemo[w]
@@ -1021,7 +1032,10 @@ class PlayerController(private val app: Context) {
                 }
             } else scanned
             val list = withContext(Dispatchers.Default) { cachedSongs(parsedSongs) }
+            val index = withContext(Dispatchers.Default) { LocalIndex(tools.preferredFirst(list)) }
             tracks = list
+            ixFor = tracks
+            ix = index
             refreshArtistTheme() // библиотека загрузилась позже, чем стал известен играющий трек
             syncDownloads(list)
             tryRestore()
@@ -1999,16 +2013,41 @@ class PlayerController(private val app: Context) {
 
     // ── избранное ──
 
+    internal val allFavorites by androidx.compose.runtime.derivedStateOf {
+        matchVersion
+        waveFavorites()
+    }
+
     fun toggleFav(t: Track) {
-        favorites = if (t.id in favorites) favorites - t.id else favorites + t.id
-        prefs.edit().putStringSet("fav", favorites.map { it.toString() }.toSet()).apply()
+        if (t.id !in allFavorites) {
+            saveFavorites(favorites + t.id)
+            return
+        }
+        val fav = webLists.lists.firstOrNull { it.id == WebPlaylistStore.FAV_ID }
+        val web = fav?.tracks.orEmpty()
+        val kept = web.filterNot { localFor(it)?.id == t.id }
+        if (kept.size != web.size) webLists.setTracks(WebPlaylistStore.FAV_ID,kept)
+        saveFavorites(favorites - t.id)
     }
 
     /** Всех выбранных в избранное; если все уже там — убрать (тогда возвращается «Отменить»). */
     fun toggleFavMany(ids: Set<Long>): (() -> Unit)? {
-        val remove = ids.all { it in favorites }
-        saveFavorites(if (remove) favorites - ids else favorites + ids)
-        return if (remove) ({ saveFavorites(favorites + ids) }) else null
+        val remove = ids.all { it in allFavorites }
+        if (!remove) {
+            saveFavorites(favorites + ids)
+            return null
+        }
+        val local = favorites.intersect(ids)
+        val favId = WebPlaylistStore.FAV_ID
+        val before = webLists.lists.firstOrNull { it.id == favId }?.tracks.orEmpty()
+        val kept = before.filterNot { localFor(it)?.id in ids }
+        if (before.size != kept.size) webLists.setTracks(favId,kept)
+        saveFavorites(favorites - ids)
+        return {
+            saveFavorites(favorites + local)
+            val cur = webLists.lists.firstOrNull { it.id == favId }?.tracks.orEmpty()
+            if (before.size != kept.size) webLists.setTracks(favId,(before+cur).distinctBy { it.url })
+        }
     }
 
     private fun saveFavorites(set: Set<Long>) {

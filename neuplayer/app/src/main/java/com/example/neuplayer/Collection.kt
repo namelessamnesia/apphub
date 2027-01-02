@@ -183,7 +183,10 @@ internal fun UnifiedFavorites(c: PlayerController) {
     var offline by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var limit by remember { mutableIntStateOf(40) }
-    val items = remember(c.tracks,c.favorites,c.webLists.lists,offline) {
+    val links = remember(c.tracks,c.webLists.lists,c.matchVersion) {
+        c.webLists.lists.firstOrNull { it.id == WebPlaylistStore.FAV_ID }?.tracks.orEmpty().groupBy { c.localFor(it)?.id }
+    }
+    val items = remember(c.tracks,c.favorites,c.webLists.lists,offline,c.matchVersion) {
         val map = c.tracks.associateBy { it.id }
         val library = c.favorites.mapNotNull { map[it] }.map { WebTrack("",it.title,it.artist,"",it.durationMs,localId=it.id) }
         val web = c.webLists.lists.firstOrNull { it.id == WebPlaylistStore.FAV_ID }?.tracks.orEmpty()
@@ -195,10 +198,25 @@ internal fun UnifiedFavorites(c: PlayerController) {
     NeuSheet({ x.page = "collection" },"Избранное · ${found.size}") {
         NeuField(q,"Название или артист") { q = it; limit = 40 }
         SheetToggle("Только на устройстве",checked=offline) { offline = !offline }
+        var expanded by remember { mutableStateOf<WebTrack?>(null) }
         found.take(limit).forEachIndexed { i,w ->
-            SheetItem(Icons.Rounded.PlayArrow,w.title,w.artist + " · " + (if (c.localFor(w) != null) "На устройстве" else w.sourceName)) {
+            val t = c.localFor(w)
+            val versions = (if (t != null) links[t.id].orEmpty() else listOf(w)).filter { it.url.isNotBlank() }
+            SheetItem(Icons.Rounded.PlayArrow,w.title,w.artist + " · " + (if (t != null) "На устройстве" else w.sourceName)) {
                 c.playWeb(found,i)
                 x.page = ""
+            }
+            if (versions.isNotEmpty()) SheetItem(Icons.Rounded.Cloud,"Источники · " + versions.joinToString { it.sourceName }) {
+                expanded = if (expanded == w) null else w
+            }
+            if (expanded == w) for (ref in versions) {
+                val remote = x.str("stream|" + ref.url) == "1"
+                SheetItem(Icons.Rounded.Cloud,ref.sourceName,ref.title) { openInBrowser(c.libraryContext,ref.url) }
+                if (remote || t != null) SheetToggle("Всегда из сети","Отключить подстановку файла",remote) {
+                    c.preferStream(ref,!remote)
+                    expanded = null
+                }
+                if (t == null && !remote) SheetItem(Icons.Rounded.Download,"Скачать") { c.downloadWeb(ref) }
             }
         }
         if (limit < found.size) SheetItem(Icons.Rounded.Add,"Ещё") { limit += 40 }

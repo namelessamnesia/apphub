@@ -26,17 +26,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Prepare project
-        run: |
-          unzip -q neuplayer-filters.zip -d _src
-          if [ -d neuplayer ]; then cp -R neuplayer/. _src/neuplayer/; fi
       - name: Unit tests, APK and catalog
-        working-directory: _src/neuplayer
+        working-directory: neuplayer
         run: |
           gradle --no-daemon testDebugUnitTest assembleDebug
           python3 tools/check_catalog.py
       - name: Check APK and summarize tests
-        working-directory: _src/neuplayer
+        working-directory: neuplayer
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           ANDROID_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
@@ -52,6 +48,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: neuplayer-check
-          path: _src/neuplayer/app/build/outputs/apk/debug/*.apk
+          path: neuplayer/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1

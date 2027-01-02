@@ -789,7 +789,7 @@ fun PlayerPage(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (radio == null && t != null) {
-                    val fav = t.id in c.favorites
+                    val fav = t.id in c.allFavorites
                     IconButton(onClick = { c.toggleFav(t) }) { HeartIcon(fav, 26.dp) }
                 } else if (web != null) {
                     // онлайн-трек: избранное хранится в плейлисте «Избранное онлайн»
@@ -944,8 +944,8 @@ fun PlayerPage(
                 if (t != null) {
                     SheetItem(Icons.Rounded.PlaylistAdd, "В плейлист…") { menu = false; onAddToPlaylist(t) }
                     SheetItem(
-                        if (t.id in c.favorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        if (t.id in c.favorites) "Убрать из избранного" else "В избранное"
+                        if (t.id in c.allFavorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        if (t.id in c.allFavorites) "Убрать из избранного" else "В избранное"
                     ) { menu = false; c.toggleFav(t) }
                 }
                 SheetItem(Icons.Rounded.Palette,"Правила и обмен темами") { menu = false; c.tools.page = "themes" }

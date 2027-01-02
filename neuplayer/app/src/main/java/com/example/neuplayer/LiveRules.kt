@@ -80,10 +80,7 @@ internal fun LibraryTools.saveRule(name: String, f: SmartFilter?) {
 }
 
 @Composable
-internal fun combinedFavorites(c: PlayerController) = remember(c.webLists.lists,c.favorites,c.tracks) {
-    c.favorites + c.webLists.lists.firstOrNull { it.id == WebPlaylistStore.FAV_ID }?.tracks.orEmpty()
-        .mapNotNull { c.localFor(it)?.id }
-}
+internal fun combinedFavorites(c: PlayerController) = c.allFavorites
 
 internal fun LibraryTools.tempoMap(tracks: List<Track>): Map<Long,Int> = buildMap {
     for (t in tracks) {

@@ -431,8 +431,8 @@ fun TrackRow(
                     SheetItem(Icons.Rounded.SkipNext, "Играть следующим") { menu = false; c.playNext(t) }
                     SheetItem(Icons.Rounded.PlaylistAdd, "В плейлист…") { menu = false; onAdd() }
                     SheetItem(
-                        if (t.id in c.favorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        if (t.id in c.favorites) "Убрать из избранного" else "В избранное"
+                        if (t.id in c.allFavorites) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        if (t.id in c.allFavorites) "Убрать из избранного" else "В избранное"
                     ) { menu = false; c.toggleFav(t) }
                     if (onSelect != null) {
                         SheetItem(Icons.Rounded.CheckCircle, "Выбрать несколько") { menu = false; onSelect() }
@@ -710,7 +710,7 @@ fun LibraryPage(
         is AlbumDetail -> albums.firstOrNull { it.name == d.name && it.artist == d.artist }?.tracks ?: emptyList()
         is ArtistDetail -> remember(tracks, d) { tracks.filter { it.artist == d.name || artistMatches(it, d.name) } }
         is PlaylistDetail -> c.playlists.firstOrNull { it.id == d.id }?.trackIds?.mapNotNull { byId[it] } ?: emptyList()
-        is FavDetail -> c.favorites.mapNotNull { byId[it] }.sortedBy { it.title.lowercase() }
+        is FavDetail -> c.allFavorites.mapNotNull { byId[it] }.sortedBy { it.title.lowercase() }
         null -> emptyList()
     }
     val openPlaylist: Playlist? = if (d is PlaylistDetail) c.playlists.firstOrNull { it.id == d.id } else null
@@ -877,7 +877,7 @@ fun LibraryPage(
                             }
                         }
                         else -> if (Look.libPlaylists > 0) {
-                            val favs = c.favorites.mapNotNull { byId[it] }
+                            val favs = c.allFavorites.mapNotNull { byId[it] }
                             val cells = listOf(DiscItem("fav", favs.firstOrNull(), "Избранное", tracksWord(favs.size)) { detailState = FavDetail }) +
                                 c.playlists.map { pl -> DiscItem("pl" + pl.id, pl.trackIds.firstOrNull()?.let { byId[it] }, pl.name, tracksWord(pl.trackIds.size)) { detailState = PlaylistDetail(pl.id) } } +
                                 DiscItem("weblists", null, "Онлайн-плейлисты", if (c.webLists.lists.isEmpty()) "из ссылок" else "${c.webLists.lists.size} шт.") { onOpenWebLists() }
@@ -899,7 +899,7 @@ fun LibraryPage(
                                     }
                                 }
                                 item(key = "fav") {
-                                    val favTracks = c.favorites.mapNotNull { byId[it] }
+                                    val favTracks = c.allFavorites.mapNotNull { byId[it] }
                                     ItemRow(
                                         art = favTracks.firstOrNull(),
                                         round = false,
@@ -1061,7 +1061,7 @@ fun LibraryPage(
                     }
                 }
                 if (t != null) {
-                    val fav = t.id in c.favorites
+                    val fav = t.id in c.allFavorites
                     IconButton(onClick = { c.toggleFav(t) }) { HeartIcon(fav, 20.dp) }
                 }
                 Box(

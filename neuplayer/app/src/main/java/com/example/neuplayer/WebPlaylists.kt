@@ -757,10 +757,11 @@ fun WebPlaylistsScreen(c: PlayerController, onClose: () -> Unit, onOpenPlayer: (
                 }
                 item(key = "dl") { DownloadLine(c) }
                 item(key = "availability") {
-                    val files = remember(cur,c.tracks) { cur.tracks.filter { c.localFor(it) != null } }
+                    val files = remember(cur,c.tracks,c.matchVersion) { cur.tracks.filter { c.localFor(it) != null } }
                     val review = cur.tracks.withIndex().filter { it.value.matchPercent in 1..89 }
                     if (cur.tracks.isNotEmpty()) SheetItem(Icons.Rounded.LibraryMusic,
-                        "На устройстве · ${files.size} из ${cur.tracks.size}", "Играть только доступное без сети") {
+                        "Офлайн · ${files.size}  /  В сети · ${cur.tracks.count { it.url.isNotEmpty() && c.localFor(it) == null }}",
+                        "Играть только доступное · нет файлов ${cur.tracks.count { it.isLocalOnly && c.localFor(it) == null } + cur.skipped.size}") {
                         if (files.isEmpty()) c.tools.notice("Сначала скачай музыку") else c.playWeb(files,0)
                     }
                     if (review.isNotEmpty()) SheetItem(Icons.Rounded.Tune, "Проверить совпадения · ${review.size}",

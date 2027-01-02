@@ -33,11 +33,14 @@ internal class LibraryTools(private val ctx: Context) {
         revision
         return prefs.getString(key, fallback) ?: fallback
     }
+    private var batch: android.content.SharedPreferences.Editor? = null
     fun put(key: String, value: String) {
-        val e = prefs.edit()
+        val e = batch ?: prefs.edit()
         if (value.isBlank()) e.remove(key) else e.putString(key, value)
-        e.apply()
-        revision++
+        if (batch == null) {
+            e.apply()
+            revision++
+        }
     }
     fun array(key: String) = runCatching { JSONArray(str(key)) }.getOrDefault(JSONArray())
     fun obj(key: String) = runCatching { JSONObject(str(key)) }.getOrDefault(JSONObject())
@@ -48,6 +51,16 @@ internal class LibraryTools(private val ctx: Context) {
     }
     fun export() = JSONObject(prefs.all.filterKeys { !it.startsWith("cache|") && !it.startsWith("today|") })
     fun restore(data: JSONObject, lists: Map<Long,Long>, paths: Map<String,String>, ids: Map<Long,Long>) {
+        val edit = prefs.edit()
+        batch = edit
+        try {
+            mergeValues(data,lists,paths,ids)
+            edit.apply()
+            revision++
+        } finally { batch = null }
+    }
+
+    private fun mergeValues(data: JSONObject, lists: Map<Long,Long>, paths: Map<String,String>, ids: Map<Long,Long>) {
         for (k in data.keys()) {
             val value = data.opt(k) as? String ?: continue
             val type = k.substringBefore('|')
@@ -60,7 +73,7 @@ internal class LibraryTools(private val ctx: Context) {
             }
             val key = when (type) {
                 "review", "edit", "moments", "prefer", "tempo" -> type + "|" + (paths[k.substringAfter('|')] ?: continue)
-                "rules", "themes", "wave", "sound", "network", "later", "quick" -> k
+                "rules", "themes", "wave", "sound", "network", "later", "quick", "stream" -> k
                 else -> continue
             }
             if (key == "themes" && str(key).isBlank()) {
@@ -173,9 +186,10 @@ private fun backup(c: PlayerController,positions: Map<Long,LongState>): String {
         .put("themes",JSONArray(ThemeStore.custom.map { ThemeStore.toJson(it,ThemeStore.bundleOf(it)) })).toString()
 }
 
-private fun readBackup(c: PlayerController, o: JSONObject, selected: Map<Long,Long> = emptyMap()): RestoredLibrary {
+internal fun readBackup(tracks: List<Track>, o: JSONObject, selected: Map<Long,Long> = emptyMap(),
+    decodeWeb: (JSONArray) -> List<WebPlaylist>): RestoredLibrary {
     require(o.getString("format") == FORMAT)
-    val matcher = FileMatcher(c.tracks)
+    val matcher = FileMatcher(tracks)
     val ids = mutableMapOf<Long, Long>()
     val paths = mutableMapOf<String,String>()
     val fav = mutableSetOf<Long>()
@@ -208,12 +222,15 @@ private fun readBackup(c: PlayerController, o: JSONObject, selected: Map<Long,Lo
     }
     fun mapped(a: JSONArray) = (0 until a.length()).mapNotNull { ids[a.getLong(it)] }
     val lists = o.getJSONArray("lists").objects().map { Playlist(it.getLong("id"),it.getString("name"),mapped(it.getJSONArray("ids"))) }
-    val web = c.webLists.decodeLists(o.getJSONArray("web")).map { w -> w.copy(tracks = w.tracks.mapNotNull { t ->
+    val web = decodeWeb(o.getJSONArray("web")).map { w -> w.copy(tracks = w.tracks.mapNotNull { t ->
         if (t.isLocalOnly) ids[t.localId]?.let { t.copy(localId = it) }
         else t.takeIf { it.url.startsWith("https://") || it.url.startsWith("http://") }?.copy(localId = 0)
     }) }
     val extras = o.getJSONObject("extras")
-    if (extras.has("rules")) JSONArray(extras.getString("rules")).objects()
+    if (extras.has("rules")) JSONArray(extras.getString("rules")).objects().forEach { it.rule() }
+    if (extras.has("themes")) JSONObject(extras.getString("themes")).array("fav").strings()
+    if (extras.has("later")) JSONArray(extras.getString("later")).strings()
+    require(lists.distinctBy { it.id }.size == lists.size && web.distinctBy { it.id }.size == web.size)
     return RestoredLibrary(lists,fav,stats,BrainData(skips,buckets,mapped(o.array("history")),blocked,
         o.array("blockedArtists").strings().toSet()),resume,web,extras,paths,o.array("themes").strings(),ids.size,missing,conflicts,ids,o)
 }
@@ -272,7 +289,7 @@ private fun BackupSheet(c: PlayerController) {
                         buf.write(b,0,n)
                     }
                 }
-                readBackup(c,JSONObject(buf.toString("UTF-8")))
+                readBackup(c.tracks,JSONObject(buf.toString("UTF-8")),decodeWeb=c.webLists::decodeLists)
             }
         }
     }
@@ -298,7 +315,7 @@ private fun BackupSheet(c: PlayerController) {
                 SheetSection("Плейлистов ${b.playlists.size} · избранных ${b.favorites.size} · тем ${b.themes.size}")
                 SheetItem(Icons.Rounded.LibraryMusic,"Объединить","Неоднозначные записи пропускаются. Текущие списки и исправления сохраняются.") {
                     work {
-                        val accepted = withContext(Dispatchers.Default) { readBackup(c,b.original,selected) }
+                        val accepted = withContext(Dispatchers.Default) { readBackup(c.tracks,b.original,selected,c.webLists::decodeLists) }
                         c.mergeBackup(accepted)
                         val failed = accepted.themes.count { runCatching { ThemeStore.importText(c.libraryContext,it,true) }.isFailure }
                         c.sound.settings()
