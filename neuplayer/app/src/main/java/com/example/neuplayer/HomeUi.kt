@@ -109,13 +109,7 @@ fun HomeTab(c: PlayerController, onOpenPlayer: () -> Unit, onOpenMyMusic: () -> 
                 NeuChip(Icons.Rounded.LibraryMusic, "Коллекция", Modifier.weight(1f)) { c.tools.page = "collection" }
             }
         }
-        item(key = "listen") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeuChip(Icons.Rounded.PlayArrow, "Кассета", Modifier.weight(1f)) { c.tools.page = "tape" }
-                NeuChip(Icons.Rounded.History, "Дневник", Modifier.weight(1f)) { c.tools.page = "history" }
-                NeuChip(Icons.Rounded.Tune, "Волна", Modifier.weight(1f)) { c.tools.page = "wave" }
-            }
-        }
+        item(key = "listen") { QuickActions(c) }
         item(key = "long_continue") { ContinueShelf(c) }
         // ключ не "fresh": так зовётся полка «Новое в библиотеке» из Brain, и два одинаковых ключа в LazyColumn роняют приложение
         item(key = "releases") { NewReleasesShelf(c) }

@@ -941,6 +941,8 @@ fun PlayerPage(
                         if (t.id in c.favorites) "Убрать из избранного" else "В избранное"
                     ) { menu = false; c.toggleFav(t) }
                 }
+                SheetItem(Icons.Rounded.Palette,"Правила и обмен темами") { menu = false; c.tools.page = "themes" }
+                if (t != null) SheetItem(Icons.Rounded.Waves,"Полноэкранная волна") { menu = false; c.tools.page = "full" }
                 SheetItem(Icons.Rounded.Palette, "Оформление", sub = "Цвета и шрифт") { menu = false; Look.sheetOpen = true }
                 if (t != null) SheetItem(Icons.Rounded.Share, "Поделиться", sub = "отправить файл") { menu = false; shareTrack(ctx, t) }
                 if (web != null) {
@@ -1055,6 +1057,21 @@ fun App(c: PlayerController, hasPerm: Boolean, requestPerm: () -> Unit) {
             val pager = rememberPagerState(initialPage = 2, pageCount = { 3 })
             val scope = rememberCoroutineScope()
             val go: (Int) -> Unit = { p -> scope.launch { pager.animateScrollToPage(p) } }
+            LaunchedEffect(c.tools.shortcut,c.tools.localSearch,c.tools.webSearch) {
+                val x = c.tools
+                when {
+                    x.localSearch.isNotBlank() -> {
+                        libraryNav.detail = null
+                        libraryNav.searchOpen = true
+                        libraryNav.query = x.localSearch
+                        overlay = 0
+                        go(2)
+                        x.localSearch = ""
+                    }
+                    x.webSearch.isNotBlank() -> { webNav.query = x.webSearch; overlay = 7; x.webSearch = "" }
+                    x.shortcut > 0 -> { overlay = x.shortcut; x.shortcut = 0 }
+                }
+            }
             BackHandler(enabled = pager.currentPage != 2) {
                 go(if (pager.currentPage == 0) 1 else 2)
             }

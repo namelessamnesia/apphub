@@ -21,6 +21,9 @@ internal fun JSONObject.array(key: String) = optJSONArray(key) ?: JSONArray()
 
 internal class LibraryTools(private val ctx: Context) {
     var page by mutableStateOf("")
+    var localSearch by mutableStateOf("")
+    var webSearch by mutableStateOf("")
+    var shortcut by mutableIntStateOf(0)
     var target by mutableStateOf<Track?>(null)
     var exportList by mutableStateOf<Playlist?>(null)
     private val prefs = ctx.getSharedPreferences("neu_extras", 0)
@@ -56,8 +59,21 @@ internal class LibraryTools(private val ctx: Context) {
             }
             val key = when (type) {
                 "edit", "moments", "prefer", "tempo" -> type + "|" + (paths[k.substringAfter('|')] ?: continue)
-                "rules", "themes", "wave", "sound", "network" -> k
+                "rules", "themes", "wave", "sound", "network", "later", "quick" -> k
                 else -> continue
+            }
+            if (key == "themes" && str(key).isBlank()) {
+                val theme = runCatching { JSONObject(value) }.getOrNull() ?: continue
+                val out = JSONObject()
+                for (field in theme.keys()) {
+                    val target = if (field.startsWith("pl|")) {
+                        val id = lists[field.substringAfter('|').toLongOrNull()] ?: continue
+                        "pl|$id"
+                    } else field
+                    out.put(target,theme.get(field))
+                }
+                put(key,out.toString())
+                continue
             }
             if (key == "rules") {
                 val all = array(key).objects().toMutableList()
@@ -82,6 +98,10 @@ internal fun LibraryToolsHost(c: PlayerController) {
         "backup" -> BackupSheet(c)
         "rules" -> RulesSheet(c)
         "sound" -> AudioSheet(c)
+        "themes" -> ThemeAutomationSheet(c)
+        "quick" -> QuickActions(c,true)
+        "later" -> LaterSheet(x)
+        "full" -> FullWave(c)
         "wave" -> WaveSheet(c)
         "tape" -> TapeSheet(c)
         "history" -> ListeningSheet(c)

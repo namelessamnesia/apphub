@@ -281,7 +281,7 @@ fun RadioScreen(c: PlayerController, onClose: () -> Unit, onOpenPlayer: () -> Un
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                key == "hist" -> RadioHistoryList(query)
+                key == "hist" -> RadioHistoryList(c,query)
                 key != "fav" && loading && stations.isEmpty() ->
                     RadioNote("Загрузка…")
                 key != "fav" && failed ->

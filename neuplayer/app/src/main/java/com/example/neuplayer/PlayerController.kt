@@ -71,6 +71,7 @@ class PlayerController(private val app: Context) {
     private val prefs = app.getSharedPreferences("neu", Context.MODE_PRIVATE)
     internal val tools = LibraryTools(app)
     internal val sound = SoundTools(this)
+    internal val automation = ThemeAutomation(this)
     internal val libraryContext get() = app
 
     init {
@@ -87,6 +88,7 @@ class PlayerController(private val app: Context) {
     private fun updateSource(d: Detail?) {
         generationReset()
         source = d
+        themeMid = null
         prefs.edit().putString("q_src", d?.encode()).apply()
     }
 
@@ -316,6 +318,7 @@ class PlayerController(private val app: Context) {
             else -> current?.let { listOf(it.artist, artistOf(it)) } ?: emptyList()
         }
         ArtistThemes.onTrack(app, names)
+        automation.update()
     }
 
     val current: Track?
@@ -865,6 +868,7 @@ class PlayerController(private val app: Context) {
         saveState()
         cancelSleep()
         sound.release()
+        automation.stop()
         p.removeListener(listener)
         controller = null
         isPlaying = false
@@ -1049,6 +1053,7 @@ class PlayerController(private val app: Context) {
         if (p !== controller) return
         account(p)
         sound.tick(p)
+        automation.tick()
         if (p.playbackState == Player.STATE_ENDED && sleepAfterTrack) {
             sleepAfterTrack = false
             p.pause()

@@ -35,6 +35,20 @@ jobs:
         run: |
           gradle --no-daemon testDebugUnitTest assembleDebug
           python3 tools/check_catalog.py
+      - name: Check APK and summarize tests
+        working-directory: _src/neuplayer
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ANDROID_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$ANDROID_TOOLS/apksigner" verify --print-certs "$APK" | grep 'certificate SHA-256 digest'
+          "$ANDROID_TOOLS/aapt" dump badging "$APK" | grep -E '^(package:|native-code:|sdkVersion:|targetSdkVersion:)'
+          sha256sum "$APK"
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          suites = [ET.parse(p).getroot() for p in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          assert suites
+          print("Unit test totals", {k:sum(int(s.get(k,0)) for s in suites) for k in ('tests','failures','errors','skipped')})
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: neuplayer-check

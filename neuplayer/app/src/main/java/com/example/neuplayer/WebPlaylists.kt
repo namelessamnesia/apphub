@@ -273,7 +273,7 @@ class WebPlaylistStore(ctx: Context) {
     fun replaceTrack(id: Long, index: Int, w: WebTrack) = commit(
         lists.map { p ->
             if (p.id == id && index in p.tracks.indices) {
-                p.copy(tracks = p.tracks.mapIndexed { i, t -> if (i == index) w.copy(sourceLabel=t.sourceLabel,matchPercent=100) else t })
+                p.copy(tracks = p.tracks.mapIndexed { i, t -> if (i == index) w.copy(sourceLabel=t.sourceLabel,sourceMs=t.sourceMs,matchPercent=100) else t })
             } else p
         }
     )
@@ -370,7 +370,7 @@ class WebPlaylistStore(ctx: Context) {
         val seen = HashSet<String>()
         list.items.forEachIndexed { i, item ->
             val t = got[i]
-            if (t == null) skipped.add(item.label) else if (seen.add(if (t.localId > 0) "L${t.localId}" else t.url)) out.add(t.copy(sourceLabel=item.label))
+            if (t == null) skipped.add(item.label) else if (seen.add(if (t.localId > 0) "L${t.localId}" else t.url)) out.add(t.copy(sourceLabel=item.label,sourceMs=item.durationMs))
         }
         return Resolved(out, skipped, list.items.map { it.label })
     }
@@ -753,7 +753,9 @@ fun WebPlaylistsScreen(c: PlayerController, onClose: () -> Unit, onOpenPlayer: (
                 }
                 itemsIndexed(cur.tracks, key = { i, w -> "t$i" + w.url }) { i, w ->
                     val loc = c.localFor(w)
-                    if (w.matchPercent in 1..89) Text("Сходство ${w.matchPercent}% · " + w.sourceLabel,
+                    if (w.matchPercent in 1..89) Text("Проверить · " + w.sourceLabel +
+                        if (w.sourceMs > 0 && w.durationMs > 0) " · разница " + fmt(kotlin.math.abs(w.sourceMs-w.durationMs))
+                        else " · проверь название и исполнителя",
                         modifier=Modifier.fillMaxWidth().clickable { variant = VariantTarget.fromTrack(i,w) }.padding(horizontal=24.dp,vertical=6.dp),
                         color=Neu.accent,fontSize=12.sp)
                     val move: (String) -> Unit = { how ->

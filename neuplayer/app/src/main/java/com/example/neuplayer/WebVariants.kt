@@ -58,7 +58,11 @@ data class VariantTarget(val index: Int, val label: String, val want: ImportItem
             return VariantTarget(-1, label, want)
         }
 
-        fun fromTrack(index: Int, w: WebTrack) = VariantTarget(index, "", ImportItem(w.title, w.artist, w.durationMs))
+        fun fromTrack(index: Int, w: WebTrack): VariantTarget {
+            val want = if (w.sourceLabel.isBlank()) ImportItem(w.title, w.artist, w.durationMs)
+                else fromSkipped(w.sourceLabel).want.copy(durationMs=w.sourceMs)
+            return VariantTarget(index,"",want)
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.example.neuplayer
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.Icons
 
 import android.content.ClipData
 import android.content.Context
@@ -55,10 +56,34 @@ object RadioLog {
 }
 
 @Composable
-fun RadioHistoryList(query: String) {
+fun RadioHistoryList(c: PlayerController,query: String) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { RadioLog.load(ctx) }
     val fmt = remember { SimpleDateFormat("d MMMM, HH:mm", Locale("ru")) }
+    val x = c.tools
+    var menu by remember { mutableStateOf("") }
+    if (menu.isNotEmpty()) NeuSheet({ menu = "" },menu) {
+        SheetItem(Icons.Rounded.LibraryMusic,"Найти в библиотеке") { x.localSearch = menu; menu = "" }
+        SheetItem(Icons.Rounded.Search,"Искать онлайн") { x.webSearch = menu; menu = "" }
+        val want = VariantTarget.fromSkipped(menu.replace(" - "," — ")).want
+        val match = c.localIndex().find(want.title,want.artist,0L)
+        if (match != null) SheetItem(Icons.Rounded.PlaylistAdd,"Сохранить в плейлист «С радио»",match.title) {
+            val pl = c.playlists.firstOrNull { it.name == "С радио" }
+            if (pl == null) c.createPlaylist("С радио",match) else c.addToPlaylist(pl.id,match)
+            menu = ""
+            x.notice("Добавлено")
+        }
+        val later = x.array("later").strings()
+        SheetItem(Icons.Rounded.Bookmark,"Послушать позже","Коллекция → С радио") {
+            x.put("later",JSONArray((listOf(menu)+later).distinct()).toString())
+            menu = ""
+        }
+        SheetItem(Icons.Rounded.ContentCopy,"Копировать") {
+            val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clip.setPrimaryClip(ClipData.newPlainText("song",menu))
+            menu = ""
+        }
+    }
     val shown = RadioLog.hits.filter { it.song.contains(query.trim(), ignoreCase = true) }
     if (shown.isEmpty()) {
         Text(
@@ -73,11 +98,7 @@ fun RadioHistoryList(query: String) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clip.setPrimaryClip(ClipData.newPlainText("song", h.song))
-                        Toast.makeText(ctx, "Название скопировано", Toast.LENGTH_SHORT).show()
-                    }
+                    .clickable { menu = h.song }
                     .padding(horizontal = 24.dp, vertical = 10.dp)
             ) {
                 Text(h.song, color = Neu.text, fontSize = 14.sp, maxLines = 2)

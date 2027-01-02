@@ -197,11 +197,15 @@ internal fun CollectionSheet(c: PlayerController) {
     var used by remember { mutableLongStateOf(StreamCache.usedBytes()) }
     val wifi = x.str("network") == "wifi"
     NeuSheet({ x.page = "" },"Коллекция") {
+        SheetItem(Icons.Rounded.Palette,"Темы и палитра обложки") { x.page = "themes" }
+        SheetItem(Icons.Rounded.Waves,"Полноэкранная волна") { x.page = "full" }
         SheetItem(Icons.Rounded.GraphicEq,"Звук, BPM и метки A–B") { x.page = "sound" }
         SheetItem(Icons.Rounded.Waves,"Параметры волны") { x.page = "wave" }
         SheetItem(Icons.Rounded.Favorite,"Общее избранное","На телефоне и онлайн") { x.page = "favorites" }
         SheetItem(Icons.Rounded.LibraryMusic,"Живые подборки") { x.page = "rules" }
         SheetItem(Icons.Rounded.QueueMusic,"Проверить дубли","Выбор основной версии без удаления") { x.page = "dupes" }
+        SheetItem(Icons.Rounded.Tune,"Быстрые действия на главной") { x.page = "quick" }
+        SheetItem(Icons.Rounded.Radio,"С радио · послушать позже") { x.page = "later" }
         SheetItem(Icons.Rounded.Save,"Перенос библиотеки") { x.exportList = null; x.page = "backup" }
         SheetToggle("Загрузки плейлистов по Wi-Fi","Проверять сеть перед каждым файлом",wifi) {
             x.put("network",if (wifi) "" else "wifi")
