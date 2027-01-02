@@ -1,0 +1,399 @@
+diff --git a/CHANGES_AND_PLANS.md b/CHANGES_AND_PLANS.md
+index 9be6760..1b74a1c 100644
+--- a/CHANGES_AND_PLANS.md
++++ b/CHANGES_AND_PLANS.md
+@@ -8,3 +8,3 @@
+ 
+-**Версия:** 5.3 (app), 1.0 (collector, bridge)
++**Версия:** 5.4 (app), 1.0 (collector, bridge)
+ 
+@@ -14,2 +14,19 @@
+ 
++### 5.4 · 2 января 2027
++
++- День → Интервалы. Срок от фактической даты, быстрые шаблоны, отметки задним числом, напоминания со дня срока, средний интервал по разным датам. Первая отметка задаёт точку отсчёта. Обычные повторы сохраняют старую сетку.
++- Вкладка «Привычки» позволяет скрывать выполненные без перехода в настройки. После быстрой записи есть 6,5 секунды на отмену, до обновления экрана.
++- Хранение в штатном JSON через CHECK + RECORD. Дела без ежедневной цели исключены из оценки. Устанавливать старые версии поверх 5.4 не рекомендуется.
++- Без личного ключа проект использует отладочную подпись Gradle. Она не подходит для обновления установленного приложения с другой подписью.
++- Проверены 12 условий расчёта сроков на JVM. Android-сборка и визуальная проверка на устройстве ещё нужны.
++- Проверить на телефоне узкий экран, крупный шрифт, все темы, поворот, перезагрузку, напоминания после переноса и восстановление JSON.
++
++### Следующие улучшения интерфейса
++
++1. Виджет «Пора» с тремя ближайшими делами и отменой отметки. В общий календарь добавить фильтр интервалов и сравнение нескольких дел.
++2. Еда — повтор вчерашнего блюда из истории с новой порцией. Дневник — шаблоны «Утро», «Вечер», «Итог недели» с необязательной бумажной темой.
++3. AI-отчёт — один вопрос за неделю, ссылка на фактические записи и выбор доступных помощнику разделов.
++
++
++
+ ### Навигация и меню, этапы 1–3 (следующая сборка, 2026-12-12, версия 5.3)
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 53069de..60ce9aa 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,4 +13,4 @@ android {
+         targetSdk = 35
+-        versionCode = 14 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+-        versionName = "5.3"
++        versionCode = 15 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
++        versionName = "5.4"
+     }
+@@ -18,3 +18,3 @@ android {
+     // A fixed personal key, so a newer build installs over the old one and keeps the data.
+-    signingConfigs {
++    if (rootProject.file("app/personal.keystore").isFile) signingConfigs {
+         getByName("debug") {
+diff --git a/app/src/main/java/app/pixelhabit/Core.kt b/app/src/main/java/app/pixelhabit/Core.kt
+index 3b770f3..9d2c0c4 100644
+--- a/app/src/main/java/app/pixelhabit/Core.kt
++++ b/app/src/main/java/app/pixelhabit/Core.kt
+@@ -113,2 +113,3 @@ class Index(entries: List<Entry>) {
+     fun on(h: Habit, d: LocalDate): List<Entry> = map[h.id]?.get(d) ?: emptyList()
++    fun dates(h: Habit): Set<LocalDate> = map[h.id]?.keys ?: emptySet()
+     fun first(h: Habit): LocalDate? = map[h.id]?.keys?.minOrNull()
+diff --git a/app/src/main/java/app/pixelhabit/Dialogs.kt b/app/src/main/java/app/pixelhabit/Dialogs.kt
+index 18a1a26..3350597 100644
+--- a/app/src/main/java/app/pixelhabit/Dialogs.kt
++++ b/app/src/main/java/app/pixelhabit/Dialogs.kt
+@@ -105,2 +105,3 @@ fun MainActivity.addMenu() {
+     Ui.add(body, Ui.button(this, "+ Своё действие", true) { dialog?.dismiss(); editHabit(Habit()) })
++    Ui.add(body, Ui.button(this, "+ От последней отметки") { dialog?.dismiss(); newInterval() })
+     val chosen = mutableListOf<Pair<CheckBox, Habit>>()
+@@ -152,2 +153,3 @@ fun MainActivity.pickIcon(selected: (String) -> Unit) {
+ fun MainActivity.editHabit(h: Habit) {
++    if (h.interval) return editInterval(h)
+     val body = Ui.column(this)
+diff --git a/app/src/main/java/app/pixelhabit/IntervalPlan.java b/app/src/main/java/app/pixelhabit/IntervalPlan.java
+new file mode 100644
+index 0000000..8879a26
+--- /dev/null
++++ b/app/src/main/java/app/pixelhabit/IntervalPlan.java
+@@ -0,0 +1,34 @@
++package app.pixelhabit;
++
++import java.time.LocalDate;
++import java.time.temporal.ChronoUnit;
++import java.util.Collection;
++import java.util.TreeSet;
++
++/** Calendar dates, not elapsed hours. Several events on a day start a single cycle. */
++public final class IntervalPlan {
++    public final LocalDate last, due;
++    public final long remaining, elapsed;
++    public final int count;
++    public final double average;
++
++    public IntervalPlan(LocalDate day, LocalDate created, int every, Collection<LocalDate> dates) {
++        TreeSet<LocalDate> past = new TreeSet<>();
++        for (LocalDate d : dates) if (!d.isAfter(day)) past.add(d);
++        count = past.size();
++        last = count == 0 ? null : past.last();
++        due = last == null ? created : last.plusDays(Math.max(1, every));
++        remaining = ChronoUnit.DAYS.between(day, due);
++        elapsed = last == null ? -1 : ChronoUnit.DAYS.between(last, day);
++        average = count < 2 ? 0 : ChronoUnit.DAYS.between(past.first(), last) / (count - 1.0);
++    }
++
++    public String status() {
++        if (elapsed == 0) return "Сегодня сделано";
++        if (last == null && remaining <= 0) return "Первая отметка";
++        if (remaining < 0) return "Пора · на " + (-remaining) + " дн. позже";
++        if (remaining == 0) return "Пора сегодня";
++        if (remaining == 1) return "Завтра";
++        return "Через " + remaining + " дн.";
++    }
++}
+diff --git a/app/src/main/java/app/pixelhabit/Intervals.kt b/app/src/main/java/app/pixelhabit/Intervals.kt
+new file mode 100644
+index 0000000..6af20c6
+--- /dev/null
++++ b/app/src/main/java/app/pixelhabit/Intervals.kt
+@@ -0,0 +1,92 @@
++package app.pixelhabit
++
++import android.app.AlertDialog
++import android.text.InputType
++import android.widget.LinearLayout
++import java.time.LocalDate
++
++// CHECK + RECORD was previously disallowed by the editor. No schema migration.
++val Habit.interval: Boolean get() = kind == Kind.CHECK && goal == Goal.RECORD
++
++fun Index.plan(h: Habit, day: LocalDate) = IntervalPlan(day, h.created, h.every, dates(h))
++
++fun MainActivity.newInterval() {
++    val options = listOf("Своё дело" to 7, "Полить растения" to 5, "Сменить постельное бельё" to 7,
++        "Позвонить родителям" to 3, "Почистить кофемашину" to 30, "Заменить фильтр" to 90)
++    AlertDialog.Builder(this).setTitle("От последней отметки")
++        .setItems(options.mapIndexed { i, (s, n) -> if (i == 0) s else "$s · $n дн." }.toTypedArray()) { _, i ->
++            val (s, n) = options[i]
++            editInterval(Habit(name = if (i == 0) "" else s, every = n, kind = Kind.CHECK, goal = Goal.RECORD))
++        }.show()
++}
++
++fun MainActivity.editInterval(h: Habit) {
++    val body = Ui.column(this)
++    val name = Ui.input(body, "Что повторять?", h.name, TEXT)
++    val gap = Ui.input(body, "Через сколько дней после отметки?", h.every.toString(), InputType.TYPE_CLASS_NUMBER)
++    Ui.add(body, Ui.row(this, listOf(3, 7, 14, 30).map { n ->
++        Ui.button(this, "$n дн.") { gap.setText(n.toString()) }
++    }))
++    Ui.add(body, Ui.label(this, "Следующий срок сдвинется, если сделать раньше или позже. Без штрафа в оценке дня.", 14f, Ui.dim))
++    val times = Ui.input(body, "Напоминать в день срока и далее до отметки (09:00, 18:00)", h.reminders, PLAIN)
++    val cat = Ui.input(body, "Категория (по желанию)", h.category, PLAIN)
++    form("Гибкий интервал", body) {
++        val n = gap.text.toString().toIntOrNull()
++        val rem = times.text.toString().trim()
++        when {
++            name.text.isBlank() -> { name.error = "Введите название"; false }
++            n == null || n !in 1..365 -> { gap.error = "От 1 до 365 дней"; false }
++            rem.isNotEmpty() && (Calc.times(rem).isEmpty() || rem.split(',', ' ', ';').any { it.isNotBlank() && Calc.times(it).isEmpty() }) -> { times.error = "Например, 09:00"; false }
++            else -> {
++                h.name = name.text.toString().trim()
++                h.every = n
++                h.category = cat.text.toString().trim()
++                h.reminders = Calc.times(rem).distinct().joinToString(", ") { (hour, min) -> "%02d:%02d".format(java.util.Locale.US, hour, min) }
++                if (h.id == 0L) {
++                    h.id = Store.id()
++                    h.icon = Icons.guess(h.name)
++                    Store.habits.add(h)
++                }
++                Store.save()
++                askNotifications(rem.isNotEmpty())
++                true
++            }
++        }
++    }
++}
++
++fun MainActivity.intervalList(page: LinearLayout, ix: Index, items: List<Pair<Habit, IntervalPlan>>) {
++    Ui.add(page, Ui.button(this, "+ Гибкий интервал", items.isEmpty()) { newInterval() })
++    if (items.isEmpty()) Ui.add(page, Ui.label(this,
++        "Когда в последний раз поливал цветы? Отметь сегодня или укажи прошлую дату. Здесь появится следующий срок.", 15f))
++    for ((section, rows) in items.sortedBy { it.second.due }.groupBy { (_, p) ->
++        when { p.elapsed == 0L -> 2; p.remaining <= 0 -> 0; else -> 1 }
++    }.toSortedMap()) {
++        Ui.add(page, Ui.label(this, listOf("ПОРА", "ВПЕРЕДИ", "ГОТОВО")[section] + "  ·  " + rows.size, 12f, Ui.dim, true), 16)
++        for ((h, p) in rows) {
++            val card = Ui.card(page, if (section == 0) Ui.accent else Ui.line)
++            val head = Ui.withIcon(this, h.icon, Ui.label(this, h.name, 17f, Ui.text, true), 30)
++            head.setOnClickListener { openDetail(h) }
++            Ui.add(card, head, 0)
++            Ui.add(card, Ui.label(this, p.status() + "  ·  " + if (p.last == null) "каждые ${h.every} дн." else "срок ${p.due}", 15f, Ui.accent, true))
++            if (p.elapsed > 0) Ui.add(card, Ui.label(this, "Последний раз ${p.elapsed} дн. назад · ${p.last}", 13f, Ui.dim), 3)
++            val day = date
++            val logged = ix.on(h, day)
++            val simple = logged.size == 1 && logged.first().note.isBlank() && logged.first().seconds == 0L && logged.first().src == 0L
++            val caption = when { simple -> "Отменить"; logged.isNotEmpty() -> "Записи"; else -> "Готово" }
++            val action = Ui.button(this, caption, section == 0) {
++                if (logged.isEmpty()) {
++                    if (Store.entries.none { it.habitId == h.id && it.date == day }) {
++                        saveQuickMark(h, day, 1.0)
++                    }
++                } else if (simple) {
++                    Store.entries.remove(logged.first())
++                    Store.save()
++                    changed()
++                } else dayEntries(h, day)
++            }
++            Ui.add(card, Ui.row(this, listOf(action, Ui.button(this, "Дата и заметка") { editEntry(h, day, null) },
++                Ui.button(this, "•••") { habitMenu(h, day) }.apply { contentDescription = "Меню: ${h.name}" })))
++        }
++    }
++}
+diff --git a/app/src/main/java/app/pixelhabit/MainActivity.kt b/app/src/main/java/app/pixelhabit/MainActivity.kt
+index 4c31c1a..8f5e259 100644
+--- a/app/src/main/java/app/pixelhabit/MainActivity.kt
++++ b/app/src/main/java/app/pixelhabit/MainActivity.kt
+@@ -38,2 +38,3 @@ class MainActivity : Activity() {
+     private var month: YearMonth = YearMonth.now()
++    private var intervalsOpen = false
+     private var range = 30
+@@ -74,2 +75,3 @@ class MainActivity : Activity() {
+             tab = savedInstanceState.getInt("tab")
++            intervalsOpen = savedInstanceState.getBoolean("intervalsOpen")
+             detail = savedInstanceState.getLong("detail")
+@@ -95,2 +97,3 @@ class MainActivity : Activity() {
+         outState.putInt("tab", tab)
++        outState.putBoolean("intervalsOpen", intervalsOpen)
+         outState.putLong("detail", detail)
+@@ -403,2 +406,13 @@ class MainActivity : Activity() {
+         )))
++        val flexible = Store.habits.filter { it.interval && it.archived == null && date >= Calc.start(it, ix) }
++            .map { it to ix.plan(it, date) }
++        val due = flexible.count { it.second.remaining <= 0 }
++        Ui.add(page, Ui.row(this, listOf(
++            Ui.button(this, "Привычки", !intervalsOpen) { intervalsOpen = false; render() },
++            Ui.button(this, if (due > 0) "Интервалы · $due" else "Интервалы", intervalsOpen) { intervalsOpen = true; render() }
++        )))
++        if (intervalsOpen) {
++            intervalList(page, ix, flexible)
++            return
++        }
+         val score = Calc.dayScore(Store.habits, date, ix)
+@@ -434,4 +448,11 @@ class MainActivity : Activity() {
+         val visible = Store.habits.filter {
+-            it.archived == null && (ix.on(it, date).isNotEmpty() || !date.isBefore(Calc.start(it, ix)) && Calc.scheduled(it, date) || date.isBefore(it.created))
++            !it.interval && it.archived == null && (ix.on(it, date).isNotEmpty() || !date.isBefore(Calc.start(it, ix)) && Calc.scheduled(it, date) || date.isBefore(it.created))
+         }
++        val complete = visible.count { it.goal == Goal.AT_LEAST && Calc.ratio(it, date, ix) >= 1.0 }
++        if (complete > 0) Ui.add(page, Ui.button(this,
++            if (Store.hideDone) "Показать выполненные · $complete" else "Скрыть выполненные · $complete") {
++            Store.hideDone = !Store.hideDone
++            Store.save()
++            render()
++        })
+         for ((category, list) in visible.groupBy { it.category }) {
+@@ -441,3 +462,3 @@ class MainActivity : Activity() {
+         }
+-        if (Store.habits.isEmpty()) Ui.add(page, Ui.label(this, "Пока пусто. Добавьте готовое действие или своё.", 14f, Ui.dim), 20)
++        if (visible.isEmpty()) Ui.add(page, Ui.label(this, "На этот день привычек нет. Добавьте готовое действие или своё.", 14f, Ui.dim), 20)
+         Ui.add(page, Ui.button(this, "+ Добавить действие", true) { addMenu() }, 16)
+@@ -548,5 +569,26 @@ class MainActivity : Activity() {
+         if (h.icon == "tooth" && v > 0.0) { pasteDialog(h, date, v); return }
+-        Store.entries.add(Entry(Store.id(), h.id, date, v))
++        saveQuickMark(h, date, v)
++    }
++
++    fun saveQuickMark(h: Habit, day: LocalDate, value: Double) {
++        val entry = Entry(Store.id(), h.id, day, value)
++        val snapshot = entry.copy()
++        Store.entries.add(entry)
+         Store.save()
+         changed()
++        // A single transient action above navigation survives hiding completed cards.
++        val root = scroll.parent as? LinearLayout ?: return
++        if (Lock.locked()) return
++        val label = if (h.kind == Kind.CHECK) h.name else "${h.name} +${Calc.num(value)} ${h.unit}"
++        val undo = Ui.button(this, "Отменить · $label", true) {
++            if (entry == snapshot && Store.entries.removeAll { it === entry }) {
++                Store.save()
++                changed()
++            }
++        }
++        undo.maxLines = 2
++        undo.ellipsize = android.text.TextUtils.TruncateAt.END
++        root.addView(undo, root.indexOfChild(scroll) + 1, LinearLayout.LayoutParams(
++            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
++        undo.postDelayed({ root.removeView(undo) }, 6500L)
+     }
+@@ -573,3 +615,3 @@ class MainActivity : Activity() {
+             val b = Ui.button(this, (if (score == null) "$n\n " else "$n\n${Math.round(score * 100)}") + heb) {
+-                if (!d.isAfter(today)) { date = d; tab = Tab.DAY; render() }
++                if (!d.isAfter(today)) { intervalsOpen = false; date = d; tab = Tab.DAY; render() }
+             }
+@@ -813,6 +855,14 @@ class MainActivity : Activity() {
+         }
+-        val chart = Ui.card(page)
+-        if (record) {
++        if (h.interval) {
++            val plan = ix.plan(h, today)
++            if (h.archived == null) line(plan.status() + " · интервал ${h.every} дн.")
++            plan.last?.let { line("Последний раз: $it") }
++            if (plan.last != null && h.archived == null) line("Следующий срок: ${plan.due}")
++            val stats = IntervalPlan(today, h.created, h.every, list.map { it.date })
++            if (stats.count >= 2) line("Средний интервал за период: ${Calc.num(Math.round(stats.average * 10) / 10.0)} дн.")
++        } else if (record) {
++            val chart = Ui.card(page)
+             measureChart(chart, h, from, ix)
+         } else {
++            val chart = Ui.card(page)
+             val values = buckets(from, today).map { (a, b) -> Calc.habitScore(h.copy(period = Period.DAY), a, b, ix, today) }
+@@ -864,3 +914,3 @@ class MainActivity : Activity() {
+         val from = from(ix)
+-        val measures = Store.habits.filter { it.goal == Goal.RECORD && it.archived == null }
++        val measures = Store.habits.filter { it.goal == Goal.RECORD && !it.interval && it.archived == null }
+         for (h in measures) {
+diff --git a/app/src/main/java/app/pixelhabit/Notify.kt b/app/src/main/java/app/pixelhabit/Notify.kt
+index 705ec71..586dd11 100644
+--- a/app/src/main/java/app/pixelhabit/Notify.kt
++++ b/app/src/main/java/app/pixelhabit/Notify.kt
+@@ -48,6 +48,10 @@ object Notify {
+         val set = mutableSetOf<String>()
++        val index by lazy { Store.index() }
++        val day = LocalDate.now()
+         for (h in Store.habits) {
+-            if (h.archived != null) continue
++            if (h.archived != null) { if (h.interval) manager(c).cancel(REMIND, h.id.toInt()); continue }
++            val due = if (h.interval) index.plan(h, day).due else null
++            if (due != null && due > day) manager(c).cancel(REMIND, h.id.toInt())
+             Calc.times(h.reminders).forEachIndexed { slot, t ->
+-                schedule(c, h, slot, t.first, t.second)
++                schedule(c, h, slot, t.first, t.second, due)
+                 set.add("${h.id}/$slot")
+@@ -71,7 +75,7 @@ object Notify {
+ 
+-    private fun schedule(c: Context, h: Habit, slot: Int, hour: Int, minute: Int) {
++    private fun schedule(c: Context, h: Habit, slot: Int, hour: Int, minute: Int, due: LocalDate?) {
+         val now = LocalDateTime.now()
+-        var at = LocalDate.now().atTime(hour, minute)
++        var at = maxOf(now.toLocalDate(), due ?: now.toLocalDate()).atTime(hour, minute)
+         var tries = 0
+-        while ((!at.isAfter(now) || !Calc.scheduled(h, at.toLocalDate())) && tries < 800) {
++        while ((!at.isAfter(now) || (due == null && !Calc.scheduled(h, at.toLocalDate()))) && tries < 800) {
+             at = at.plusDays(1)
+@@ -105,3 +109,3 @@ object Notify {
+         val done = if (h.goal == Goal.AT_LEAST) Calc.ratio(h, today, ix) >= 1.0 else ix.on(h, today).isNotEmpty()
+-        if (done) return
++        if (done || (h.interval && ix.plan(h, today).remaining > 0)) return
+         manager(c).notify(REMIND, h.id.toInt(), Notification.Builder(c, REMIND)
+diff --git a/app/src/main/java/app/pixelhabit/Store.kt b/app/src/main/java/app/pixelhabit/Store.kt
+index 5f66484..e7d3c13 100644
+--- a/app/src/main/java/app/pixelhabit/Store.kt
++++ b/app/src/main/java/app/pixelhabit/Store.kt
+@@ -262,3 +262,3 @@ object Store {
+                 h.optString("icon").ifEmpty { Icons.guess(h.getString("name")) },
+-                h.optString("role").ifEmpty { inferRole(h.getString("name")) })
++                h.optString("role").ifEmpty { if (h.getString("kind") == "CHECK" && h.getString("goal") == "RECORD") "" else inferRole(h.getString("name")) })
+         }
+diff --git a/bridge/build.gradle.kts b/bridge/build.gradle.kts
+index 68af7eb..38e68b7 100644
+--- a/bridge/build.gradle.kts
++++ b/bridge/build.gradle.kts
+@@ -17,3 +17,3 @@ android {
+     // Та же личная подпись, что у трекера: каждая новая сборка ставится поверх старой.
+-    signingConfigs {
++    if (rootProject.file("app/personal.keystore").isFile) signingConfigs {
+         getByName("debug") {
+diff --git a/collector/build.gradle.kts b/collector/build.gradle.kts
+index 04edbf0..4bdc5be 100644
+--- a/collector/build.gradle.kts
++++ b/collector/build.gradle.kts
+@@ -17,3 +17,3 @@ android {
+     // Та же личная подпись, что у трекера: каждая новая сборка ставится поверх старой.
+-    signingConfigs {
++    if (rootProject.file("app/personal.keystore").isFile) signingConfigs {
+         getByName("debug") {
+diff --git a/tests/IntervalTest.java b/tests/IntervalTest.java
+new file mode 100644
+index 0000000..cce967e
+--- /dev/null
++++ b/tests/IntervalTest.java
+@@ -0,0 +1,27 @@
++import app.pixelhabit.IntervalPlan;
++import java.time.LocalDate;
++import java.util.List;
++
++class IntervalTest {
++    public static void main(String[] args) {
++        LocalDate d = LocalDate.of(2028, 2, 28);
++        IntervalPlan first = new IntervalPlan(d,d,7,List.of());
++        assert first.last == null && first.remaining == 0;
++        IntervalPlan a = new IntervalPlan(d,d,7,List.of(d));
++        assert a.due.equals(LocalDate.of(2028,3,6)) && a.elapsed == 0;
++        assert new IntervalPlan(d.plusDays(7),d,7,List.of(d)).remaining == 0;
++        assert new IntervalPlan(d.plusDays(9),d,7,List.of(d)).remaining == -2;
++        IntervalPlan late = new IntervalPlan(d.plusDays(9),d,7,List.of(d,d.plusDays(9)));
++        assert late.remaining == 7 && late.due.equals(d.plusDays(16));
++        IntervalPlan early = new IntervalPlan(d.plusDays(3),d,7,List.of(d.plusDays(3),d,d));
++        assert early.count == 2 && early.average == 3 && early.remaining == 7;
++        IntervalPlan past = new IntervalPlan(d.plusDays(1),d,7,List.of(d,d.plusDays(3)));
++        assert past.count == 1 && past.remaining == 6 && past.average == 0;
++        assert new IntervalPlan(d,d,7,List.of(d.minusDays(2))).remaining == 5;
++        assert new IntervalPlan(d,d,7,List.of(d.minusDays(6))).status().equals("Завтра");
++        assert new IntervalPlan(d,d,365,List.of(d)).remaining == 365;
++        assert new IntervalPlan(d,d,1,List.of(d)).remaining == 1;
++        assert new IntervalPlan(d,d,7,List.of(d,d.minusDays(10),d.minusDays(3))).average == 5;
++        System.out.println("12 interval checks passed");
++    }
++}
